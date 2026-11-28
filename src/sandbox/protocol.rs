@@ -1,16 +1,17 @@
 use std::collections::HashSet;
 use std::io::{ErrorKind, Read, Write};
 
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-pub const VERSION: u32 = 6;
+pub const VERSION: u32 = 7;
 pub(super) const MAX_ARTIFACT_BYTES: usize = 16 * 1024 * 1024;
 pub const MAX_ENCODED_FRAME: u32 = 256 * 1024;
 pub(super) const MAX_FINAL_FRAME: usize = 64 * 1024;
 pub(super) const MAX_ARTIFACT_CONTROL_FRAME: usize = 1024;
+pub(super) const ARTIFACT_CHUNK_BYTES: u32 = 128 * 1024;
 #[derive(Debug, thiserror::Error)]
 #[error("sandbox final report exceeds size limit")]
 pub(super) struct FinalFrameTooLarge;
@@ -190,6 +191,47 @@ impl ArtifactDescriptor {
         );
         Ok(())
     }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TransferManifest {
+    pub repository_id: String,
+    pub base_bytes: u32,
+    pub base_sha256: String,
+    pub result: ArtifactDescriptor,
+}
+
+impl TransferManifest {
+    pub(super) fn validate(&self) -> Result<()> {
+        validate_identifier(&self.repository_id)?;
+        ensure!(
+            (1..=MAX_ARTIFACT_BYTES).contains(&(self.base_bytes as usize)),
+            "invalid transfer base size"
+        );
+        validate_transfer_id(&self.base_sha256).context("invalid transfer base digest")?;
+        self.result.validate()
+    }
+
+    pub(super) fn total(&self) -> u32 {
+        self.base_bytes + self.result.bytes
+    }
+
+    pub(super) fn chunk_len(&self, offset: u32) -> u32 {
+        let end = if offset < self.base_bytes {
+            self.base_bytes
+        } else {
+            self.total()
+        };
+        end.saturating_sub(offset).min(ARTIFACT_CHUNK_BYTES)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TransferChunk {
+    pub manifest: TransferManifest,
+    pub data: String,
 }
 
 impl std::str::FromStr for ArtifactDescriptor {
@@ -536,6 +578,15 @@ pub enum FrameBody {
         transfer_id: String,
         authorized: bool,
     },
+    ArtifactFetch {
+        transfer_id: String,
+        offset: u32,
+    },
+    ArtifactChunk {
+        transfer_id: String,
+        offset: u32,
+        chunk: Option<TransferChunk>,
+    },
     Close,
 }
 
@@ -560,7 +611,9 @@ impl Frame {
         }
         if matches!(
             self.body,
-            FrameBody::ArtifactRequest { .. } | FrameBody::ArtifactAuthorization { .. }
+            FrameBody::ArtifactRequest { .. }
+                | FrameBody::ArtifactAuthorization { .. }
+                | FrameBody::ArtifactFetch { .. }
         ) {
             ensure!(
                 body_bytes + HEADER_LEN as usize <= MAX_ARTIFACT_CONTROL_FRAME,
@@ -650,6 +703,36 @@ impl Frame {
             FrameBody::ArtifactRequest { transfer_id }
             | FrameBody::ArtifactAuthorization { transfer_id, .. } => {
                 validate_transfer_id(transfer_id)
+            }
+            FrameBody::ArtifactFetch {
+                transfer_id,
+                offset,
+            }
+            | FrameBody::ArtifactChunk {
+                transfer_id,
+                offset,
+                chunk: None,
+            } => {
+                validate_transfer_id(transfer_id)?;
+                ensure!(
+                    (*offset as usize) < 2 * MAX_ARTIFACT_BYTES,
+                    "invalid artifact offset"
+                );
+                Ok(())
+            }
+            FrameBody::ArtifactChunk {
+                transfer_id,
+                offset,
+                chunk: Some(chunk),
+            } => {
+                validate_transfer_id(transfer_id)?;
+                chunk.manifest.validate()?;
+                let size = chunk.manifest.chunk_len(*offset) as usize;
+                ensure!(
+                    size > 0 && chunk.data.len() == size.div_ceil(3) * 4,
+                    "invalid artifact chunk length"
+                );
+                Ok(())
             }
             FrameBody::Hello {
                 max_frame_bytes,
@@ -836,14 +919,16 @@ impl Connection {
                 FrameBody::Deliver(_)
                 | FrameBody::DeliverAssignment(_)
                 | FrameBody::Observe { .. }
-                | FrameBody::ArtifactAuthorization { .. },
+                | FrameBody::ArtifactAuthorization { .. }
+                | FrameBody::ArtifactChunk { .. },
             )
             | (
                 Receiver::Guest,
                 FrameBody::Send(_)
                 | FrameBody::DeclinedDelivery { .. }
                 | FrameBody::Observed { .. }
-                | FrameBody::ArtifactRequest { .. },
+                | FrameBody::ArtifactRequest { .. }
+                | FrameBody::ArtifactFetch { .. },
             ) => {
                 anyhow::bail!("sandbox frame direction mismatch");
             }

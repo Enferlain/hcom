@@ -70,6 +70,7 @@ struct Observation {
 
 struct ArtifactRequest {
     transfer_id: String,
+    offset: Option<u32>,
     sent: bool,
     deadline: Instant,
 }
@@ -289,7 +290,7 @@ impl<'store, 'db> Peer<'store, 'db> {
                     .artifact_request
                     .as_ref()
                     .is_some_and(|request| now >= request.deadline),
-                "sandbox artifact authorization timed out"
+                "sandbox artifact request timed out"
             );
         }
         Ok(())
@@ -392,19 +393,65 @@ impl<'store, 'db> Peer<'store, 'db> {
         }
         self.next_artifact_check = now + Duration::from_millis(40);
         let store = self.attached.as_ref().expect("handshake attaches bridge");
-        let Some(transfer_id) = store.pending_artifact_request(&self.binding)? else {
+        let Some(request) = store.pending_artifact_request(&self.binding)? else {
             return Ok(false);
         };
-        let bytes = self.encode(FrameBody::ArtifactRequest {
-            transfer_id: transfer_id.clone(),
-        })?;
+        let transfer_id = request.transfer_id;
+        let body = if let Some(offset) = request.offset {
+            self.next_artifact_check = now + Duration::from_millis(400);
+            FrameBody::ArtifactFetch {
+                transfer_id: transfer_id.clone(),
+                offset,
+            }
+        } else {
+            FrameBody::ArtifactRequest {
+                transfer_id: transfer_id.clone(),
+            }
+        };
+        let bytes = self.encode(body)?;
         self.queue(WriteKind::ArtifactRequest, bytes)?;
         self.artifact_request = Some(ArtifactRequest {
             transfer_id,
+            offset: request.offset,
             sent: false,
             deadline: now + self.limits.progress,
         });
         Ok(true)
+    }
+
+    fn check_artifact_credit(&self) -> Result<()> {
+        ensure!(
+            !self
+                .writes
+                .iter()
+                .any(|write| write.kind == WriteKind::ArtifactAuthorization),
+            "sandbox bridge exceeded artifact request credit"
+        );
+        Ok(())
+    }
+
+    fn send_artifact_response(&mut self, body: FrameBody) -> Result<()> {
+        let bytes = self.encode(body)?;
+        if self.input_limit.is_some()
+            && self.input_bytes + bytes.len() as u64 > self.limits.rotation
+        {
+            // The guest will pull again at its last committed offset after rotation.
+            self.begin_drain(true)
+        } else {
+            self.queue(WriteKind::ArtifactAuthorization, bytes)
+        }
+    }
+
+    fn match_artifact_response(&mut self, transfer_id: &str, offset: Option<u32>) -> Result<()> {
+        ensure!(
+            self.artifact_request
+                .take()
+                .is_some_and(|request| request.sent
+                    && request.transfer_id == transfer_id
+                    && request.offset == offset),
+            "sandbox artifact response does not match the outstanding request"
+        );
+        Ok(())
     }
 
     #[cfg(test)]
@@ -640,37 +687,44 @@ impl<'store, 'db> Peer<'store, 'db> {
                 if self.draining.is_some() {
                     return Ok(());
                 }
-                ensure!(
-                    !self
-                        .writes
-                        .iter()
-                        .any(|write| write.kind == WriteKind::ArtifactAuthorization),
-                    "sandbox bridge exceeded artifact request credit"
-                );
+                self.check_artifact_credit()?;
                 let authorized = store.authorize_artifact_request(&self.binding, &transfer_id)?;
-                let bytes = self.encode(FrameBody::ArtifactAuthorization {
+                self.send_artifact_response(FrameBody::ArtifactAuthorization {
                     transfer_id,
                     authorized,
                 })?;
-                if self.input_limit.is_some()
-                    && self.input_bytes + bytes.len() as u64 > self.limits.rotation
-                {
-                    self.begin_drain(true)?;
-                } else {
-                    self.queue(WriteKind::ArtifactAuthorization, bytes)?;
+            }
+            FrameBody::ArtifactFetch {
+                transfer_id,
+                offset,
+            } => {
+                if self.draining.is_some() {
+                    return Ok(());
                 }
+                self.check_artifact_credit()?;
+                let chunk = store.fetch_artifact_chunk(&self.binding, &transfer_id, offset)?;
+                self.send_artifact_response(FrameBody::ArtifactChunk {
+                    transfer_id,
+                    offset,
+                    chunk,
+                })?;
             }
             FrameBody::ArtifactAuthorization {
                 transfer_id,
                 authorized,
             } => {
-                ensure!(
-                    self.artifact_request
-                        .take()
-                        .is_some_and(|request| request.sent && request.transfer_id == transfer_id),
-                    "sandbox artifact authorization does not match the outstanding request"
-                );
+                self.match_artifact_response(&transfer_id, None)?;
+                let store = self.attached.as_ref().expect("handshake attaches bridge");
                 store.settle_artifact_authorization(&self.binding, &transfer_id, authorized)?;
+            }
+            FrameBody::ArtifactChunk {
+                transfer_id,
+                offset,
+                chunk,
+            } => {
+                self.match_artifact_response(&transfer_id, Some(offset))?;
+                let store = self.attached.as_ref().expect("handshake attaches bridge");
+                store.accept_artifact_chunk(&self.binding, &transfer_id, offset, chunk)?;
             }
             FrameBody::Hello { .. } => unreachable!(),
         }

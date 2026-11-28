@@ -8,6 +8,8 @@ mod artifact_git;
 #[cfg(unix)]
 mod artifact_requests;
 #[cfg(unix)]
+mod artifact_stage;
+#[cfg(unix)]
 pub mod bridge;
 pub mod controller;
 pub(crate) mod conversation;

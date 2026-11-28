@@ -38,8 +38,8 @@ hcom sandbox artifact collect "$report_event" "$bytes" "$sha256" \
 ## Inspect and apply separately
 
 Collection leaves the host checkout and index intact. It stores the verified
-objects in the host artifact ledger. Authorized retrieval of the stored bundles
-is tracked in OpenSpec task 4.4.
+objects in the host artifact ledger. The guest workflow below retrieves a
+transfer directly into a teammate's sandbox.
 
 Once you have retrieved the pair, inspect the exact base and result in a fresh
 bare repository. Use absolute local bundle paths and set `object_format` to
@@ -76,20 +76,33 @@ returned by collection.
 ```sh
 hcom sandbox artifact request "$transfer_id" --name "$guest_name"
 hcom sandbox artifact request-status "$transfer_id" --name "$guest_name"
+hcom sandbox artifact stage "$transfer_id" --name "$guest_name"
 ```
 
 `pending` means the guest has saved the request. `authorized` means the host
 has approved delivery to this worker generation. It approves only a ready
 transfer from another worker on the same team with the same host-recorded
-repository ID. `denied` reports an unavailable or unauthorized transfer.
-Submitting the same ID again retries a denial.
+repository ID. `receiving` means transfer is in progress. `received` confirms
+the bundle pair is in the private guest database. `denied` reports an
+unavailable or unauthorized transfer. If eligibility changes after bytes
+arrive, `interrupted` preserves the partial download. Submitting the same ID
+again retries authorization and resumes from the last saved offset.
 
-Authorization uses bridge protocol v6 on both endpoints. Update the staged
-guest binary or reprovision guests that still run v5 before reconnecting them
-to a v6 host. An authorized request occupies one host grant slot until the
-destination generation retires. At the host-wide capacity, new requests
+After `received`, run `stage` in the guest. It requires Git in the guest.
+The command verifies the stored digests and Git objects, then returns a
+`staged` receipt with the bare repository path and exact commit IDs. The
+repository has `hcom-base` and `hcom-result` refs for inspection. It lives in
+the guest's hcom state directory, separate from the worker's checkout.
+If staging detects damaged bundle bytes, `hcom sandbox artifact refetch
+<transfer-id>` discards the downloaded bytes and requests them again.
+
+Delivery uses bridge protocol v7 on both endpoints. Update the staged guest
+binary or reprovision older guests before reconnecting them. An authorized
+request occupies one host grant slot until the destination generation retires.
+At the host-wide capacity, new requests
 receive a denial. Retiring finished destination generations frees their
-slots. Git staging and delivery receipts are the remaining parts of task 4.4.
+slots. Each guest retains up to 16 requests for its generation. Received
+and interrupted transfers keep their slots so their data stays available.
 
 ## Record a host check
 

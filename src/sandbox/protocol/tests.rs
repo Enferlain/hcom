@@ -55,6 +55,60 @@ fn artifact_authorization_frames_are_directional_and_carry_only_a_transfer_id() 
     assert!(decode_frame(&serde_json::to_vec(&raw).unwrap()).is_err());
 }
 
+#[test]
+fn artifact_fetch_and_bundle_bytes_are_directional_and_bounded() {
+    let (binding, _) = fixture();
+    let transfer_id = "a".repeat(64);
+    let frame = |body| Frame {
+        version: VERSION,
+        epoch: 1,
+        binding: binding.clone(),
+        body,
+    };
+    let fetch = FrameBody::ArtifactFetch {
+        transfer_id: transfer_id.clone(),
+        offset: 0,
+    };
+    let chunk = FrameBody::ArtifactChunk {
+        transfer_id,
+        offset: 0,
+        chunk: Some(TransferChunk {
+            manifest: TransferManifest {
+                repository_id: "repo".into(),
+                base_bytes: 2,
+                base_sha256: "b".repeat(64),
+                result: ArtifactDescriptor {
+                    base_commit: "c".repeat(40),
+                    result_commit: "d".repeat(40),
+                    bytes: 128,
+                    sha256: "e".repeat(64),
+                },
+            },
+            data: "AQI=".into(),
+        }),
+    };
+    for (receiver, accepted, rejected) in [
+        (Receiver::Host, fetch.clone(), chunk.clone()),
+        (Receiver::Guest, chunk.clone(), fetch),
+    ] {
+        let mut connection = Connection::new(binding.clone(), 1, receiver).unwrap();
+        connection.accept(frame(hello_body()), 1).unwrap();
+        let accepted = frame(accepted);
+        assert!(accepted.validate().is_ok());
+        assert!(connection.accept(accepted, 1).is_ok());
+        assert!(connection.accept(frame(rejected), 1).is_err());
+    }
+    let mut raw = serde_json::to_value(frame(chunk)).unwrap();
+    raw["body"]["offset"] = serde_json::json!(130);
+    assert!(decode_frame(&serde_json::to_vec(&raw).unwrap()).is_err());
+    raw["body"]["offset"] = serde_json::json!(0);
+    raw["body"]["chunk"]["data"] = serde_json::json!("A".repeat(8));
+    assert!(decode_frame(&serde_json::to_vec(&raw).unwrap()).is_err());
+    raw["body"]["chunk"]["data"] = serde_json::json!("AQI=");
+    raw["body"]["chunk"]["manifest"]["path"] = serde_json::json!("/sandbox/path");
+    assert!(decode_frame(&serde_json::to_vec(&raw).unwrap()).is_err());
+}
+
 fn fixture() -> (Binding, Message) {
     let worker = Origin {
         worker: "worker-a".into(),

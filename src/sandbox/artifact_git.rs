@@ -122,6 +122,18 @@ fn git_executable() -> Result<PathBuf> {
 }
 
 pub(super) fn verify(base: &[u8], bundle: &[u8], base_id: &str, result_id: &str) -> Result<()> {
+    let staging = tempfile::tempdir()?;
+    verify_in(staging.path(), base, bundle, base_id, result_id)
+}
+
+/// Populate and verify stage.git in a fresh private directory.
+pub(super) fn verify_in(
+    root: &Path,
+    base: &[u8],
+    bundle: &[u8],
+    base_id: &str,
+    result_id: &str,
+) -> Result<()> {
     check_base(base, base_id)?;
     validate_commit(result_id)?;
     ensure!(
@@ -131,13 +143,15 @@ pub(super) fn verify(base: &[u8], bundle: &[u8], base_id: &str, result_id: &str)
     check_header(bundle, result_id, Some(base_id))?;
 
     let git = git_executable()?;
-    let staging = tempfile::tempdir()?;
-    let root = staging.path();
+    let git_directory = git
+        .parent()
+        .context("Git executable has no parent directory")?;
     fs::write(root.join("base.bundle"), base)?;
     fs::write(root.join("result.bundle"), bundle)?;
     let run = |args: &[&str]| -> Result<Vec<u8>> {
         let mut cmd = Command::new(&git);
         cmd.env_clear()
+            .env("PATH", git_directory)
             .env("HOME", root)
             .env("TMPDIR", root)
             .env("XDG_CONFIG_HOME", root)
@@ -208,6 +222,20 @@ pub(super) fn verify(base: &[u8], bundle: &[u8], base_id: &str, result_id: &str)
         result_id,
     ])?;
     run(&["-C", "stage.git", "fsck", "--strict", result_id])?;
+    run(&[
+        "-C",
+        "stage.git",
+        "update-ref",
+        "refs/heads/hcom-base",
+        base_id,
+    ])?;
+    run(&[
+        "-C",
+        "stage.git",
+        "update-ref",
+        "refs/heads/hcom-result",
+        result_id,
+    ])?;
     Ok(())
 }
 
@@ -300,6 +328,48 @@ mod tests {
         let bundle = read_base(&root.path().join("output.bundle")).unwrap();
         let index = fs::read(root.path().join(".git/index")).unwrap();
         verify(&base, &bundle, &base_id, &result_id).unwrap();
+        let manifest = crate::sandbox::protocol::TransferManifest {
+            repository_id: "fixture".into(),
+            base_bytes: base.len() as u32,
+            base_sha256: crate::sandbox::openshell::hash_bytes(&base),
+            result: crate::sandbox::protocol::ArtifactDescriptor {
+                base_commit: base_id.clone(),
+                result_commit: result_id.clone(),
+                bytes: bundle.len() as u32,
+                sha256: crate::sandbox::openshell::hash_bytes(&bundle),
+            },
+        };
+        let transfer = "f".repeat(64);
+        let stage = || {
+            super::super::artifact_stage::stage(root.path(), &transfer, &manifest, &base, &bundle)
+        };
+        let repo = stage().unwrap();
+        assert_eq!(stage().unwrap(), repo);
+        let repo = repo.to_str().unwrap();
+        assert_eq!(
+            run(&["-C", repo, "rev-parse", "refs/heads/hcom-base"]),
+            base_id
+        );
+        assert_eq!(
+            run(&["-C", repo, "rev-parse", "refs/heads/hcom-result"]),
+            result_id
+        );
+        assert_eq!(
+            run(&["-C", repo, "rev-parse", "--is-bare-repository"]),
+            "true"
+        );
+        let mut corrupted = bundle.clone();
+        corrupted[0] ^= 1;
+        assert!(
+            super::super::artifact_stage::stage(
+                root.path(),
+                &"0".repeat(64),
+                &manifest,
+                &base,
+                &corrupted,
+            )
+            .is_err()
+        );
         assert_eq!(fs::read(root.path().join(".git/index")).unwrap(), index);
         assert_eq!(fs::read(root.path().join("content")).unwrap(), b"result");
         assert!(verify(&base, &bundle, &base_id, &"0".repeat(result_id.len())).is_err());

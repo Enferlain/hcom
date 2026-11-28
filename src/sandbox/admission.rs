@@ -174,6 +174,27 @@ impl Limits {
         let run_key = serde_json::to_string(&(&binding.sandbox, &binding.worker.generation))?;
         self.record_pacing(tx, &run_key, wire_bytes, now)
     }
+
+    #[cfg(unix)]
+    pub(super) fn pace_artifact_fetch(
+        self,
+        tx: &Transaction<'_>,
+        binding: &Binding,
+        now: i64,
+    ) -> Result<()> {
+        use super::protocol::MAX_ENCODED_FRAME;
+        let run_key = serde_json::to_string(&(
+            "artifact-fetch",
+            &binding.sandbox,
+            &binding.worker.generation,
+        ))?;
+        let cap = Self {
+            pace: Budget::new(32, 32 * i64::from(MAX_ENCODED_FRAME)),
+            pace_seconds: 10,
+            ..self
+        };
+        cap.record_pacing(tx, &run_key, i64::from(MAX_ENCODED_FRAME), now)
+    }
 }
 
 pub(super) fn record_bytes(tx: &Transaction<'_>, wire_bytes: i64, event_id: i64) -> Result<i64> {

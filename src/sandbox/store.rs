@@ -249,14 +249,7 @@ impl<'db> Store<'db> {
         binding: &Binding,
         transfer: &str,
     ) -> Result<bool> {
-        ensure!(
-            self.bridge.is_some(),
-            "artifact authorization requires an attached bridge"
-        );
-        super::protocol::validate_transfer_id(transfer)?;
-        self.write(|tx| {
-            self.check_binding(tx, binding)?;
-            // Meter each small control request, including denials and replay.
+        self.artifact_control(binding, transfer, |tx| {
             self.limits.pace_guest(
                 tx,
                 binding,
@@ -264,6 +257,38 @@ impl<'db> Store<'db> {
                 crate::shared::time::now_epoch_i64(),
             )?;
             super::artifact_requests::authorize(tx, binding, transfer)
+        })
+    }
+
+    #[cfg(unix)]
+    pub(super) fn fetch_artifact_chunk(
+        &self,
+        binding: &Binding,
+        transfer: &str,
+        offset: u32,
+    ) -> Result<Option<super::protocol::TransferChunk>> {
+        self.artifact_control(binding, transfer, |tx| {
+            self.limits
+                .pace_artifact_fetch(tx, binding, crate::shared::time::now_epoch_i64())?;
+            super::artifact_requests::fetch(tx, binding, transfer, offset)
+        })
+    }
+
+    #[cfg(unix)]
+    fn artifact_control<T>(
+        &self,
+        binding: &Binding,
+        transfer: &str,
+        operation: impl FnOnce(&Transaction<'_>) -> Result<T>,
+    ) -> Result<T> {
+        ensure!(
+            self.bridge.is_some(),
+            "artifact transfer requires an attached bridge"
+        );
+        super::protocol::validate_transfer_id(transfer)?;
+        self.write(|tx| {
+            self.check_binding(tx, binding)?;
+            operation(tx)
         })
     }
 

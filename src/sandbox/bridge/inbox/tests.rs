@@ -1574,6 +1574,7 @@ fn initial_prompt_needs_durable_private_reservation_before_bootstrap() {
 #[test]
 fn peer_artifact_authorization_fences_team_repository_and_generation_and_survives_replay() {
     use super::super::peer::Peer;
+    use crate::sandbox::{artifact_requests::GuestRequestAction, controller::RunState};
 
     let root = tempfile::tempdir().unwrap();
     let db = HcomDb::open_at(&root.path().join("host.db")).unwrap();
@@ -1640,10 +1641,18 @@ fn peer_artifact_authorization_fences_team_repository_and_generation_and_survive
             params![source_route, transfer],
         )
         .unwrap();
+    let result_bytes = vec![3; crate::sandbox::protocol::ARTIFACT_CHUNK_BYTES as usize + 5];
     db.conn()
         .execute(
-            "INSERT INTO sandbox_verified_bundles VALUES (?, 'fixture', ?, ?, ?, ?, x'01', x'02')",
-            params![transfer, source_route, base, result, "f".repeat(64)],
+            "INSERT INTO sandbox_verified_bundles VALUES (?, 'fixture', ?, ?, ?, ?, x'01', ?)",
+            params![
+                transfer,
+                source_route,
+                base,
+                result,
+                "f".repeat(64),
+                result_bytes
+            ],
         )
         .unwrap();
     host.retire_worker(
@@ -1693,10 +1702,25 @@ fn peer_artifact_authorization_fences_team_repository_and_generation_and_survive
         let identity = crate::identity::resolve_from_name(&guest.db, "guest").unwrap();
         guest
             .store()
-            .guest_artifact_request(&identity, transfer, enqueue)
+            .guest_artifact_request(
+                &identity,
+                transfer,
+                if enqueue {
+                    GuestRequestAction::Request
+                } else {
+                    GuestRequestAction::Status
+                },
+            )
             .unwrap()
     };
     assert_eq!(state(&destination, &transfer, true), "pending");
+    assert!(
+        host.attach_bridge(&destination.worker.binding, 1)
+            .unwrap()
+            .fetch_artifact_chunk(&destination.worker.binding, &transfer, 0)
+            .unwrap()
+            .is_none()
+    );
     authorize(&destination, 2, true);
     assert_eq!(state(&destination, &transfer, false), "pending");
     let stale = host.attach_bridge(&destination.worker.binding, 3).unwrap();
@@ -1713,6 +1737,13 @@ fn peer_artifact_authorization_fences_team_repository_and_generation_and_survive
         assert_eq!(state(guest, &transfer, true), "pending");
         authorize(guest, 2, false);
         assert_eq!(state(guest, &transfer, false), "denied");
+        assert!(
+            host.attach_bridge(&guest.worker.binding, 3)
+                .unwrap()
+                .fetch_artifact_chunk(&guest.worker.binding, &transfer, 0)
+                .unwrap()
+                .is_none()
+        );
     }
     let missing = "0".repeat(64);
     assert_eq!(state(&destination, &missing, true), "pending");
@@ -1721,6 +1752,66 @@ fn peer_artifact_authorization_fences_team_repository_and_generation_and_survive
     assert_eq!(state(&destination, &missing, true), "pending");
     authorize(&destination, 6, false);
     assert_eq!(state(&destination, &missing, false), "denied");
+    authorize(&destination, 7, false);
+    assert_eq!(state(&destination, &transfer, false), "receiving");
+    let generation = &destination.worker.binding.worker.generation;
+    host.set_run_work(generation, RunState::Stopped, false)
+        .unwrap();
+    authorize(&destination, 8, false);
+    assert_eq!(state(&destination, &transfer, false), "interrupted");
+    assert_eq!(state(&destination, &transfer, true), "pending");
+    host.set_run_work(generation, RunState::Running, false)
+        .unwrap();
+    authorize(&destination, 9, false);
+    assert_eq!(state(&destination, &transfer, false), "receiving");
+    authorize(&destination, 10, true);
+    assert_eq!(
+        destination
+            .store()
+            .pending_artifact_request(&destination.worker.binding)
+            .unwrap()
+            .unwrap()
+            .offset,
+        Some(1)
+    );
+    authorize(&destination, 11, false);
+    authorize(&destination, 12, false);
+    assert_eq!(state(&destination, &transfer, false), "received");
+    let checked: Vec<u8> = destination
+        .db
+        .conn()
+        .query_one(
+            "SELECT data FROM sandbox_guest_artifact_chunks WHERE offset = 1",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(checked, result_bytes[..checked.len()]);
+    assert!(
+        destination
+            .store()
+            .pending_artifact_request(&destination.worker.binding)
+            .unwrap()
+            .is_none()
+    );
+    let identity = crate::identity::resolve_from_name(&destination.db, "guest").unwrap();
+    assert_eq!(
+        destination
+            .store()
+            .guest_artifact_request(&identity, &transfer, GuestRequestAction::Refetch)
+            .unwrap(),
+        "pending",
+    );
+    let chunks: i64 = destination
+        .db
+        .conn()
+        .query_row(
+            "SELECT count(*) FROM sandbox_guest_artifact_chunks",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(chunks, 0);
     assert_eq!(state(&wrong_repo, &transfer, true), "pending");
     wrong_repo
         .db
@@ -1749,7 +1840,7 @@ fn peer_artifact_authorization_fences_team_repository_and_generation_and_survive
     )
     .unwrap();
     assert!(
-        host.attach_bridge(&destination.worker.binding, 7).is_err(),
+        host.attach_bridge(&destination.worker.binding, 13).is_err(),
         "retired destination cannot request the bundle again"
     );
     assert_eq!(

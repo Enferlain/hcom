@@ -17,7 +17,7 @@ const POLL: Duration = Duration::from_millis(50);
 const TICK: Duration = Duration::from_millis(250);
 const IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 #[cfg(unix)]
-pub(crate) const USAGE: &str = "Usage: hcom sandbox controller <start|recover|stop|status>\n       hcom sandbox receipt <event-id>\n       hcom sandbox artifact collect <report-event> <absolute-base-bundle>\n       hcom sandbox artifact collect <report-event> <bytes> <sha256> <absolute-base-bundle> <base-oid> <result-oid>\n       hcom sandbox artifact record-validation <transfer-id> <check-json> [--name <host>]\n       hcom sandbox artifact <request|request-status> <transfer-id> [--name <guest>]";
+pub(crate) const USAGE: &str = "Usage: hcom sandbox controller <start|recover|stop|status>\n       hcom sandbox receipt <event-id>\n       hcom sandbox artifact collect <report-event> <absolute-base-bundle>\n       hcom sandbox artifact collect <report-event> <bytes> <sha256> <absolute-base-bundle> <base-oid> <result-oid>\n       hcom sandbox artifact record-validation <transfer-id> <check-json> [--name <host>]\n       hcom sandbox artifact <request|request-status|refetch|stage> <transfer-id> [--name <guest>]";
 #[cfg(not(unix))]
 pub(crate) const USAGE: &str = "Usage: hcom sandbox controller <start|recover|stop|status>\n       hcom sandbox receipt <event-id>\n       hcom sandbox artifact record-validation <transfer-id> <check-json> [--name <host>]";
 
@@ -280,15 +280,21 @@ pub fn run_command(args: &[String], name: Option<&str>) -> Result<()> {
     #[cfg(unix)]
     if let [
         "artifact",
-        action @ ("request" | "request-status"),
+        action @ ("request" | "request-status" | "refetch"),
         transfer,
     ] = &args[..]
     {
-        return crate::sandbox::artifact_requests::run_guest_request(
-            transfer,
-            name,
-            *action == "request",
-        );
+        use crate::sandbox::artifact_requests::GuestRequestAction;
+        let action = match *action {
+            "request" => GuestRequestAction::Request,
+            "request-status" => GuestRequestAction::Status,
+            _ => GuestRequestAction::Refetch,
+        };
+        return crate::sandbox::artifact_requests::run_guest_request(transfer, name, action);
+    }
+    #[cfg(unix)]
+    if let ["artifact", "stage", transfer] = &args[..] {
+        return crate::sandbox::artifact_stage::run(transfer, name);
     }
     // Internal transport diagnostic, exercised by the OpenShell fixture.
     #[cfg(unix)]
