@@ -465,6 +465,95 @@ fn launch_json_reports_names_for_kill_json() {
     assert_eq!(sandbox_tables, 0);
 }
 
+#[test]
+fn sandbox_record_validation_uses_enrolled_identity_and_bounds_new_records() {
+    use rusqlite::params;
+    use serde_json::{Value, json};
+
+    let h = Hcom::new();
+    let owner = h.start();
+    let outsider = h.start();
+    let (code, _, stderr) = h.run(["sandbox", "controller", "stop"]);
+    assert_eq!(code, 0, "{stderr}");
+    let db = rusqlite::Connection::open(h.hcom_dir.join("hcom.db")).unwrap();
+    db.execute(
+        "INSERT INTO sandbox_teams
+         SELECT 'team', 'deadbeef', name, created_at, NULL FROM instances WHERE name = ?",
+        [&owner],
+    )
+    .unwrap();
+    let base = "a".repeat(40);
+    let result = "b".repeat(40);
+    db.execute_batch(
+        "INSERT INTO sandbox_team_hosts
+         SELECT id, owner_name, owner_created_at FROM sandbox_teams WHERE id = 'team';
+         INSERT INTO sandbox_workers
+         VALUES ('gen', 'team', 'worker', 'worker.deadbeef', 'fixture-route', 'gateway', 'default', 1);
+         WITH RECURSIVE ids(n) AS (VALUES (0) UNION ALL SELECT n+1 FROM ids WHERE n < 256)
+         INSERT INTO sandbox_result_requests
+             (request, route, requester, requester_generation, thread, request_event, final_event, outcome)
+         SELECT 'request-' || n, 'fixture-route', t.owner_name, 'owner-gen', 'work', n+1, n+300, 'completed'
+         FROM ids JOIN sandbox_teams t ON t.id = 'team';
+         INSERT INTO sandbox_result_artifacts (request, route, required, transfer_id)
+         SELECT request, route, 1, 'fixture-' || (request_event-1) FROM sandbox_result_requests;"
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO sandbox_verified_bundles
+             (id, request, route, base_commit, result_commit, sha256, base_bundle, result_bundle)
+         SELECT transfer_id, request, route, ?1, ?2, ?3, x'01', x'02' FROM sandbox_result_artifacts",
+        params![base, result, "c".repeat(64)],
+    )
+    .unwrap();
+
+    let record = |observer: &str, transfer: &str, n: usize| {
+        let evidence =
+            json!({ "commit": result, "environment": "ci", "summary": format!("check {n}") });
+        h.run([
+            "sandbox",
+            "artifact",
+            "record-validation",
+            transfer,
+            &evidence.to_string(),
+            "--name",
+            observer,
+        ])
+    };
+    let (code, _, stderr) = record(&outsider, "fixture-0", 0);
+    assert_ne!(code, 0);
+    assert!(stderr.contains("no ready transfer"), "{stderr}");
+    let (code, receipt, stderr) = record(&owner, "fixture-0", 0);
+    assert_eq!(code, 0, "{stderr}");
+    let receipt: Value = serde_json::from_str(&receipt).unwrap();
+    assert_eq!(receipt["source"], "host_observed");
+    assert_eq!(receipt["transfer_id"], "fixture-0");
+    for n in 1..16 {
+        let (code, _, stderr) = record(&owner, "fixture-0", n);
+        assert_eq!(code, 0, "{stderr}");
+    }
+    let (code, _, stderr) = record(&owner, "fixture-0", 16);
+    assert_ne!(code, 0);
+    assert!(stderr.contains("validation storage is full"), "{stderr}");
+
+    // Bring the total to 4,096 with 16 records on each of 255 other transfers.
+    db.execute_batch(
+        "WITH RECURSIVE checks(n) AS (VALUES (0) UNION ALL SELECT n+1 FROM checks WHERE n < 15)
+         INSERT INTO sandbox_host_validation
+            (transfer_id, observer, observer_created_at, environment, summary, observed_at)
+         SELECT v.id, t.owner_name, t.owner_created_at, 'ci', 'seeded check ' || n, 1
+         FROM sandbox_verified_bundles v CROSS JOIN checks
+         JOIN sandbox_teams t ON t.id = 'team'
+         WHERE v.id NOT IN ('fixture-0', 'fixture-256');",
+    )
+    .unwrap();
+    let (code, _, stderr) = record(&owner, "fixture-256", 0);
+    assert_ne!(code, 0);
+    assert!(stderr.contains("validation storage is full"), "{stderr}");
+    let (code, replay, stderr) = record(&owner, "fixture-0", 0);
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(serde_json::from_str::<Value>(&replay).unwrap(), receipt);
+}
+
 #[cfg(unix)]
 #[test]
 fn sandbox_controller_survives_launcher_exit_and_stays_disabled_after_stop() {

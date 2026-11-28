@@ -118,7 +118,7 @@ pub struct ValidationClaim {
 }
 
 impl ValidationClaim {
-    fn validate(&self) -> Result<()> {
+    pub(super) fn validate(&self) -> Result<()> {
         ensure!(
             matches!(self.commit.len(), 40 | 64)
                 && self

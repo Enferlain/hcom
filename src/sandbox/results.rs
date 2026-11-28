@@ -6,7 +6,9 @@ use rusqlite::{OptionalExtension, Transaction, params};
 use super::admission::{Limits, record_bytes};
 use super::protocol::{Binding, Intent, MAX_FINAL_FRAME, Message};
 
+mod validation;
 mod wait;
+pub(super) use validation::record_host_check;
 pub(crate) use wait::{ReportState, ReportWait};
 
 pub(super) const SCHEMA: &str = "
@@ -69,6 +71,16 @@ pub(super) const SCHEMA: &str = "
         descriptor TEXT NOT NULL,
         PRIMARY KEY (request, route),
         FOREIGN KEY (request, route) REFERENCES sandbox_result_artifacts (request, route)
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS sandbox_host_validation (
+        id INTEGER PRIMARY KEY,
+        transfer_id TEXT NOT NULL REFERENCES sandbox_verified_bundles(id) ON DELETE CASCADE,
+        observer TEXT NOT NULL,
+        observer_created_at REAL NOT NULL,
+        observed_at INTEGER NOT NULL,
+        environment TEXT NOT NULL,
+        summary TEXT NOT NULL,
+        UNIQUE (transfer_id, observer, observer_created_at, environment, summary)
     ) STRICT;
 ";
 

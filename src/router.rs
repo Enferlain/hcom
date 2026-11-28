@@ -788,11 +788,11 @@ pub fn dispatch() -> anyhow::Result<()> {
             unreachable!("managed guest commands dispatch before dev-root routing")
         }
         Action::Command { ref cmd, ref args } if cmd == "sandbox" => {
-            let (mut stripped, _, help) = extract_global_flags_full(args);
+            let (mut stripped, flags, help) = extract_global_flags_full(args);
             if help {
                 stripped.push("--help".into());
             }
-            crate::sandbox::controller::run_command(&stripped[1..])?;
+            crate::sandbox::controller::run_command(&stripped[1..], flags.name.as_deref())?;
         }
         Action::Hook { ref hook, ref args } => {
             let Some(tool) = Tool::from_hook_name(hook) else {

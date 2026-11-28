@@ -1776,6 +1776,7 @@ fn snapshot_bound_artifact_report_requires_an_authenticated_descriptor_naming_th
 
 fn exercise_required_artifacts(repository_id: Option<&str>) {
     use crate::commands::events::{EventsArgs, cmd_events};
+    use crate::sandbox::protocol::ValidationClaim;
     use crate::sandbox::{ReportState, ReportWait, controller::RunState};
     use clap::Parser;
 
@@ -1784,12 +1785,17 @@ fn exercise_required_artifacts(repository_id: Option<&str>) {
     let db = HcomDb::open_at(&host_path).unwrap();
     db.conn()
         .execute(
-            "INSERT INTO instances (name, created_at) VALUES ('owner', 1)",
+            "INSERT INTO instances (name, created_at) VALUES ('owner', 1), ('outsider', 2)",
             [],
         )
         .unwrap();
     let identity = crate::identity::resolve_from_name(&db, "owner").unwrap();
     let owner = HostIdentity::capture(&db, &identity).unwrap();
+    let outsider = HostIdentity::capture(
+        &db,
+        &crate::identity::resolve_from_name(&db, "outsider").unwrap(),
+    )
+    .unwrap();
     let host = Store::initialize(&db).unwrap();
     let access = Access::Host(&owner);
     let team = host.create_team(Some(&owner)).unwrap();
@@ -1824,6 +1830,17 @@ fn exercise_required_artifacts(repository_id: Option<&str>) {
             .unwrap();
     }
     let claim = descriptor.to_string();
+    let worker_validation = json!({
+        "commit": descriptor["result_commit"],
+        "environment": "worker-vm",
+        "summary": "worker checks",
+    });
+    let supplied_validation = worker_validation.to_string();
+    let host_validation = ValidationClaim {
+        commit: descriptor["result_commit"].as_str().unwrap().into(),
+        environment: "host-fixture".into(),
+        summary: "independent checks".into(),
+    };
     for (step, policy) in [(2, "none"), (7, "required")] {
         let cursor = db.get_last_event_id();
         let wait_args = EventsArgs::try_parse_from([
@@ -1872,6 +1889,8 @@ fn exercise_required_artifacts(repository_id: Option<&str>) {
                 &guest_request,
                 "--result",
                 "completed",
+                "--result-validation",
+                &supplied_validation,
             ];
             if let Some(artifact) = artifact {
                 args.extend(["--result-artifact", artifact]);
@@ -1929,6 +1948,13 @@ fn exercise_required_artifacts(repository_id: Option<&str>) {
         let ReportState::ArtifactsPending(report) = wait.poll(&reopened).unwrap() else {
             panic!("accepted report must wait for required artifacts");
         };
+        assert!(
+            host.record_validation(&owner, "fixture-transfer", &host_validation)
+                .is_err()
+        );
+        let worker_evidence = json!({ "source": "worker_reported", "claims": [worker_validation] });
+        assert_eq!(report["data"]["_sandbox"]["validation"], worker_evidence);
+        assert!(report["data"]["_sandbox"].get("host_validation").is_none());
         let saved: String = reopened
             .conn()
             .query_one(
@@ -1950,6 +1976,10 @@ fn exercise_required_artifacts(repository_id: Option<&str>) {
         assert_eq!(report["data"]["reply_to_local"], request_event);
         assert_eq!(cmd_events(&reopened, &wait_args, None), 1);
         assert!(host.retire_worker(access, binding).is_err());
+        assert!(
+            host.record_validation(&owner, "fixture-transfer", &host_validation)
+                .is_err()
+        );
 
         // Stand in for the host bundle collector that will own these writes.
         let settle = |transfer: Option<&str>, failure: Option<&str>| {
@@ -1998,6 +2028,26 @@ fn exercise_required_artifacts(repository_id: Option<&str>) {
                 ],
             )
             .unwrap();
+        assert!(
+            host.record_validation(&outsider, "fixture-transfer", &host_validation)
+                .is_err()
+        );
+        let wrong_commit = ValidationClaim {
+            commit: descriptor["base_commit"].as_str().unwrap().into(),
+            ..host_validation.clone()
+        };
+        assert!(
+            host.record_validation(&owner, "fixture-transfer", &wrong_commit)
+                .is_err()
+        );
+        let id = host
+            .record_validation(&owner, "fixture-transfer", &host_validation)
+            .unwrap();
+        assert_eq!(
+            host.record_validation(&owner, "fixture-transfer", &host_validation)
+                .unwrap(),
+            id
+        );
         let ReportState::Accepted(report) = wait.poll(&reopened).unwrap() else {
             panic!("the host transfer should unblock the existing report");
         };
@@ -2009,12 +2059,28 @@ fn exercise_required_artifacts(repository_id: Option<&str>) {
             report["data"]["_sandbox"]["artifacts"]["repository_id"],
             json!(repository_id)
         );
+        let sandbox = &report["data"]["_sandbox"];
+        assert_eq!(sandbox["validation"], worker_evidence);
+        assert_eq!(sandbox["host_validation"]["source"], "host_observed");
+        let checks = sandbox["host_validation"]["checks"].as_array().unwrap();
+        assert_eq!(checks.len(), 1);
+        assert_eq!(checks[0]["commit"], host_validation.commit);
+        assert_eq!(checks[0]["environment"], host_validation.environment);
+        assert_eq!(checks[0]["summary"], host_validation.summary);
+        assert_eq!(checks[0]["observer"], "owner");
+        assert_eq!(checks[0]["observer_created_at"], 1.0);
+        assert!(checks[0]["observed_at"].is_i64());
+        assert!(
+            event(&db, final_event)["_sandbox"]
+                .get("host_validation")
+                .is_none()
+        );
         assert_eq!(cmd_events(&reopened, &wait_args, None), 0);
         host.retire_worker(access, binding).unwrap();
-        assert!(matches!(
-            wait.poll(&reopened).unwrap(),
-            ReportState::Accepted(_)
-        ));
+        let ReportState::Accepted(retained) = wait.poll(&reopened).unwrap() else {
+            panic!("verified report must survive worker retirement");
+        };
+        assert_eq!(retained, report);
     }
 }
 

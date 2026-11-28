@@ -40,8 +40,9 @@ impl ReportWait {
         }
         ensure_current_database(db)?;
         let has_artifact_schema: bool = db.conn().query_row(
-            "SELECT count(*) = 3 FROM sqlite_schema WHERE type = 'table'
-               AND name IN ('sandbox_result_artifacts', 'sandbox_verified_bundles', 'sandbox_launch_snapshots')",
+            "SELECT count(*) = 4 FROM sqlite_schema WHERE type = 'table'
+               AND name IN ('sandbox_result_artifacts', 'sandbox_verified_bundles',
+                            'sandbox_launch_snapshots', 'sandbox_host_validation')",
             [],
             |row| row.get(0),
         )?;
@@ -114,7 +115,12 @@ impl ReportWait {
                         COALESCE(a.required, 0), v.id,
                         COALESCE(a.failure, CASE WHEN a.transfer_id IS NOT NULL AND v.id IS NULL
                               THEN 'the verified artifact is unavailable in host storage' END),
-                        v.base_commit, v.result_commit, v.sha256, s.repository_id
+                        v.base_commit, v.result_commit, v.sha256, s.repository_id,
+                        COALESCE((SELECT json_group_array(json_object(
+                            'commit', v.result_commit, 'environment', h.environment, 'summary', h.summary,
+                            'observer', h.observer, 'observer_created_at', h.observer_created_at,
+                            'observed_at', h.observed_at) ORDER BY h.id)
+                         FROM sandbox_host_validation h WHERE h.transfer_id = v.id), '[]')
                  FROM sandbox_result_requests r
                  JOIN sandbox_workers w ON w.binding = r.route
                  LEFT JOIN sandbox_controller_work c ON c.run_key = w.generation
@@ -142,6 +148,7 @@ impl ReportWait {
                             row.get::<_, Option<String>>(10)?,
                             row.get::<_, Option<String>>(11)?,
                             row.get::<_, Option<String>>(12)?,
+                            row.get::<_, String>(13)?,
                         ),
                     ))
                 },
@@ -169,7 +176,7 @@ impl ReportWait {
         );
         let text = data["text"].clone();
         data["message"] = text;
-        let (required, transfer, failure, base, result, sha256, repository_id) = artifact;
+        let (required, transfer, failure, base, result, sha256, repository_id, checks) = artifact;
         let (handoff, project): (Value, fn(Value) -> ReportState) =
             if !required || data["_sandbox"]["result"] != "completed" {
                 (json!({ "state": "not_required" }), ReportState::Accepted)
@@ -179,6 +186,11 @@ impl ReportWait {
                     "base_commit": base, "result_commit": result, "sha256": sha256 });
                 if let Some(repository_id) = repository_id {
                     ready["repository_id"] = json!(repository_id);
+                }
+                let checks: Vec<Value> = serde_json::from_str(&checks)?;
+                if !checks.is_empty() {
+                    data["_sandbox"]["host_validation"] =
+                        json!({ "source": "host_observed", "checks": checks });
                 }
                 (ready, ReportState::Accepted)
             } else if let Some(failure) = failure {

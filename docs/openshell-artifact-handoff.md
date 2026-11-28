@@ -67,3 +67,22 @@ test -z "$(git -C "$integration_worktree" status --porcelain)" &&
 For a diverged integration branch, follow your usual review and integration
 workflow. The transfer receipt establishes availability and Git object
 identity. Review and any tests you run establish their own evidence.
+
+## Record a host check
+
+After independently checking the verified result commit, an enrolled host
+teammate can attach a record to its ready transfer. Set `check_json` to a JSON
+object with `commit` (the full result commit), `environment` (an identifier
+for the host test environment), and `summary` (the check and its outcome).
+
+```sh
+hcom sandbox artifact record-validation "$transfer_id" "$check_json" --name "$host_name"
+```
+
+An identical submission by the same host identity returns the same record
+ID. The ready transfer can receive checks after the worker retires. When a
+transfer reaches 16 checks or the host reaches 4,096 records, new checks fail
+and existing records remain available. Rerun the correlated result wait to
+see `host_validation` alongside the original worker-reported `validation`.
+Host records include the observer's identity and generation and the time of
+recording.

@@ -345,6 +345,10 @@ A disposable OpenShell 0.1.7 VM delivered a completed report with a 262,637-byte
 
 Authorized sandbox peers can request known artifact transfer IDs. The host copies verified Git objects into the recipient guest's staging repository; it does not run a guest-selected host command or act as a general file server. Host worktree application remains a separate deliberate workflow action. Validation claims retain worker/commit/environment provenance, and later host checks are separate records.
 
+An enrolled host teammate can record an independent check on the exact result commit of a ready transfer. The host verifies current team membership and pins the record to the verified result. The correlated wait exposes `host_validation` with the observer identity and timestamp alongside the original worker-reported claims. Checks are append-only, with replay deduplication for the same observer and check, a 16-check limit per transfer, and 4,096 host records overall. Recording a check leaves the original journal event and the artifact's readiness intact.
+
+A copy of the retained OpenShell 0.1.7 artifact ledger verified the host CLI. A separate bare Git check exercised the exact retained result, the recording command declined a different commit and a host outside the team, and a replay returned the same check ID. The correlated wait returned the host record and the journal event kept its original bytes. The evidence is in `~/.local/state/hcom/openshell-host-validation-jhfbqty4/validation.json`.
+
 ### 8. Lifecycle and cleanup preserve unresolved work
 
 Record gateway, workspace, immutable sandbox ID, worker generation, profile/input digest, and connection epoch before publishing a launch handle. Re-resolve the ID and verify ownership before every operation, even if the OpenShell CLI requires a name argument. Never operate on a reused display name without ID validation.
