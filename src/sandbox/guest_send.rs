@@ -142,6 +142,13 @@ impl Enrollment {
     }
 }
 
+#[cfg(unix)]
+pub(super) fn enrolled_binding(conn: &Connection, sender: &SenderIdentity) -> Result<Binding> {
+    let enrollment = Enrollment::read(conn)?.context("no enrolled sandbox guest instance")?;
+    enrollment.check_sender(conn, sender)?;
+    Ok(enrollment.binding)
+}
+
 pub(crate) fn resolve(
     db: &HcomDb,
     sender: &SenderIdentity,

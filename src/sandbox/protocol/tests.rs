@@ -7,6 +7,54 @@ fn hello_body() -> FrameBody {
     }
 }
 
+#[test]
+fn artifact_authorization_frames_are_directional_and_carry_only_a_transfer_id() {
+    let (binding, _) = fixture();
+    let transfer_id = "a".repeat(64);
+    let request = FrameBody::ArtifactRequest {
+        transfer_id: transfer_id.clone(),
+    };
+    let response = FrameBody::ArtifactAuthorization {
+        transfer_id: transfer_id.clone(),
+        authorized: true,
+    };
+    let frame = |body| Frame {
+        version: VERSION,
+        epoch: 1,
+        binding: binding.clone(),
+        body,
+    };
+    for (receiver, accepted, rejected) in [
+        (Receiver::Host, request.clone(), response.clone()),
+        (Receiver::Guest, response, request),
+    ] {
+        let mut connection = Connection::new(binding.clone(), 1, receiver).unwrap();
+        connection.accept(frame(hello_body()), 1).unwrap();
+        assert_eq!(
+            connection.accept(frame(accepted.clone()), 1).unwrap(),
+            accepted
+        );
+        assert!(connection.accept(frame(rejected), 1).is_err());
+    }
+    for id in [
+        "../some.bundle".into(),
+        "https://example.test".into(),
+        transfer_id.to_uppercase(),
+    ] {
+        assert!(
+            frame(FrameBody::ArtifactRequest { transfer_id: id })
+                .validate()
+                .is_err()
+        );
+    }
+    let mut raw = serde_json::to_value(frame(FrameBody::ArtifactRequest { transfer_id })).unwrap();
+    let mut padded = vec![b' '; MAX_ARTIFACT_CONTROL_FRAME];
+    padded.extend(serde_json::to_vec(&raw).unwrap());
+    assert!(decode_frame(&padded).is_err());
+    raw["body"]["destination"] = serde_json::json!("/sandbox/target");
+    assert!(decode_frame(&serde_json::to_vec(&raw).unwrap()).is_err());
+}
+
 fn fixture() -> (Binding, Message) {
     let worker = Origin {
         worker: "worker-a".into(),

@@ -6,15 +6,27 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-pub const VERSION: u32 = 5;
+pub const VERSION: u32 = 6;
 pub(super) const MAX_ARTIFACT_BYTES: usize = 16 * 1024 * 1024;
 pub const MAX_ENCODED_FRAME: u32 = 256 * 1024;
 pub(super) const MAX_FINAL_FRAME: usize = 64 * 1024;
+pub(super) const MAX_ARTIFACT_CONTROL_FRAME: usize = 1024;
 #[derive(Debug, thiserror::Error)]
 #[error("sandbox final report exceeds size limit")]
 pub(super) struct FinalFrameTooLarge;
 const HEADER_LEN: u32 = 4;
 pub(super) const MAX_DIRECTORY_PEERS: usize = 256;
+
+pub(super) fn validate_transfer_id(id: &str) -> Result<()> {
+    ensure!(
+        id.len() == 64
+            && id
+                .bytes()
+                .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')),
+        "invalid sandbox transfer ID"
+    );
+    Ok(())
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -517,6 +529,13 @@ pub enum FrameBody {
         delivered: bool,
         activity: Option<Activity>,
     },
+    ArtifactRequest {
+        transfer_id: String,
+    },
+    ArtifactAuthorization {
+        transfer_id: String,
+        authorized: bool,
+    },
     Close,
 }
 
@@ -530,13 +549,22 @@ pub struct Frame {
 }
 
 impl Frame {
-    fn check_final_size(&self, body_bytes: usize) -> Result<()> {
+    fn check_size(&self, body_bytes: usize) -> Result<()> {
         if let FrameBody::Send(message) | FrameBody::Deliver(message) = &self.body
             && message.payload.result.is_some()
         {
             ensure!(
                 body_bytes + HEADER_LEN as usize <= MAX_FINAL_FRAME,
                 FinalFrameTooLarge
+            );
+        }
+        if matches!(
+            self.body,
+            FrameBody::ArtifactRequest { .. } | FrameBody::ArtifactAuthorization { .. }
+        ) {
+            ensure!(
+                body_bytes + HEADER_LEN as usize <= MAX_ARTIFACT_CONTROL_FRAME,
+                "sandbox artifact control frame exceeds its size limit"
             );
         }
         Ok(())
@@ -619,6 +647,10 @@ impl Frame {
                 );
                 id.validate()
             }
+            FrameBody::ArtifactRequest { transfer_id }
+            | FrameBody::ArtifactAuthorization { transfer_id, .. } => {
+                validate_transfer_id(transfer_id)
+            }
             FrameBody::Hello {
                 max_frame_bytes,
                 directory,
@@ -661,7 +693,7 @@ fn encode(frame: &Frame) -> Result<Vec<u8>> {
         bytes.len() <= (MAX_ENCODED_FRAME - HEADER_LEN) as usize,
         "sandbox frame exceeds size limit"
     );
-    frame.check_final_size(bytes.len())?;
+    frame.check_size(bytes.len())?;
     Ok(bytes)
 }
 
@@ -684,7 +716,7 @@ pub(super) fn frame_length(header: [u8; HEADER_LEN as usize]) -> Result<usize> {
 
 pub(super) fn decode_frame(bytes: &[u8]) -> Result<Frame> {
     let frame: Frame = serde_json::from_slice(bytes)?;
-    frame.check_final_size(bytes.len())?;
+    frame.check_size(bytes.len())?;
     frame.validate()?;
     Ok(frame)
 }
@@ -801,13 +833,17 @@ impl Connection {
             }
             (
                 Receiver::Host,
-                FrameBody::Deliver(_) | FrameBody::DeliverAssignment(_) | FrameBody::Observe { .. },
+                FrameBody::Deliver(_)
+                | FrameBody::DeliverAssignment(_)
+                | FrameBody::Observe { .. }
+                | FrameBody::ArtifactAuthorization { .. },
             )
             | (
                 Receiver::Guest,
                 FrameBody::Send(_)
                 | FrameBody::DeclinedDelivery { .. }
-                | FrameBody::Observed { .. },
+                | FrameBody::Observed { .. }
+                | FrameBody::ArtifactRequest { .. },
             ) => {
                 anyhow::bail!("sandbox frame direction mismatch");
             }

@@ -1572,6 +1572,197 @@ fn initial_prompt_needs_durable_private_reservation_before_bootstrap() {
 }
 
 #[test]
+fn peer_artifact_authorization_fences_team_repository_and_generation_and_survives_replay() {
+    use super::super::peer::Peer;
+
+    let root = tempfile::tempdir().unwrap();
+    let db = HcomDb::open_at(&root.path().join("host.db")).unwrap();
+    let host = Store::initialize(&db).unwrap();
+    let team = host.create_team(None).unwrap();
+    let outside = host.create_team(None).unwrap();
+    let guest = |label: &str, team: &crate::sandbox::directory::Team| {
+        GuestNode::new(
+            root.path(),
+            &format!("{label}.db"),
+            &host,
+            &team.id,
+            Access::Controller(team.external_controller.as_ref().unwrap()),
+            label,
+            1.0,
+        )
+    };
+    let source = guest("source", &team);
+    let destination = guest("destination", &team);
+    let wrong_repo = guest("wrongrepo", &team);
+    let outsider = guest("outsider", &outside);
+    let base = "b".repeat(40);
+    let result = "c".repeat(40);
+    let transfer = "d".repeat(64);
+    for (guest, repo) in [
+        (&source, "repo"),
+        (&destination, "repo"),
+        (&wrong_repo, "other"),
+        (&outsider, "repo"),
+    ] {
+        let generation = &guest.worker.binding.worker.generation;
+        db.conn()
+            .execute(
+                "INSERT INTO sandbox_launch_snapshots VALUES (?, ?, ?, ?)",
+                params![generation, repo, base, "e".repeat(64)],
+            )
+            .unwrap();
+        db.conn()
+            .execute(
+                "INSERT INTO sandbox_controller_routes VALUES (?, '{}')",
+                [generation],
+            )
+            .unwrap();
+        db.conn()
+            .execute(
+                "INSERT INTO sandbox_controller_work VALUES (?, 'running', 0)",
+                [generation],
+            )
+            .unwrap();
+    }
+    let source_route = serde_json::to_string(&source.worker.binding).unwrap();
+    db.conn()
+        .execute(
+            "INSERT INTO sandbox_result_requests (request, route, requester, requester_generation,
+            thread, request_event, final_event, outcome)
+         VALUES ('fixture', ?, 'host', 'host', 'work', 1, 2, 'completed')",
+            [&source_route],
+        )
+        .unwrap();
+    db.conn()
+        .execute(
+            "INSERT INTO sandbox_result_artifacts (request, route, required, transfer_id)
+         VALUES ('fixture', ?, 1, ?)",
+            params![source_route, transfer],
+        )
+        .unwrap();
+    db.conn()
+        .execute(
+            "INSERT INTO sandbox_verified_bundles VALUES (?, 'fixture', ?, ?, ?, ?, x'01', x'02')",
+            params![transfer, source_route, base, result, "f".repeat(64)],
+        )
+        .unwrap();
+    host.retire_worker(
+        Access::Controller(team.external_controller.as_ref().unwrap()),
+        &source.worker.binding,
+    )
+    .unwrap();
+
+    let authorize = |guest: &GuestNode, epoch: i64, lose_response: bool| {
+        let binding = &guest.worker.binding;
+        let mut upstream = Peer::new(
+            &host,
+            binding,
+            epoch,
+            Receiver::Host,
+            None,
+            Default::default(),
+            host.snapshot_directory(binding).unwrap(),
+        )
+        .unwrap();
+        let store = guest.store();
+        let mut worker = Peer::new(
+            &store,
+            binding,
+            epoch,
+            Receiver::Guest,
+            None,
+            Default::default(),
+            None,
+        )
+        .unwrap();
+        let mut guest_inbox = guest.inbox();
+        let mut host_inbox = HostInbox::new(&db, &host, binding);
+        deliver_all(&mut upstream, &mut worker, &mut guest_inbox);
+        deliver_all(&mut worker, &mut upstream, &mut host_inbox);
+        assert!(worker.poll_artifact_request().unwrap());
+        assert!(
+            !worker.poll_artifact_request().unwrap(),
+            "one credit per request"
+        );
+        deliver_all(&mut worker, &mut upstream, &mut host_inbox);
+        if !lose_response {
+            deliver_all(&mut upstream, &mut worker, &mut guest_inbox);
+        }
+    };
+    let state = |guest: &GuestNode, transfer: &str, enqueue| {
+        let identity = crate::identity::resolve_from_name(&guest.db, "guest").unwrap();
+        guest
+            .store()
+            .guest_artifact_request(&identity, transfer, enqueue)
+            .unwrap()
+    };
+    assert_eq!(state(&destination, &transfer, true), "pending");
+    authorize(&destination, 2, true);
+    assert_eq!(state(&destination, &transfer, false), "pending");
+    let stale = host.attach_bridge(&destination.worker.binding, 3).unwrap();
+    authorize(&destination, 4, false);
+    assert!(
+        stale
+            .authorize_artifact_request(&destination.worker.binding, &transfer)
+            .is_err()
+    );
+    assert_eq!(state(&destination, &transfer, false), "authorized");
+    assert_eq!(state(&destination, &transfer, true), "authorized");
+
+    for guest in [&wrong_repo, &outsider] {
+        assert_eq!(state(guest, &transfer, true), "pending");
+        authorize(guest, 2, false);
+        assert_eq!(state(guest, &transfer, false), "denied");
+    }
+    let missing = "0".repeat(64);
+    assert_eq!(state(&destination, &missing, true), "pending");
+    authorize(&destination, 5, false);
+    assert_eq!(state(&destination, &missing, false), "denied");
+    assert_eq!(state(&destination, &missing, true), "pending");
+    authorize(&destination, 6, false);
+    assert_eq!(state(&destination, &missing, false), "denied");
+    assert_eq!(state(&wrong_repo, &transfer, true), "pending");
+    wrong_repo
+        .db
+        .conn()
+        .execute("DELETE FROM instances WHERE name = 'guest'", [])
+        .unwrap();
+    assert!(
+        wrong_repo
+            .store()
+            .pending_artifact_request(&wrong_repo.worker.binding)
+            .is_err()
+    );
+    assert_eq!(
+        db.conn()
+            .query_row(
+                "SELECT destination FROM sandbox_artifact_grants",
+                [],
+                |row| row.get::<_, String>(0)
+            )
+            .unwrap(),
+        destination.worker.binding.worker.generation,
+    );
+    host.retire_worker(
+        Access::Controller(team.external_controller.as_ref().unwrap()),
+        &destination.worker.binding,
+    )
+    .unwrap();
+    assert!(
+        host.attach_bridge(&destination.worker.binding, 7).is_err(),
+        "retired destination cannot request the bundle again"
+    );
+    assert_eq!(
+        db.conn()
+            .query_row("SELECT count(*) FROM sandbox_artifact_grants", [], |row| {
+                row.get::<_, i64>(0)
+            })
+            .unwrap(),
+        0,
+    );
+}
+
+#[test]
 fn sandbox_result_wait_uses_only_the_exact_durable_report() {
     use crate::commands::events::{EventsArgs, cmd_events};
     use crate::sandbox::{ReportState, ReportWait, controller::RunState};

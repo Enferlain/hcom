@@ -143,6 +143,8 @@ impl<'db> Store<'db> {
             tx.execute_batch(super::directory::SCHEMA)?;
             tx.execute_batch(super::conversation::SCHEMA)?;
             tx.execute_batch(results::SCHEMA)?;
+            #[cfg(unix)]
+            tx.execute_batch(super::artifact_requests::SCHEMA)?;
             ensure_forwarding_schema(tx)?;
             tx.execute(
                 "INSERT OR IGNORE INTO sandbox_identity VALUES (1, ?, 0)",
@@ -239,6 +241,30 @@ impl<'db> Store<'db> {
         } else {
             super::directory::check_route(conn, &key)
         }
+    }
+
+    #[cfg(unix)]
+    pub(super) fn authorize_artifact_request(
+        &self,
+        binding: &Binding,
+        transfer: &str,
+    ) -> Result<bool> {
+        ensure!(
+            self.bridge.is_some(),
+            "artifact authorization requires an attached bridge"
+        );
+        super::protocol::validate_transfer_id(transfer)?;
+        self.write(|tx| {
+            self.check_binding(tx, binding)?;
+            // Meter each small control request, including denials and replay.
+            self.limits.pace_guest(
+                tx,
+                binding,
+                super::protocol::MAX_ARTIFACT_CONTROL_FRAME as i64,
+                crate::shared::time::now_epoch_i64(),
+            )?;
+            super::artifact_requests::authorize(tx, binding, transfer)
+        })
     }
 
     /// Commit the associated event and outbox row before reporting acceptance.

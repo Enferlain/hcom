@@ -581,6 +581,7 @@ fn drive_guest(
             return Ok(());
         }
         progress |= peer.poll_outbox()?;
+        progress |= peer.poll_artifact_request()?;
         if !progress {
             std::thread::sleep(POLL_INTERVAL);
         }

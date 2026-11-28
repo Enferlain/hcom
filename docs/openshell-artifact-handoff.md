@@ -68,6 +68,29 @@ For a diverged integration branch, follow your usual review and integration
 workflow. The transfer receipt establishes availability and Git object
 identity. Review and any tests you run establish their own evidence.
 
+## Request a transfer from a guest
+
+From the enrolled worker in the destination guest, submit the transfer ID
+returned by collection.
+
+```sh
+hcom sandbox artifact request "$transfer_id" --name "$guest_name"
+hcom sandbox artifact request-status "$transfer_id" --name "$guest_name"
+```
+
+`pending` means the guest has saved the request. `authorized` means the host
+has approved delivery to this worker generation. It approves only a ready
+transfer from another worker on the same team with the same host-recorded
+repository ID. `denied` reports an unavailable or unauthorized transfer.
+Submitting the same ID again retries a denial.
+
+Authorization uses bridge protocol v6 on both endpoints. Update the staged
+guest binary or reprovision guests that still run v5 before reconnecting them
+to a v6 host. An authorized request occupies one host grant slot until the
+destination generation retires. At the host-wide capacity, new requests
+receive a denial. Retiring finished destination generations frees their
+slots. Git staging and delivery receipts are the remaining parts of task 4.4.
+
 ## Record a host check
 
 After independently checking the verified result commit, an enrolled host

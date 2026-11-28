@@ -340,6 +340,11 @@ impl Store<'_> {
                 "DELETE FROM sandbox_controller_routes WHERE generation = ?",
                 [&binding.worker.generation],
             )?;
+            #[cfg(unix)]
+            tx.execute(
+                "DELETE FROM sandbox_artifact_grants WHERE destination = ?",
+                [&binding.worker.generation],
+            )?;
             tx.execute(
                 "UPDATE sandbox_controller_work SET state = 'terminal' WHERE run_key = ?",
                 [&binding.worker.generation],

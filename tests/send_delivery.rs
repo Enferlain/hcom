@@ -9,28 +9,7 @@ fn sandbox_guest_send_reports_control_escaping_to_the_caller() {
     let (code, help, err) = h.run(["send", "--help"]);
     assert_eq!(code, 0, "{err}");
     assert!(help.contains("escaped_controls"), "{help}");
-    let guest = h.start();
-    let (code, _, err) = h.run(["sandbox", "controller", "stop"]);
-    assert_eq!(code, 0, "{err}");
-    let db = Connection::open(h.hcom_dir.join("hcom.db")).unwrap();
-    let binding = serde_json::json!({
-        "team": "team",
-        "sandbox": "vm",
-        "worker": {
-            "worker": "guest.realm",
-            "generation": "run",
-            "incarnation": db.query_row("SELECT incarnation FROM sandbox_identity", [], |row| {
-                row.get::<_, String>(0)
-            }).unwrap(),
-        }
-    });
-    let directory = serde_json::json!([{"name": "host", "alias": null, "generation": "run"}]);
-    db.execute(
-        "INSERT INTO sandbox_guest_directory
-         SELECT 1, ?1, name, created_at, ?2 FROM instances WHERE name = ?3",
-        params![binding.to_string(), directory.to_string(), guest],
-    )
-    .unwrap();
+    let (guest, db) = enroll_sandbox_guest(&h);
 
     let send = |flags: &[&str], body| {
         let mut args = vec!["send", "--name", guest.as_str()];
@@ -71,6 +50,75 @@ fn sandbox_guest_send_reports_control_escaping_to_the_caller() {
         .query_row("SELECT count(*) FROM sandbox_outbox", [], |row| row.get(0))
         .unwrap();
     assert_eq!(queued, 4);
+}
+
+/// Seed the private guest directory used by CLI-level sandbox send tests.
+fn enroll_sandbox_guest(h: &Hcom) -> (String, Connection) {
+    let guest = h.start();
+    let (code, _, err) = h.run(["sandbox", "controller", "stop"]);
+    assert_eq!(code, 0, "{err}");
+    let db = Connection::open(h.hcom_dir.join("hcom.db")).unwrap();
+    let binding = serde_json::json!({
+        "team": "team",
+        "sandbox": "vm",
+        "worker": {
+            "worker": "guest.realm",
+            "generation": "run",
+            "incarnation": db.query_row("SELECT incarnation FROM sandbox_identity", [], |row| {
+                row.get::<_, String>(0)
+            }).unwrap(),
+        }
+    });
+    let directory = serde_json::json!([{"name": "host", "alias": null, "generation": "run"}]);
+    db.execute(
+        "INSERT INTO sandbox_guest_directory
+         SELECT 1, ?1, name, created_at, ?2 FROM instances WHERE name = ?3",
+        params![binding.to_string(), directory.to_string(), guest],
+    )
+    .unwrap();
+
+    (guest, db)
+}
+
+#[cfg(unix)]
+#[test]
+fn sandbox_artifact_request_and_status_are_durable_in_the_enrolled_guest() {
+    let h = Hcom::new();
+    let (guest, db) = enroll_sandbox_guest(&h);
+    let unrelated = h.start();
+    let transfer = "a".repeat(64);
+    let run = |action, name| h.run(["sandbox", "artifact", action, &transfer, "--name", name]);
+    let (code, _, err) = run("request-status", &guest);
+    assert_ne!(code, 0);
+    assert!(err.contains("no local request"), "{err}");
+    let (code, _, err) = run("request", &unrelated);
+    assert_ne!(code, 0);
+    assert!(err.contains("require the enrolled guest instance"), "{err}");
+
+    let (code, queued, err) = run("request", &guest);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&queued).unwrap()["state"],
+        "pending"
+    );
+    let (code, saved, err) = run("request-status", &guest);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(saved, queued);
+
+    db.execute(
+        "UPDATE sandbox_guest_artifact_requests SET state = 'denied' WHERE transfer_id = ?",
+        [&transfer],
+    )
+    .unwrap();
+    let (code, denied, err) = run("request-status", &guest);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&denied).unwrap()["state"],
+        "denied"
+    );
+    let (code, retried, err) = run("request", &guest);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(retried, queued);
 }
 
 /// Create two isolated identities and select the receiver command-routing mode.

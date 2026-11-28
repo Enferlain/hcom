@@ -43,6 +43,8 @@ enum WriteKind {
     Receipt,
     ObservationRequest,
     ObservationResponse,
+    ArtifactRequest,
+    ArtifactAuthorization,
     Close,
 }
 
@@ -66,6 +68,12 @@ struct Observation {
     deadline: Instant,
 }
 
+struct ArtifactRequest {
+    transfer_id: String,
+    sent: bool,
+    deadline: Instant,
+}
+
 pub(super) struct Peer<'store, 'db> {
     store: &'store Store<'db>,
     attached: Option<Store<'db>>,
@@ -78,6 +86,8 @@ pub(super) struct Peer<'store, 'db> {
     outstanding: Option<Outstanding>,
     observation: Option<Observation>,
     next_observation: Option<Instant>,
+    artifact_request: Option<ArtifactRequest>,
+    next_artifact_check: Instant,
     incoming_credit_used: bool,
     ready: bool,
     pub remote_closed: bool,
@@ -119,6 +129,8 @@ impl<'store, 'db> Peer<'store, 'db> {
             outstanding: None,
             observation: None,
             next_observation: None,
+            artifact_request: None,
+            next_artifact_check: now,
             incoming_credit_used: false,
             ready: false,
             remote_closed: false,
@@ -272,6 +284,13 @@ impl<'store, 'db> Peer<'store, 'db> {
                     .is_some_and(|query| now >= query.deadline),
                 "sandbox bridge observation timed out"
             );
+            ensure!(
+                !self
+                    .artifact_request
+                    .as_ref()
+                    .is_some_and(|request| now >= request.deadline),
+                "sandbox artifact authorization timed out"
+            );
         }
         Ok(())
     }
@@ -360,6 +379,34 @@ impl<'store, 'db> Peer<'store, 'db> {
         Ok(true)
     }
 
+    pub(super) fn poll_artifact_request(&mut self) -> Result<bool> {
+        let now = Instant::now();
+        if !matches!(self.receiver, Receiver::Guest)
+            || !self.ready
+            || self.draining.is_some()
+            || self.input_eof
+            || self.artifact_request.is_some()
+            || now < self.next_artifact_check
+        {
+            return Ok(false);
+        }
+        self.next_artifact_check = now + Duration::from_millis(40);
+        let store = self.attached.as_ref().expect("handshake attaches bridge");
+        let Some(transfer_id) = store.pending_artifact_request(&self.binding)? else {
+            return Ok(false);
+        };
+        let bytes = self.encode(FrameBody::ArtifactRequest {
+            transfer_id: transfer_id.clone(),
+        })?;
+        self.queue(WriteKind::ArtifactRequest, bytes)?;
+        self.artifact_request = Some(ArtifactRequest {
+            transfer_id,
+            sent: false,
+            deadline: now + self.limits.progress,
+        });
+        Ok(true)
+    }
+
     #[cfg(test)]
     pub(super) fn observe_now(&mut self) -> Result<bool> {
         self.next_observation = Some(Instant::now());
@@ -393,6 +440,15 @@ impl<'store, 'db> Peer<'store, 'db> {
                     self.observation.as_mut().expect("queued observation").sent = true;
                 }
                 WriteKind::ObservationResponse => {}
+                WriteKind::ArtifactRequest => {
+                    let request = self
+                        .artifact_request
+                        .as_mut()
+                        .expect("queued artifact request");
+                    request.sent = true;
+                    request.deadline = Instant::now() + self.limits.progress;
+                }
+                WriteKind::ArtifactAuthorization => {}
                 WriteKind::Close => self.close_written = true,
             }
         }
@@ -579,6 +635,42 @@ impl<'store, 'db> Peer<'store, 'db> {
                     activity,
                 )?;
                 self.enable_observation();
+            }
+            FrameBody::ArtifactRequest { transfer_id } => {
+                if self.draining.is_some() {
+                    return Ok(());
+                }
+                ensure!(
+                    !self
+                        .writes
+                        .iter()
+                        .any(|write| write.kind == WriteKind::ArtifactAuthorization),
+                    "sandbox bridge exceeded artifact request credit"
+                );
+                let authorized = store.authorize_artifact_request(&self.binding, &transfer_id)?;
+                let bytes = self.encode(FrameBody::ArtifactAuthorization {
+                    transfer_id,
+                    authorized,
+                })?;
+                if self.input_limit.is_some()
+                    && self.input_bytes + bytes.len() as u64 > self.limits.rotation
+                {
+                    self.begin_drain(true)?;
+                } else {
+                    self.queue(WriteKind::ArtifactAuthorization, bytes)?;
+                }
+            }
+            FrameBody::ArtifactAuthorization {
+                transfer_id,
+                authorized,
+            } => {
+                ensure!(
+                    self.artifact_request
+                        .take()
+                        .is_some_and(|request| request.sent && request.transfer_id == transfer_id),
+                    "sandbox artifact authorization does not match the outstanding request"
+                );
+                store.settle_artifact_authorization(&self.binding, &transfer_id, authorized)?;
             }
             FrameBody::Hello { .. } => unreachable!(),
         }
