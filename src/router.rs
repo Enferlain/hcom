@@ -204,6 +204,8 @@ pub enum Action {
     SandboxGuestBridge,
     #[cfg(unix)]
     SandboxGuestBootstrap,
+    #[cfg(unix)]
+    SandboxGuestBundle,
 }
 
 /// Global flags extracted from argv before dispatch.
@@ -378,6 +380,10 @@ pub fn resolve_action(argv: &[String]) -> Action {
     #[cfg(unix)]
     if first == crate::sandbox::bridge::BOOTSTRAP_COMMAND {
         return Action::SandboxGuestBootstrap;
+    }
+    #[cfg(unix)]
+    if first == crate::sandbox::artifact_export::COMMAND {
+        return Action::SandboxGuestBundle;
     }
 
     // PTY mode: `hcom pty <tool> [args...]`
@@ -725,6 +731,10 @@ pub fn dispatch() -> anyhow::Result<()> {
     if matches!(action, Action::SandboxGuestBootstrap) {
         return crate::sandbox::bridge::bootstrap_main(&argv[1..]);
     }
+    #[cfg(unix)]
+    if matches!(action, Action::SandboxGuestBundle) {
+        return crate::sandbox::artifact_export::run(&argv[1..]);
+    }
 
     // Skip dev_root re-exec for `config dev_root` so a stale pointer can't
     // trap the user. Also keep `update` on the invoked (installed) binary;
@@ -774,8 +784,8 @@ pub fn dispatch() -> anyhow::Result<()> {
             }
         }
         #[cfg(unix)]
-        Action::SandboxGuestBridge | Action::SandboxGuestBootstrap => {
-            unreachable!("guest bridge dispatched before dev-root routing")
+        Action::SandboxGuestBridge | Action::SandboxGuestBootstrap | Action::SandboxGuestBundle => {
+            unreachable!("managed guest commands dispatch before dev-root routing")
         }
         Action::Command { ref cmd, ref args } if cmd == "sandbox" => {
             let (mut stripped, _, help) = extract_global_flags_full(args);

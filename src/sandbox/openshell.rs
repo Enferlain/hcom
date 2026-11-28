@@ -224,6 +224,46 @@ impl Adapter {
         Ok(command)
     }
 
+    #[cfg(unix)]
+    pub(super) fn receive_bundle(
+        &self,
+        worker: &Worker,
+        sandbox_name: &str,
+        guest_hcom: &str,
+        slot: &str,
+        expected: (usize, &str),
+    ) -> Result<Vec<u8>> {
+        use super::artifact_export::{COMMAND, validate_hash, validate_size};
+        let (size, digest) = expected;
+        validate_hash(slot)?;
+        validate_hash(digest)?;
+        validate_size(size)?;
+        self.verify_owned_target(sandbox_name, worker)?;
+        let command = self.managed_exec(
+            sandbox_name,
+            guest_hcom,
+            &[
+                COMMAND.into(),
+                slot.into(),
+                size.to_string().into(),
+                digest.into(),
+            ],
+        )?;
+        let content = probe::capture(
+            command,
+            "artifact export",
+            Duration::from_secs(30),
+            None,
+            size,
+        )?;
+        self.verify_owned_target(sandbox_name, worker)?;
+        ensure!(
+            content.len() == size && hash_bytes(&content) == digest,
+            "sandbox artifact bytes differ from their declaration"
+        );
+        Ok(content)
+    }
+
     fn check_cli_stamp(&self) -> Result<()> {
         ensure!(
             file_stamp(&self.profile.cli)? == self.cli_stamp,
@@ -370,7 +410,7 @@ fn hash_file(path: &Path) -> Result<String> {
         .collect())
 }
 
-fn hash_bytes(bytes: &[u8]) -> String {
+pub(super) fn hash_bytes(bytes: &[u8]) -> String {
     Sha256::digest(bytes)
         .iter()
         .map(|byte| format!("{byte:02x}"))

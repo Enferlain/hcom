@@ -271,6 +271,15 @@ pub fn run_command(args: &[String]) -> Result<()> {
             event_id.parse().context("invalid receipt event ID")?,
         );
     }
+    // Internal transport diagnostic, exercised by the OpenShell fixture.
+    #[cfg(unix)]
+    if let ["artifact", "probe", report, size, digest] = &args[..] {
+        return super::routes::probe_artifact(
+            report.parse().context("invalid artifact report event ID")?,
+            size.parse().context("invalid artifact byte count")?,
+            digest,
+        );
+    }
     let db_path = crate::paths::hcom_dir().join("hcom.db");
     match &args[..] {
         ["controller", "status"] => {}

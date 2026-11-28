@@ -158,13 +158,37 @@ pub(super) fn check(
     Ok(())
 }
 
-#[cfg(unix)]
 pub(super) fn output(
-    mut command: Command,
+    command: Command,
     label: &str,
     timeout: Duration,
     stop: Option<&AtomicBool>,
 ) -> Result<String> {
+    #[cfg(unix)]
+    {
+        Ok(String::from_utf8(capture(
+            command,
+            label,
+            timeout,
+            stop,
+            128 * 1024,
+        )?)?)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (command, label, timeout, stop);
+        anyhow::bail!("the initial OpenShell VM adapter requires a Unix host")
+    }
+}
+
+#[cfg(unix)]
+pub(super) fn capture(
+    mut command: Command,
+    label: &str,
+    timeout: Duration,
+    stop: Option<&AtomicBool>,
+    stdout_limit: usize,
+) -> Result<Vec<u8>> {
     use std::sync::atomic::Ordering;
     let cancelled = || stop.is_some_and(|flag| flag.load(Ordering::Relaxed));
     ensure!(!cancelled(), "OpenShell probe cancelled");
@@ -182,14 +206,14 @@ pub(super) fn output(
         Ok(())
     }
 
-    fn drain(pipe: &mut impl Read, data: &mut Vec<u8>) -> Result<bool> {
+    fn drain(pipe: &mut impl Read, data: &mut Vec<u8>, limit: usize) -> Result<bool> {
         let mut buf = [0; 8192];
         loop {
             match pipe.read(&mut buf) {
                 Ok(0) => return Ok(true),
                 Ok(n) => {
                     ensure!(
-                        data.len() + n <= LIMIT,
+                        data.len() + n <= limit,
                         "OpenShell probe exceeds the capture limit"
                     );
                     data.extend_from_slice(&buf[..n]);
@@ -218,8 +242,8 @@ pub(super) fn output(
         let mut diagnostics = Vec::new();
         loop {
             ensure!(!cancelled(), "OpenShell probe cancelled");
-            let out_eof = drain(&mut stdout, &mut output)?;
-            let err_eof = drain(&mut stderr, &mut diagnostics)?;
+            let out_eof = drain(&mut stdout, &mut output, stdout_limit)?;
+            let err_eof = drain(&mut stderr, &mut diagnostics, LIMIT)?;
             if out_eof
                 && err_eof
                 && let Some(status) = child.try_wait()?
@@ -231,7 +255,7 @@ pub(super) fn output(
                     status.success(),
                     "OpenShell {label} probe failed ({status})"
                 );
-                return Ok(String::from_utf8(output)?);
+                return Ok(output);
             }
             ensure!(
                 Instant::now() < deadline,
@@ -248,14 +272,24 @@ pub(super) fn output(
     result
 }
 
-#[cfg(not(unix))]
-pub(super) fn output(_: Command, _: &str, _: Duration, _: Option<&AtomicBool>) -> Result<String> {
-    anyhow::bail!("the initial OpenShell VM adapter requires a Unix host")
-}
-
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn binary_capture_rejects_one_byte_over_its_exact_limit() {
+        let mut binary = Command::new("/bin/sh");
+        binary.args(["-c", "printf '\\000\\377'"]);
+        assert_eq!(
+            capture(binary, "fixture", Duration::from_secs(2), None, 2).unwrap(),
+            [0, 255]
+        );
+
+        let mut oversized = Command::new("/bin/sh");
+        oversized.args(["-c", "printf xyz; sleep 30"]);
+        let error = capture(oversized, "fixture", Duration::from_secs(2), None, 2).unwrap_err();
+        assert!(error.to_string().contains("capture limit"));
+    }
 
     #[test]
     fn probe_capture_and_wait_are_bounded() {

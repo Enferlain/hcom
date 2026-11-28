@@ -23,6 +23,41 @@ const MAX_RETRY: Duration = Duration::from_secs(60);
 const DRAIN: Duration = Duration::from_secs(4);
 pub(super) const STEP: Duration = Duration::from_millis(5);
 
+/// Probe the transport for a required artifact without publishing a handoff.
+/// The caller supplies the expected bytes and digest, never a path or URL.
+pub(super) fn probe_artifact(event: i64, size: usize, digest: &str) -> Result<()> {
+    use crate::sandbox::artifact_export::{validate_hash, validate_size};
+
+    validate_hash(digest)?;
+    validate_size(size)?;
+    let db = HcomDb::open()?;
+    let store = Store::initialize(&db)?;
+    let pinned = store.resolve_artifact_probe(event)?;
+    let (request, (worker, plan)) = &pinned;
+    let slot = crate::sandbox::openshell::hash_bytes(request.as_bytes());
+    let adapter = Adapter::preflight(plan.profile.clone(), &plan.qualification)?;
+    ensure!(
+        store.resolve_artifact_probe(event)? == pinned,
+        "the report worker route changed during artifact preflight"
+    );
+    let content = adapter.receive_bundle(
+        worker,
+        &plan.sandbox_name,
+        &plan.guest_hcom,
+        &slot,
+        (size, digest),
+    )?;
+    ensure!(
+        store.resolve_artifact_probe(event)? == pinned,
+        "the report worker route changed during artifact receipt"
+    );
+    println!(
+        "{}",
+        serde_json::json!({"report_event": event, "bytes": content.len(), "sha256": crate::sandbox::openshell::hash_bytes(&content)})
+    );
+    Ok(())
+}
+
 /// Captured by trusted provisioning. Only the controller reads the key.
 #[derive(PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -61,6 +96,22 @@ impl BridgePlan {
 }
 
 impl Store<'_> {
+    fn resolve_artifact_probe(&self, event: i64) -> Result<(String, (Worker, BridgePlan))> {
+        let (request, generation): (String, String) = self.connection()?.query_one(
+            "SELECT r.request, w.generation FROM sandbox_result_requests r
+             JOIN sandbox_result_artifacts a ON a.request = r.request AND a.route = r.route
+             JOIN sandbox_workers w ON w.binding = r.route
+             WHERE r.final_event = ? AND r.outcome = 'completed' AND a.required = 1 AND w.retired = 0
+             LIMIT 2",
+            [event],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        ).context("expected one owned completed report with a required artifact")?;
+        let owned = self
+            .load_running_bridge(&generation)?
+            .context("the report worker has no running sandbox route")?;
+        Ok((request, owned))
+    }
+
     /// Save the verified placement inputs once per worker generation. The
     /// existing run-work record controls when the controller starts the route.
     pub fn register_bridge(&self, worker: &Worker, plan: &BridgePlan) -> Result<()> {
@@ -502,9 +553,55 @@ mod tests {
         store.register_bridge(&worker, &plan).unwrap();
         store.register_bridge(&worker, &plan).unwrap();
         assert!(store.running_bridges().unwrap().is_empty());
+        let route = serde_json::to_string(&worker.binding).unwrap();
+        db.conn()
+            .execute(
+                "INSERT INTO sandbox_result_requests
+                 (request, route, requester, requester_generation, thread, request_event,
+                  final_event, outcome)
+             VALUES ('request', ?1, 'owner', 'host', 'work', 1, 2, 'completed'),
+                    ('other', ?1, 'owner', 'host', 'work', 3, 4, 'failed')",
+                [&route],
+            )
+            .unwrap();
+        db.conn()
+            .execute(
+                "INSERT INTO sandbox_result_artifacts (request, route, required)
+             VALUES ('request', ?1, 1), ('other', ?1, 1)",
+                [&route],
+            )
+            .unwrap();
+        assert!(
+            store.resolve_artifact_probe(2).is_err(),
+            "worker is not running"
+        );
 
         store
             .set_run_work(generation, RunState::Running, false)
+            .unwrap();
+        let pin = store.resolve_artifact_probe(2).unwrap();
+        assert_eq!(pin.0, "request");
+        assert!(store.resolve_artifact_probe(4).is_err(), "failed report");
+        assert!(
+            store.resolve_artifact_probe(3).is_err(),
+            "request instead of report"
+        );
+        db.conn()
+            .execute(
+                "UPDATE sandbox_result_artifacts SET required = 0 WHERE request = 'request'",
+                [],
+            )
+            .unwrap();
+        assert!(
+            store.resolve_artifact_probe(2).is_err(),
+            "report requires no artifact"
+        );
+        db.conn()
+            .execute(
+                "UPDATE sandbox_result_artifacts SET required = 1, transfer_id = 'fixture'
+             WHERE request = 'request'",
+                [],
+            )
             .unwrap();
         assert_eq!(
             store.running_bridges().unwrap().as_slice(),
@@ -518,6 +615,7 @@ mod tests {
         );
         plan.startup_key[0] = 8;
         assert!(store.register_bridge(&worker, &plan).is_err());
+        assert!(store.resolve_artifact_probe(2).unwrap() == pin);
 
         store
             .set_run_work(generation, RunState::Stopped, false)
@@ -527,6 +625,7 @@ mod tests {
             .set_run_work(generation, RunState::Running, true)
             .unwrap();
         store.retire_worker(access, &worker.binding).unwrap();
+        assert!(store.resolve_artifact_probe(2).is_err(), "retired worker");
         assert!(store.running_bridges().unwrap().is_empty());
         assert_eq!(
             db.conn()
