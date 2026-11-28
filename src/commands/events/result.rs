@@ -97,7 +97,10 @@ pub(super) fn sandbox_result_wait(
     );
     let start = Instant::now();
     loop {
-        let (outcome, detail, exit_code) = match wait.poll(db).map_err(|error| error.to_string())? {
+        let (outcome, detail, report, exit_code) = match wait
+            .poll(db)
+            .map_err(|error| error.to_string())?
+        {
             ReportState::Accepted(event) => {
                 let output = if args.full {
                     event
@@ -110,6 +113,7 @@ pub(super) fn sandbox_result_wait(
             ReportState::AssignmentDeclined => (
                 "assignment_declined",
                 Some("sandbox declined the exact request assignment"),
+                None,
                 crate::core::result_wait::RESULT_UNAVAILABLE_EXIT,
             ),
             ReportState::Missing => (
@@ -117,15 +121,27 @@ pub(super) fn sandbox_result_wait(
                 Some(
                     "sandbox stopped without a durable final report; guest transcript recovery is unavailable",
                 ),
+                None,
                 crate::core::result_wait::RESULT_UNAVAILABLE_EXIT,
             ),
-            ReportState::Pending => {
+            ReportState::ArtifactsFailed(report) => (
+                "artifacts_failed",
+                Some("the durable report requires artifacts whose transfer failed"),
+                Some(report),
+                crate::core::result_wait::RESULT_UNAVAILABLE_EXIT,
+            ),
+            state @ (ReportState::Pending | ReportState::ArtifactsPending(_)) => {
                 let remaining = Duration::from_secs(timeout).saturating_sub(start.elapsed());
                 if !remaining.is_zero() {
                     listener.wait_tick(listener.bounded_recheck_duration(Some(remaining)));
                     continue;
                 }
-                ("deadline", None, 1)
+                match state {
+                    ReportState::ArtifactsPending(report) => {
+                        ("artifacts_pending", None, Some(report), 1)
+                    }
+                    _ => ("deadline", None, None, 1),
+                }
             }
         };
         let mut output = wait.correlation();
@@ -134,6 +150,13 @@ pub(super) fn sandbox_result_wait(
         output["attempt_after_id"] = json!(after_id);
         if let Some(detail) = detail {
             output["detail"] = json!(detail);
+        }
+        if let Some(report) = report {
+            output["report"] = if args.full {
+                report
+            } else {
+                streamline_event(&report, filters)
+            };
         }
         println!("{output}");
         return Ok(Some(exit_code));

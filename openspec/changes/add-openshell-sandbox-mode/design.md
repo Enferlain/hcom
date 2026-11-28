@@ -319,6 +319,12 @@ Default artifact route is a Git bundle collected by the host through fixed sandb
 
 An accepted report and artifact availability are separate states: `report-submitted -> report-durable -> artifacts-pending/ready/failed -> terminal-handoff`. Analysis-only tasks explicitly declare no artifacts. Required transfer failure cannot publish a completed handoff; retain the report and retry or report a handoff failure. Identical result replay is idempotent; a differing terminal report for the same request/generation is a visible conflict.
 
+For a new threaded request to one sandbox, the host requester can use `--result-artifacts none|required`. The policy and the result reservation commit together, and a retry cannot change an initial assignment's policy. A completed report for a required artifact remains durable while the strict wait reports `artifacts_pending` at its deadline or `artifacts_failed` after a host-recorded failure. The durable report is included in either response. Pending and failed required transfers defer worker retirement. A declared analysis-only report can complete immediately. Older assignments retain report-only behavior. The fixed-path bundle collector in task 4.3 will supply the host-verified transfer ID or failure. The option can record and enforce a requirement before that collector is available.
+
+An initial-send retry must repeat the artifact flag if the original send supplied it. A durable decline releases the retention hold for that assignment. After delivery expiry, an assignment might already have reached the guest if its receipt was lost, so expiry leaves the hold in place. Production use of required artifacts depends on verified collection in 4.3 and explicit discard in 6.3.
+
+A disposable OpenShell 0.1.7 VM returned a completed report at the host's message limit. With `--result-artifacts required`, the requester received `artifacts_pending` and the exact durable report. The fixture used no collector and deleted the sandbox by captured ID. Evidence is in `~/.local/state/hcom/openshell-artifact-wait-_fumsacx/report-wait.json`.
+
 Authorized sandbox peers can request known artifact transfer IDs. The host copies verified Git objects into the recipient guest's staging repository; it does not run a guest-selected host command or act as a general file server. Host worktree application remains a separate deliberate workflow action. Validation claims retain worker/commit/environment provenance, and later host checks are separate records.
 
 ### 8. Lifecycle and cleanup preserve unresolved work

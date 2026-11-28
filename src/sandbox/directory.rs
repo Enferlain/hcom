@@ -326,9 +326,14 @@ impl Store<'_> {
     pub fn retire_worker(&self, access: Access<'_>, binding: &Binding) -> Result<()> {
         self.write(|tx| {
             authorize(tx, &binding.team, access, true)?;
+            let route = serde_json::to_string(binding)?;
+            ensure!(
+                !super::results::requires_retention(tx, &route)?,
+                "sandbox has a request with unresolved required artifacts"
+            );
             let changed = tx.execute(
                 "UPDATE sandbox_workers SET retired = 1 WHERE binding = ? AND retired = 0",
-                [serde_json::to_string(binding)?],
+                [route],
             )?;
             ensure!(changed == 1, "sandbox worker generation is not active");
             tx.execute(

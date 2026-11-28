@@ -230,7 +230,11 @@ impl Store<'_> {
             let pending: bool = tx.query_row(
                 "SELECT EXISTS(SELECT 1 FROM sandbox_outbox WHERE accepted = 0 AND expires_at > ?)
                       OR EXISTS(SELECT 1 FROM sandbox_controller_work WHERE
-                          state IN ('provisioning', 'running', 'unknown') OR artifact_pending = 1)",
+                          state IN ('provisioning', 'running', 'unknown') OR artifact_pending = 1)
+                      OR EXISTS(SELECT 1 FROM sandbox_result_artifacts a
+                           JOIN sandbox_result_requests r ON r.route = a.route AND r.request = a.request
+                           WHERE a.required = 1 AND a.transfer_id IS NULL AND a.failure IS NULL
+                             AND r.outcome = 'completed')",
                 [now],
                 |row| row.get(0),
             )?;

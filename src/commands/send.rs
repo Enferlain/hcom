@@ -102,6 +102,10 @@ pub struct SendArgs {
     #[arg(long)]
     pub hcom_initial: bool,
 
+    /// Declare the artifact policy of one new threaded host request to a sandbox
+    #[arg(long, value_enum)]
+    pub(crate) result_artifacts: Option<crate::sandbox::ArtifactPolicy>,
+
     /// Reply to event ID (42 or 42:BOXE)
     #[arg(long)]
     pub reply_to: Option<String>,
@@ -1252,6 +1256,23 @@ pub fn cmd_send(db: &HcomDb, args: &SendArgs, ctx: Option<&CommandContext>) -> i
         return 1;
     }
 
+    if args.result_artifacts.is_some()
+        && (effective_targets.len() != 1
+            || !matches!(
+                preview_delivery.sandbox_target,
+                Some(SandboxTarget::Host(_))
+            )
+            || envelope.intent != Some(MessageIntent::Request)
+            || envelope.thread.is_none()
+            || envelope.reply_to.is_some()
+            || args.result.is_some())
+    {
+        eprintln!(
+            "Error: --result-artifacts requires one explicitly addressed new threaded OpenShell request"
+        );
+        return 1;
+    }
+
     if args.result.is_some()
         && !matches!(
             preview_delivery.sandbox_target,
@@ -1439,13 +1460,15 @@ pub fn cmd_send(db: &HcomDb, args: &SendArgs, ctx: Option<&CommandContext>) -> i
             .as_deref()
             .and_then(|reply| resolve_reply_to_local(db, reply));
         let result = match target {
-            SandboxTarget::Host(worker) if args.hcom_initial => {
-                crate::sandbox::outgoing::queue_initial(
+            SandboxTarget::Host(worker) if args.hcom_initial || args.result_artifacts.is_some() => {
+                crate::sandbox::outgoing::queue_assignment(
                     db,
                     &sender_identity,
                     worker,
                     &message,
                     &envelope,
+                    args.hcom_initial,
+                    args.result_artifacts,
                 )
             }
             SandboxTarget::Host(worker) => crate::sandbox::outgoing::queue(

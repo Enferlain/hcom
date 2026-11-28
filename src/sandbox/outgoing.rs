@@ -12,6 +12,7 @@ use super::directory::{
     HostIdentity, Worker, check_initial_requester, check_sender, host_recipient_generation,
 };
 use super::protocol::{Intent, Message, MessageId, MessagePayload, validate_message_text};
+use super::results::ArtifactPolicy;
 use super::store::{BatchHop, Delivery, Store};
 
 #[derive(Debug)]
@@ -24,6 +25,12 @@ pub(crate) struct Queued {
     pub forwarding: &'static str,
     pub forwarding_reason: Option<String>,
     pub initial_request: Option<MessageId>,
+}
+
+#[derive(Default)]
+struct Assignment {
+    initial: bool,
+    artifacts: Option<ArtifactPolicy>,
 }
 
 pub(super) fn wire_text(text: &str) -> Result<String> {
@@ -48,23 +55,41 @@ pub(crate) fn queue(
     envelope: &MessageEnvelope,
     reply_event: Option<i64>,
 ) -> Result<Queued> {
-    queue_request(db, sender, worker, text, envelope, reply_event, false)
+    queue_request(
+        db,
+        sender,
+        worker,
+        text,
+        envelope,
+        reply_event,
+        Assignment::default(),
+    )
 }
 
-pub(crate) fn queue_initial(
+pub(crate) fn queue_assignment(
     db: &HcomDb,
     sender: &SenderIdentity,
     worker: &Worker,
     text: &str,
     envelope: &MessageEnvelope,
+    initial: bool,
+    artifacts: Option<ArtifactPolicy>,
 ) -> Result<Queued> {
     ensure!(
         envelope.intent == Some(MessageIntent::Request)
             && envelope.thread.is_some()
             && envelope.reply_to.is_none(),
-        "sandbox initial prompt requires a new threaded request"
+        "sandbox assignment requires a new threaded request"
     );
-    queue_request(db, sender, worker, text, envelope, None, true)
+    queue_request(
+        db,
+        sender,
+        worker,
+        text,
+        envelope,
+        None,
+        Assignment { initial, artifacts },
+    )
 }
 
 fn queue_request(
@@ -74,8 +99,9 @@ fn queue_request(
     text: &str,
     envelope: &MessageEnvelope,
     reply_event: Option<i64>,
-    initial: bool,
+    assignment: Assignment,
 ) -> Result<Queued> {
+    let Assignment { initial, artifacts } = assignment;
     let text = wire_text(text)?;
     ensure!(
         envelope.bundle_id.is_none(),
@@ -228,6 +254,10 @@ fn queue_request(
                 super::results::register_initial(tx, binding, message)?;
                 data["_sandbox"]["initial_prompt"] = json!(true);
             }
+            if let Some(policy) = artifacts {
+                super::results::declare_artifacts(tx, binding, message, policy)?;
+                data["_sandbox"]["artifacts_required"] = json!(policy.required());
+            }
             if let Some(thread) = &envelope.thread {
                 data["thread"] = json!(thread);
             }
@@ -249,15 +279,18 @@ fn queue_request(
             let (saved_event, saved_id) = store.write(|tx| {
                 store.check_binding(tx, binding)?;
                 check_initial_requester(tx, binding, &host)?;
-                let (saved_event, saved_id, encoded): (i64, String, String) = tx
+                let (saved_event, saved_id, encoded, artifacts_required): (
+                    i64, String, String, Option<bool>,
+                ) = tx
                     .query_row(
-                        "SELECT r.request_event, i.request, o.message
+                        "SELECT r.request_event, i.request, o.message, a.required
                      FROM sandbox_initial_requests i
                      JOIN sandbox_result_requests r ON r.route = i.route AND r.request = i.request
                      JOIN sandbox_outbox o ON o.route = r.route AND o.event_id = r.request_event
+                     LEFT JOIN sandbox_result_artifacts a ON a.request = r.request AND a.route = r.route
                      WHERE i.route = ?",
                         [&route],
-                        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
                     )
                     .optional()?
                     .context("sandbox initial request evidence is unavailable")?;
@@ -272,7 +305,8 @@ fn queue_request(
                             == Some(binding.worker.generation.as_str())
                         && saved.payload.reply_to.is_none()
                         && saved.payload.thread == envelope.thread
-                        && saved.payload.text == text,
+                        && saved.payload.text == text
+                        && artifacts_required == artifacts.map(ArtifactPolicy::required),
                     "sandbox initial request differs from the committed assignment"
                 );
                 match store.delivery_on(tx, &saved.id, now_epoch_i64())? {

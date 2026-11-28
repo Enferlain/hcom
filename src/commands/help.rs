@@ -375,6 +375,10 @@ const SEND_HELP: &[HelpEntry] = &[
         "  --hcom-initial",
         "Reserve a worker's initial prompt with --thread and one OpenShell target. JSON includes initial_request.",
     ),
+    (
+        "  --result-artifacts <none|required>",
+        "Declare the artifact policy for a new threaded OpenShell request. Required handoff waits for host collection.",
+    ),
     ("  --reply-to <id>", "Link to event ID (42 or 42:BOXE)"),
     (
         "  --thread <name>",

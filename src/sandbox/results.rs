@@ -35,7 +35,72 @@ pub(super) const SCHEMA: &str = "
         final_event INTEGER,
         PRIMARY KEY (request, route)
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS sandbox_result_artifacts (
+        request TEXT NOT NULL,
+        route TEXT NOT NULL,
+        required INTEGER NOT NULL CHECK (required IN (0, 1)),
+        transfer_id TEXT,
+        failure TEXT,
+        CHECK (transfer_id IS NULL OR (length(transfer_id) BETWEEN 1 AND 128
+                                       AND transfer_id NOT GLOB '*[^A-Za-z0-9_.-]*')),
+        CHECK (failure IS NULL OR length(CAST(failure AS BLOB)) BETWEEN 1 AND 1024),
+        CHECK (transfer_id IS NULL OR failure IS NULL),
+        CHECK (required = 1 OR (transfer_id IS NULL AND failure IS NULL)),
+        FOREIGN KEY (request, route) REFERENCES sandbox_result_requests (request, route)
+            DEFERRABLE INITIALLY DEFERRED,
+        PRIMARY KEY (request, route)
+    ) STRICT;
 ";
+
+#[derive(Clone, Copy, Debug, clap::ValueEnum)]
+pub(crate) enum ArtifactPolicy {
+    None,
+    Required,
+}
+
+impl ArtifactPolicy {
+    pub(super) fn required(self) -> bool {
+        matches!(self, Self::Required)
+    }
+}
+
+pub(super) fn declare_artifacts(
+    tx: &Transaction<'_>,
+    binding: &Binding,
+    message: &Message,
+    policy: ArtifactPolicy,
+) -> Result<()> {
+    ensure!(
+        message.payload.assigned_result,
+        "artifact policy needs a reserved request"
+    );
+    tx.execute(
+        "INSERT INTO sandbox_result_artifacts (request, route, required) VALUES (?, ?, ?)",
+        params![
+            serde_json::to_string(&message.id)?,
+            serde_json::to_string(binding)?,
+            policy.required()
+        ],
+    )?;
+    Ok(())
+}
+
+pub(super) fn requires_retention(tx: &Transaction<'_>, route: &str) -> Result<bool> {
+    Ok(tx.query_row(
+        "SELECT EXISTS(
+             SELECT 1 FROM sandbox_result_artifacts a
+             JOIN sandbox_result_requests r ON r.route = a.route AND r.request = a.request
+             WHERE a.route = ? AND a.required = 1 AND a.transfer_id IS NULL
+               AND (r.final_event IS NULL OR r.outcome = 'completed')
+               AND NOT EXISTS (
+                   SELECT 1 FROM sandbox_outbox o
+                   WHERE o.route = a.route AND o.event_id = r.request_event AND o.rejected = 1
+               )
+         )",
+        [route],
+        |row| row.get(0),
+    )?)
+}
 
 // Count the complete encoded report, the local journal projection, and the
 // request/result ledger metadata. The charge stays fixed through acceptance

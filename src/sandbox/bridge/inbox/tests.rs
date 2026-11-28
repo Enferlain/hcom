@@ -1643,6 +1643,9 @@ fn sandbox_result_wait_uses_only_the_exact_durable_report() {
     let cursor = db.get_last_event_id();
     assign();
     let first_request_event = db.get_last_event_id();
+    db.conn()
+        .execute("DROP TABLE sandbox_result_artifacts", [])
+        .unwrap();
     let wait = ReportWait::resolve(&db, &binding.worker.worker, "work", cursor, Some(&identity))
         .unwrap()
         .unwrap();
@@ -1757,6 +1760,169 @@ fn sandbox_result_wait_uses_only_the_exact_durable_report() {
         wait.poll(&reopened),
         Err(error) if error.to_string().contains("database was replaced")
     ));
+}
+
+#[test]
+fn required_artifacts_gate_the_durable_report_and_worker_retirement() {
+    use crate::commands::events::{EventsArgs, cmd_events};
+    use crate::sandbox::{ReportState, ReportWait, controller::RunState};
+    use clap::Parser;
+
+    let root = tempfile::tempdir().unwrap();
+    let host_path = root.path().join("host.db");
+    let db = HcomDb::open_at(&host_path).unwrap();
+    db.conn()
+        .execute(
+            "INSERT INTO instances (name, created_at) VALUES ('owner', 1)",
+            [],
+        )
+        .unwrap();
+    let identity = crate::identity::resolve_from_name(&db, "owner").unwrap();
+    let owner = HostIdentity::capture(&db, &identity).unwrap();
+    let host = Store::initialize(&db).unwrap();
+    let access = Access::Host(&owner);
+    let team = host.create_team(Some(&owner)).unwrap();
+    let guest = GuestNode::new(
+        root.path(),
+        "guest.db",
+        &host,
+        &team.id,
+        access,
+        "worker",
+        2.0,
+    );
+    let binding = &guest.worker.binding;
+    let target = format!("@{}", binding.worker.worker);
+    let mut inbox = HostInbox::new(&db, &host, binding);
+    for (step, policy) in [(2, "none"), (5, "required")] {
+        let cursor = db.get_last_event_id();
+        let wait_args = EventsArgs::try_parse_from([
+            "events",
+            "--wait",
+            "0",
+            "--after-id",
+            &cursor.to_string(),
+            "--thread",
+            "work",
+            "--result-from",
+            &binding.worker.worker,
+        ])
+        .unwrap();
+        assert_eq!(
+            run_cmd_send(
+                &db,
+                "owner",
+                &[
+                    "send",
+                    "--intent",
+                    "request",
+                    "--thread",
+                    "work",
+                    "--result-artifacts",
+                    policy,
+                    &target,
+                    "--",
+                    "do work",
+                ]
+            ),
+            0
+        );
+        let request_event = db.get_last_event_id();
+        let wait =
+            ReportWait::resolve(&db, &binding.worker.worker, "work", cursor, Some(&identity))
+                .unwrap()
+                .unwrap();
+        bridge_step(&host, &guest, step, &mut inbox, false, true);
+        let guest_request = guest.db.get_last_event_id().to_string();
+        assert_eq!(
+            run_cmd_send(
+                &guest.db,
+                "guest",
+                &[
+                    "send",
+                    "@owner",
+                    "--reply-to",
+                    &guest_request,
+                    "--result",
+                    "completed",
+                    "--",
+                    "report",
+                ]
+            ),
+            0
+        );
+        bridge_step(&host, &guest, step + 1, &mut inbox, true, false);
+        let final_event = db.get_last_event_id();
+        let reopened = HcomDb::open_at(&host_path).unwrap();
+        bridge_step(&host, &guest, step + 2, &mut inbox, false, false);
+        assert_eq!(
+            reopened.get_last_event_id(),
+            final_event,
+            "lost receipt must not republish"
+        );
+
+        if policy == "none" {
+            let ReportState::Accepted(report) = wait.poll(&reopened).unwrap() else {
+                panic!("analysis-only report should complete immediately");
+            };
+            assert_eq!(
+                report["data"]["_sandbox"]["artifacts"]["state"],
+                "not_required"
+            );
+            assert_eq!(cmd_events(&reopened, &wait_args, None), 0);
+            continue;
+        }
+        host.set_run_work(&binding.worker.generation, RunState::Stopped, false)
+            .unwrap();
+        let ReportState::ArtifactsPending(report) = wait.poll(&reopened).unwrap() else {
+            panic!("accepted report must wait for required artifacts");
+        };
+        assert_eq!(report["id"], final_event);
+        assert_eq!(report["data"]["reply_to_local"], request_event);
+        assert_eq!(cmd_events(&reopened, &wait_args, None), 1);
+        assert!(host.retire_worker(access, binding).is_err());
+
+        // Stand in for the host bundle collector that will own these writes.
+        let settle = |transfer: Option<&str>, failure: Option<&str>| {
+            assert_eq!(
+                reopened
+                    .conn()
+                    .execute(
+                        "UPDATE sandbox_result_artifacts SET transfer_id = ?1, failure = ?2
+                 WHERE (request, route) = (SELECT request, route FROM sandbox_result_requests
+                                          WHERE request_event = ?3)",
+                        params![transfer, failure, request_event],
+                    )
+                    .unwrap(),
+                1
+            );
+        };
+        settle(None, Some("fixture collection failed"));
+        let ReportState::ArtifactsFailed(report) = wait.poll(&reopened).unwrap() else {
+            panic!("required transfer failure must prevent successful handoff");
+        };
+        assert_eq!(report["id"], final_event);
+        assert_eq!(
+            cmd_events(&reopened, &wait_args, None),
+            crate::core::result_wait::RESULT_UNAVAILABLE_EXIT
+        );
+        assert!(host.retire_worker(access, binding).is_err());
+
+        settle(Some("fixture-transfer"), None);
+        let ReportState::Accepted(report) = wait.poll(&reopened).unwrap() else {
+            panic!("the host transfer should unblock the existing report");
+        };
+        assert_eq!(
+            report["data"]["_sandbox"]["artifacts"]["transfer_id"],
+            "fixture-transfer"
+        );
+        assert_eq!(cmd_events(&reopened, &wait_args, None), 0);
+        host.retire_worker(access, binding).unwrap();
+        assert!(matches!(
+            wait.poll(&reopened).unwrap(),
+            ReportState::Accepted(_)
+        ));
+    }
 }
 
 #[test]

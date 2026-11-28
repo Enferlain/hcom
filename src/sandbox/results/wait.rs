@@ -6,8 +6,8 @@ use serde_json::{Value, json};
 
 use crate::db::HcomDb;
 use crate::sandbox::directory::{HostIdentity, host_recipient_generation, known_worker_name};
-use crate::sandbox::protocol::{Binding, MessageId};
-use crate::sandbox::store::ensure_current_database;
+use crate::sandbox::protocol::{Binding, MessageId, validate_identifier};
+use crate::sandbox::store::{Store, ensure_current_database};
 use crate::shared::SenderIdentity;
 
 pub(crate) struct ReportWait {
@@ -20,6 +20,8 @@ pub(crate) enum ReportState {
     Pending,
     AssignmentDeclined,
     Missing,
+    ArtifactsPending(Value),
+    ArtifactsFailed(Value),
     Accepted(Value),
 }
 
@@ -37,6 +39,16 @@ impl ReportWait {
             return Ok(None);
         }
         ensure_current_database(db)?;
+        let has_artifact_policy: bool = db.conn().query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema
+             WHERE type = 'table' AND name = 'sandbox_result_artifacts')",
+            [],
+            |row| row.get(0),
+        )?;
+        if !has_artifact_policy {
+            // Upgrade retained assignments before their first wait on this build.
+            Store::initialize(db)?;
+        }
         let requester_generation = requester
             .map(|identity| {
                 let host = HostIdentity::capture(db, identity)?;
@@ -91,19 +103,21 @@ impl ReportWait {
         ensure_current_database(db)?;
         let route = serde_json::to_string(&self.binding)?;
         let request = serde_json::to_string(&self.request)?;
-        let (stopped, declined, final_event, final_id, timestamp, data) = db
+        let (stopped, declined, final_event, final_id, timestamp, data, artifact) = db
             .conn()
             .query_row(
                 "SELECT w.retired OR COALESCE(c.state IN ('stopped', 'terminal'), 0),
                         EXISTS(SELECT 1 FROM sandbox_outbox o
                                WHERE o.event_id = r.request_event AND o.route = r.route
                                  AND o.rejected = 1),
-                        r.final_event, r.final_id, e.timestamp, e.data
+                        r.final_event, r.final_id, e.timestamp, e.data,
+                        COALESCE(a.required, 0), a.transfer_id, a.failure
                  FROM sandbox_result_requests r
                  JOIN sandbox_workers w ON w.binding = r.route
                  LEFT JOIN sandbox_controller_work c ON c.run_key = w.generation
                  LEFT JOIN events e ON e.id = r.final_event AND e.type = 'message'
                                   AND e.instance = w.name
+                 LEFT JOIN sandbox_result_artifacts a ON a.route = r.route AND a.request = r.request
                  WHERE r.route = ? AND r.request = ? AND r.request_event = ?",
                 params![route, request, self.request_event],
                 |row| {
@@ -114,6 +128,11 @@ impl ReportWait {
                         row.get::<_, Option<String>>(3)?,
                         row.get::<_, Option<String>>(4)?,
                         row.get::<_, Option<String>>(5)?,
+                        (
+                            row.get::<_, bool>(6)?,
+                            row.get::<_, Option<String>>(7)?,
+                            row.get::<_, Option<String>>(8)?,
+                        ),
                     ))
                 },
             )
@@ -140,12 +159,32 @@ impl ReportWait {
         );
         let text = data["text"].clone();
         data["message"] = text;
-        Ok(ReportState::Accepted(json!({
+        let (required, transfer, failure) = artifact;
+        let (handoff, project): (Value, fn(Value) -> ReportState) =
+            if !required || data["_sandbox"]["result"] != "completed" {
+                (json!({ "state": "not_required" }), ReportState::Accepted)
+            } else if let Some(transfer_id) = transfer {
+                validate_identifier(&transfer_id)?;
+                (
+                    json!({ "state": "ready", "transfer_id": transfer_id }),
+                    ReportState::Accepted,
+                )
+            } else if let Some(failure) = failure {
+                (
+                    json!({ "state": "failed", "detail": failure }),
+                    ReportState::ArtifactsFailed,
+                )
+            } else {
+                (json!({ "state": "pending" }), ReportState::ArtifactsPending)
+            };
+        data["_sandbox"]["artifacts"] = handoff;
+        let report = json!({
             "id": id,
             "ts": timestamp.context("missing sandbox report timestamp")?,
             "type": "message",
             "instance": self.binding.worker.worker,
             "data": data,
-        })))
+        });
+        Ok(project(report))
     }
 }
