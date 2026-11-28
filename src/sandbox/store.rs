@@ -819,6 +819,7 @@ impl<'db> Store<'db> {
                     let event_id = insert_event(tx)?;
                     if final_report {
                         results::settle(tx, binding, message, event_id, wire_bytes)?;
+                        results::record_reported_artifact(tx, binding, message, event_id)?;
                     } else if message.payload.expects_result {
                         self.limits
                             .record(tx, binding, wire_bytes, event_id, Some(now))?;

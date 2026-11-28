@@ -372,6 +372,10 @@ const SEND_HELP: &[HelpEntry] = &[
         "Worker-reported validation with commit, environment, and summary. Repeat up to eight times.",
     ),
     (
+        "  --result-artifact <json>",
+        "Report the fixed-slot Git bundle for a completed OpenShell result. Fields are base_commit, result_commit, bytes, and sha256.",
+    ),
+    (
         "  --hcom-initial",
         "Reserve a worker's initial prompt with --thread and one OpenShell target. JSON includes initial_request.",
     ),

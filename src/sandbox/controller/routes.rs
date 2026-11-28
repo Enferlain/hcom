@@ -13,7 +13,7 @@ use crate::sandbox::admission::QuotaExceeded;
 use crate::sandbox::bridge::{self, ExecTarget, HostInbox, Session};
 use crate::sandbox::directory::{Worker, current_worker};
 use crate::sandbox::openshell::{Adapter, Profile, Qualification};
-use crate::sandbox::protocol::Binding;
+use crate::sandbox::protocol::{ArtifactDescriptor, Binding};
 
 use super::{Owner, Store};
 
@@ -73,20 +73,25 @@ fn receive_artifact(
 
 pub(super) fn collect_artifact(
     event: i64,
-    size: usize,
-    digest: &str,
     base: &std::path::Path,
-    base_id: &str,
-    result_id: &str,
+    supplied: Option<ArtifactDescriptor>,
 ) -> Result<()> {
-    use crate::sandbox::{artifact_export, artifact_git};
-    artifact_export::validate_hash(digest)?;
-    artifact_export::validate_size(size)?;
-    artifact_git::validate_commit(base_id)?;
-    artifact_git::validate_commit(result_id)?;
-    let base = artifact_git::read_base(base)?;
     let db = HcomDb::open()?;
     let store = Store::initialize(&db)?;
+    let descriptor = store.collection_descriptor(event, supplied)?;
+    let base = crate::sandbox::artifact_git::read_base(base)?;
+    let ArtifactDescriptor {
+        base_commit,
+        result_commit,
+        bytes,
+        sha256,
+    } = &descriptor;
+    let (base_id, result_id, size, digest) = (
+        base_commit.as_str(),
+        result_commit.as_str(),
+        *bytes as usize,
+        sha256.as_str(),
+    );
     if let Some(id) =
         store.find_verified_bundle(event, (base_id, result_id), &base, (size, digest))?
     {
@@ -98,7 +103,7 @@ pub(super) fn collect_artifact(
     let outcome = (|| {
         let bundle = receive_artifact(&store, event, &pinned, (size, digest))?;
         failure = "artifact Git verification failed";
-        artifact_git::verify(&base, &bundle, base_id, result_id)?;
+        crate::sandbox::artifact_git::verify(&base, &bundle, base_id, result_id)?;
         failure = "verified artifact publication failed";
         store.commit_bundle(event, &pinned, (base_id, result_id), &base, &bundle)
     })();
@@ -166,6 +171,47 @@ impl BridgePlan {
 }
 
 impl Store<'_> {
+    fn collection_descriptor(
+        &self,
+        event: i64,
+        supplied: Option<ArtifactDescriptor>,
+    ) -> Result<ArtifactDescriptor> {
+        let (stored, report_event) = self
+            .connection()?
+            .query_one(
+                "SELECT d.descriptor, d.report_event FROM sandbox_result_requests r
+             JOIN sandbox_result_artifacts a ON a.request = r.request AND a.route = r.route
+             LEFT JOIN sandbox_reported_artifacts d ON d.request = r.request AND d.route = r.route
+             WHERE r.final_event = ? AND r.outcome = 'completed' AND a.required = 1 LIMIT 2",
+                [event],
+                |row| {
+                    Ok((
+                        row.get::<_, Option<String>>(0)?,
+                        row.get::<_, Option<i64>>(1)?,
+                    ))
+                },
+            )
+            .context("expected one completed report with a required artifact")?;
+        let descriptor = if let Some(encoded) = stored {
+            ensure!(
+                report_event == Some(event),
+                "artifact descriptor belongs to a different report"
+            );
+            let reported: ArtifactDescriptor = serde_json::from_str(&encoded)?;
+            ensure!(
+                supplied
+                    .as_ref()
+                    .is_none_or(|expected| expected == &reported),
+                "operator-supplied artifact differs from the authenticated report"
+            );
+            reported
+        } else {
+            supplied.context("the completed report has no authenticated artifact descriptor")?
+        };
+        descriptor.validate()?;
+        Ok(descriptor)
+    }
+
     fn find_verified_bundle(
         &self,
         event: i64,
@@ -769,6 +815,46 @@ mod tests {
             .unwrap();
         let pin = store.resolve_artifact_probe(2).unwrap();
         assert_eq!(pin.0, "request");
+        let descriptor = ArtifactDescriptor {
+            base_commit: "a".repeat(40),
+            result_commit: "b".repeat(40),
+            bytes: 100,
+            sha256: "c".repeat(64),
+        };
+        let mut different = descriptor.clone();
+        different.bytes += 1;
+        assert!(store.collection_descriptor(2, None).is_err());
+        assert_eq!(
+            store
+                .collection_descriptor(2, Some(descriptor.clone()))
+                .unwrap(),
+            descriptor
+        );
+        db.conn()
+            .execute(
+                "INSERT INTO sandbox_reported_artifacts VALUES ('request', ?, 3, ?)",
+                params![route, serde_json::to_string(&descriptor).unwrap()],
+            )
+            .unwrap();
+        assert!(
+            store
+                .collection_descriptor(2, Some(different.clone()))
+                .is_err()
+        );
+        db.conn()
+            .execute(
+                "UPDATE sandbox_reported_artifacts SET report_event = 2 WHERE request = 'request'",
+                [],
+            )
+            .unwrap();
+        assert_eq!(store.collection_descriptor(2, None).unwrap(), descriptor);
+        assert_eq!(
+            store
+                .collection_descriptor(2, Some(descriptor.clone()))
+                .unwrap(),
+            descriptor
+        );
+        assert!(store.collection_descriptor(2, Some(different)).is_err());
         db.conn()
             .execute(
                 "UPDATE sandbox_result_requests SET final_event = 2, outcome = 'completed'
@@ -780,6 +866,7 @@ mod tests {
             store.resolve_artifact_probe(2).is_err(),
             "ambiguous report event"
         );
+        assert!(store.collection_descriptor(2, Some(descriptor)).is_err());
         db.conn()
             .execute(
                 "UPDATE sandbox_result_requests SET final_event = 4, outcome = 'failed'

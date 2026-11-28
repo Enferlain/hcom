@@ -11,8 +11,8 @@ use crate::shared::{SenderIdentity, SenderKind};
 
 use super::outgoing::{Queued, wire_intent};
 use super::protocol::{
-    Binding, Intent, MessageId, MessagePayload, Outcome, Receiver, TeamPeer, ValidationClaim,
-    is_prohibited_message_control, validate_message_text,
+    ArtifactDescriptor, Binding, Intent, MessageId, MessagePayload, Outcome, Receiver, TeamPeer,
+    ValidationClaim, is_prohibited_message_control, validate_message_text,
 };
 use super::store::Store;
 
@@ -230,6 +230,13 @@ fn escape_controls(text: &str) -> (String, bool) {
     (escaped, true)
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct FinalReport<'a> {
+    pub outcome: Outcome,
+    pub validation: &'a [ValidationClaim],
+    pub artifact: Option<&'a ArtifactDescriptor>,
+}
+
 pub(crate) fn queue(
     db: &HcomDb,
     sender: &SenderIdentity,
@@ -237,7 +244,7 @@ pub(crate) fn queue(
     text: &str,
     envelope: &MessageEnvelope,
     reply_event: Option<i64>,
-    result: Option<(Outcome, &[ValidationClaim])>,
+    result: Option<FinalReport<'_>>,
 ) -> Result<Queued> {
     ensure!(!text.trim().is_empty(), "Message required");
     let (text, escaped_controls) = escape_controls(text);
@@ -246,6 +253,11 @@ pub(crate) fn queue(
     ensure!(
         result.is_none() || matches!(target, Target::Direct { .. }),
         "sandbox final reports require a directed request reply"
+    );
+    ensure!(
+        result.and_then(|report| report.artifact).is_none()
+            || matches!(target, Target::Direct { peer, .. } if peer.alias.is_none()),
+        "sandbox artifact reports require a host requester"
     );
     ensure!(
         envelope.bundle_id.is_none(),
@@ -325,8 +337,9 @@ pub(crate) fn queue(
             expects_result: intent == Intent::Request
                 && envelope.thread.is_some()
                 && peer.alias.is_some(),
-            result: result.map(|(outcome, _)| outcome),
-            validation: result.map_or_else(Vec::new, |(_, claims)| claims.to_vec()),
+            result: result.map(|report| report.outcome),
+            validation: result.map_or_else(Vec::new, |report| report.validation.to_vec()),
+            artifact: result.and_then(|report| report.artifact.cloned()),
             conversation: None,
             target: peer.name.clone(),
             target_generation: Some(peer.generation.clone()),
@@ -341,6 +354,7 @@ pub(crate) fn queue(
             assigned_result: false,
             expects_result: false,
             validation: Vec::new(),
+            artifact: None,
             result: None,
             conversation: None,
             target: String::new(),
@@ -363,6 +377,7 @@ pub(crate) fn queue(
                 assigned_result: false,
                 expects_result: false,
                 validation: Vec::new(),
+                artifact: None,
                 result: None,
                 conversation: Some(grant.conversation.clone()),
                 target: String::new(),

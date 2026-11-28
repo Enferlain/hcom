@@ -97,6 +97,9 @@ pub struct SendArgs {
     /// Attach a JSON validation claim with commit, environment, and summary (repeatable)
     #[arg(long, requires = "result")]
     pub result_validation: Vec<crate::sandbox::protocol::ValidationClaim>,
+    /// Attach a fixed-slot Git bundle descriptor to a completed OpenShell report
+    #[arg(long, requires = "result")]
+    pub result_artifact: Option<crate::sandbox::protocol::ArtifactDescriptor>,
 
     /// Reserve the initial prompt for one enrolled OpenShell worker
     #[arg(long)]
@@ -1487,7 +1490,11 @@ pub fn cmd_send(db: &HcomDb, args: &SendArgs, ctx: Option<&CommandContext>) -> i
                 &envelope,
                 reply_event,
                 args.result
-                    .map(|outcome| (outcome, args.result_validation.as_slice())),
+                    .map(|outcome| crate::sandbox::guest_send::FinalReport {
+                        outcome,
+                        validation: args.result_validation.as_slice(),
+                        artifact: args.result_artifact.as_ref(),
+                    }),
             ),
             SandboxTarget::Thread(resolved) => crate::sandbox::conversation::queue(
                 db,
@@ -2322,6 +2329,7 @@ mod tests {
                     assigned_result: false,
                     expects_result: false,
                     validation: Vec::new(),
+                    artifact: None,
                     result: None,
                     conversation: None,
                     target: "luna".into(),

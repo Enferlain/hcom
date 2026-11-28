@@ -201,6 +201,7 @@ pub(crate) fn queue(
                             assigned_result: false,
                             expects_result: false,
                             validation: Vec::new(),
+                            artifact: None,
                             result: None,
                             target,
                             target_generation: Some(route.worker.generation.clone()),

@@ -17,7 +17,7 @@ const POLL: Duration = Duration::from_millis(50);
 const TICK: Duration = Duration::from_millis(250);
 const IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 #[cfg(unix)]
-pub(crate) const USAGE: &str = "Usage: hcom sandbox controller <start|recover|stop|status>\n       hcom sandbox receipt <event-id>\n       hcom sandbox artifact collect <report-event> <bytes> <sha256> <absolute-base-bundle> <base-oid> <result-oid>";
+pub(crate) const USAGE: &str = "Usage: hcom sandbox controller <start|recover|stop|status>\n       hcom sandbox receipt <event-id>\n       hcom sandbox artifact collect <report-event> <absolute-base-bundle>\n       hcom sandbox artifact collect <report-event> <bytes> <sha256> <absolute-base-bundle> <base-oid> <result-oid>";
 #[cfg(not(unix))]
 pub(crate) const USAGE: &str = "Usage: hcom sandbox controller <start|recover|stop|status>\n       hcom sandbox receipt <event-id>";
 
@@ -284,6 +284,14 @@ pub fn run_command(args: &[String]) -> Result<()> {
         );
     }
     #[cfg(unix)]
+    if let ["artifact", "collect", report, base] = &args[..] {
+        return super::routes::collect_artifact(
+            report.parse().context("invalid artifact report event ID")?,
+            std::path::Path::new(base),
+            None,
+        );
+    }
+    #[cfg(unix)]
     if let [
         "artifact",
         "collect",
@@ -297,11 +305,13 @@ pub fn run_command(args: &[String]) -> Result<()> {
     {
         return super::routes::collect_artifact(
             report.parse().context("invalid artifact report event ID")?,
-            size.parse().context("invalid artifact byte count")?,
-            digest,
             std::path::Path::new(base),
-            base_oid,
-            result_oid,
+            Some(crate::sandbox::protocol::ArtifactDescriptor {
+                bytes: size.parse().context("invalid artifact byte count")?,
+                sha256: (*digest).into(),
+                base_commit: (*base_oid).into(),
+                result_commit: (*result_oid).into(),
+            }),
         );
     }
     let db_path = crate::paths::hcom_dir().join("hcom.db");

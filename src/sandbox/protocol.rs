@@ -6,7 +6,8 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-pub const VERSION: u32 = 4;
+pub const VERSION: u32 = 5;
+pub(super) const MAX_ARTIFACT_BYTES: usize = 16 * 1024 * 1024;
 pub const MAX_ENCODED_FRAME: u32 = 256 * 1024;
 pub(super) const MAX_FINAL_FRAME: usize = 64 * 1024;
 #[derive(Debug, thiserror::Error)]
@@ -146,6 +147,49 @@ impl std::str::FromStr for ValidationClaim {
     }
 }
 
+/// A worker's claim about the bytes in its fixed request slot.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ArtifactDescriptor {
+    pub base_commit: String,
+    pub result_commit: String,
+    pub bytes: u32,
+    pub sha256: String,
+}
+
+impl ArtifactDescriptor {
+    pub(super) fn validate(&self) -> Result<()> {
+        let lower_hex = |text: &str| text.bytes().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'));
+        ensure!(
+            matches!(self.base_commit.len(), 40 | 64)
+                && self.base_commit.len() == self.result_commit.len()
+                && self.base_commit != self.result_commit
+                && lower_hex(&self.base_commit)
+                && lower_hex(&self.result_commit),
+            "sandbox artifact requires distinct full Git object IDs of the same format"
+        );
+        ensure!(
+            self.sha256.len() == 64 && lower_hex(&self.sha256),
+            "sandbox artifact requires a lowercase SHA-256 digest"
+        );
+        ensure!(
+            (1..=MAX_ARTIFACT_BYTES).contains(&(self.bytes as usize)),
+            "sandbox artifact size exceeds the allowed range"
+        );
+        Ok(())
+    }
+}
+
+impl std::str::FromStr for ArtifactDescriptor {
+    type Err = String;
+
+    fn from_str(value: &str) -> std::result::Result<Self, Self::Err> {
+        let descriptor: Self = serde_json::from_str(value).map_err(|error| error.to_string())?;
+        descriptor.validate().map_err(|error| error.to_string())?;
+        Ok(descriptor)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MessagePayload {
@@ -179,6 +223,8 @@ pub struct MessagePayload {
     pub result: Option<Outcome>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub validation: Vec<ValidationClaim>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artifact: Option<ArtifactDescriptor>,
 }
 
 impl MessagePayload {
@@ -248,6 +294,13 @@ impl Message {
 
     pub(super) fn validate(&self) -> Result<()> {
         self.id.validate()?;
+        if let Some(artifact) = &self.payload.artifact {
+            ensure!(
+                self.payload.result == Some(Outcome::Completed),
+                "sandbox artifact descriptors require a completed final report"
+            );
+            artifact.validate()?;
+        }
         if !self.payload.validation.is_empty() {
             ensure!(
                 self.payload.result.is_some() && self.payload.validation.len() <= 8,

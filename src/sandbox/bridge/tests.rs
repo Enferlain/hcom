@@ -128,6 +128,7 @@ fn payload(target: &str, text: String) -> MessagePayload {
         assigned_result: false,
         expects_result: false,
         validation: Vec::new(),
+        artifact: None,
         result: None,
         conversation: None,
         target: target.into(),

@@ -11,7 +11,7 @@ use nix::fcntl::{OFlag, open, openat};
 use nix::sys::stat::Mode;
 
 pub(crate) const COMMAND: &str = "sandbox-guest-bundle";
-const MAX_BYTES: usize = 16 * 1024 * 1024;
+use super::protocol::MAX_ARTIFACT_BYTES;
 const DIR_FLAGS: OFlag = OFlag::O_RDONLY
     .union(OFlag::O_DIRECTORY)
     .union(OFlag::O_NOFOLLOW)
@@ -30,7 +30,7 @@ pub(super) fn validate_hash(value: &str) -> Result<()> {
 
 pub(super) fn validate_size(bytes: usize) -> Result<()> {
     ensure!(
-        (1..=MAX_BYTES).contains(&bytes),
+        (1..=MAX_ARTIFACT_BYTES).contains(&bytes),
         "sandbox artifact size exceeds the allowed range"
     );
     Ok(())
@@ -110,7 +110,7 @@ mod tests {
             ("../wrong", content.len(), hash.as_str()),
             ("https://example.test", content.len(), hash.as_str()),
             (&slot, content.len() - 1, hash.as_str()),
-            (&slot, MAX_BYTES + 1, hash.as_str()),
+            (&slot, MAX_ARTIFACT_BYTES + 1, hash.as_str()),
             (&slot, content.len(), slot.as_str()),
         ] {
             assert!(read_bundle(&root, key, count, digest).is_err());

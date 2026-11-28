@@ -62,6 +62,14 @@ pub(super) const SCHEMA: &str = "
         UNIQUE (request, route),
         FOREIGN KEY (request, route) REFERENCES sandbox_result_artifacts (request, route)
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS sandbox_reported_artifacts (
+        request TEXT NOT NULL,
+        route TEXT NOT NULL,
+        report_event INTEGER NOT NULL UNIQUE,
+        descriptor TEXT NOT NULL,
+        PRIMARY KEY (request, route),
+        FOREIGN KEY (request, route) REFERENCES sandbox_result_artifacts (request, route)
+    ) STRICT;
 ";
 
 #[derive(Clone, Copy, Debug, clap::ValueEnum)]
@@ -164,6 +172,12 @@ pub(super) fn add_report_metadata(sandbox: &mut serde_json::Value, message: &Mes
         sandbox["validation"] = serde_json::json!({
             "source": "worker_reported",
             "claims": message.payload.validation,
+        });
+    }
+    if let Some(descriptor) = &message.payload.artifact {
+        sandbox["reported_artifact"] = serde_json::json!({
+            "source": "worker_reported",
+            "descriptor": descriptor,
         });
     }
 }
@@ -328,6 +342,42 @@ pub(super) fn check(tx: &Transaction<'_>, binding: &Binding, message: &Message) 
         submitted_event(tx, binding, message)?.is_none(),
         InvalidFinal("sandbox request already has an accepted final report")
     );
+    if message.payload.artifact.is_some() {
+        let required: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sandbox_result_artifacts
+                           WHERE request = ? AND route = ? AND required = 1)",
+            params![
+                serde_json::to_string(&message.payload.reply_to)?,
+                serde_json::to_string(binding)?
+            ],
+            |row| row.get(0),
+        )?;
+        ensure!(
+            required,
+            InvalidFinal("sandbox artifact was not required by the host request")
+        );
+    }
+    Ok(())
+}
+
+pub(super) fn record_reported_artifact(
+    tx: &Transaction<'_>,
+    binding: &Binding,
+    message: &Message,
+    event_id: i64,
+) -> Result<()> {
+    if let Some(descriptor) = &message.payload.artifact {
+        tx.execute(
+            "INSERT INTO sandbox_reported_artifacts (request, route, report_event, descriptor)
+             VALUES (?, ?, ?, ?)",
+            params![
+                serde_json::to_string(&message.payload.reply_to)?,
+                serde_json::to_string(binding)?,
+                event_id,
+                serde_json::to_string(descriptor)?
+            ],
+        )?;
+    }
     Ok(())
 }
 

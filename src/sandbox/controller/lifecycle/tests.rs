@@ -56,6 +56,7 @@ fn send(
                 assigned_result: false,
                 expects_result: false,
                 validation: Vec::new(),
+                artifact: None,
                 result: None,
                 target: route.worker.worker.clone(),
                 target_generation: None,

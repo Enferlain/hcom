@@ -201,6 +201,7 @@ fn queue_request(
                 assigned_result: false,
                 expects_result: false,
                 validation: Vec::new(),
+                artifact: None,
                 result: None,
                 target: target.into(),
                 target_generation: Some(binding.worker.generation.clone()),

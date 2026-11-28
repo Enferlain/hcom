@@ -1018,6 +1018,7 @@ mod tests {
                 assigned_result: false,
                 expects_result: false,
                 validation: Vec::new(),
+                artifact: None,
                 result: None,
                 target: "host".into(),
                 target_generation: None,

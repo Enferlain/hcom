@@ -14,6 +14,7 @@ fn message(origin: Origin, sequence: i64, target: &str) -> Message {
             assigned_result: false,
             expects_result: false,
             validation: Vec::new(),
+            artifact: None,
             result: None,
             conversation: None,
             target: target.into(),
@@ -1165,6 +1166,7 @@ fn broadcast_msg(origin: Origin, sequence: i64, text: &str) -> Message {
             assigned_result: false,
             expects_result: false,
             validation: Vec::new(),
+            artifact: None,
             result: None,
             conversation: None,
             target: String::new(),
@@ -1794,7 +1796,12 @@ fn required_artifacts_gate_the_durable_report_and_worker_retirement() {
     let binding = &guest.worker.binding;
     let target = format!("@{}", binding.worker.worker);
     let mut inbox = HostInbox::new(&db, &host, binding);
-    for (step, policy) in [(2, "none"), (5, "required")] {
+    let descriptor = json!({
+        "base_commit": "a".repeat(40), "result_commit": "b".repeat(40),
+        "bytes": 100, "sha256": "c".repeat(64),
+    });
+    let claim = descriptor.to_string();
+    for (step, policy) in [(2, "none"), (7, "required")] {
         let cursor = db.get_last_event_id();
         let wait_args = EventsArgs::try_parse_from([
             "events",
@@ -1834,27 +1841,37 @@ fn required_artifacts_gate_the_durable_report_and_worker_retirement() {
                 .unwrap();
         bridge_step(&host, &guest, step, &mut inbox, false, true);
         let guest_request = guest.db.get_last_event_id().to_string();
-        assert_eq!(
-            run_cmd_send(
-                &guest.db,
-                "guest",
-                &[
-                    "send",
-                    "@owner",
-                    "--reply-to",
-                    &guest_request,
-                    "--result",
-                    "completed",
-                    "--",
-                    "report",
-                ]
-            ),
-            0
-        );
-        bridge_step(&host, &guest, step + 1, &mut inbox, true, false);
+        let submit = |with_artifact: bool| {
+            let mut args = vec![
+                "send",
+                "@owner",
+                "--reply-to",
+                &guest_request,
+                "--result",
+                "completed",
+            ];
+            if with_artifact {
+                args.extend(["--result-artifact", claim.as_str()]);
+            }
+            args.extend(["--", "report"]);
+            assert_eq!(run_cmd_send(&guest.db, "guest", &args), 0);
+        };
+        let mut epoch = step + 1;
+        if policy == "none" {
+            submit(true);
+            bridge_step(&host, &guest, epoch, &mut inbox, false, false);
+            assert_eq!(
+                db.get_last_event_id(),
+                request_event,
+                "host rejects an unsolicited artifact"
+            );
+            epoch += 1;
+        }
+        submit(policy == "required");
+        bridge_step(&host, &guest, epoch, &mut inbox, true, false);
         let final_event = db.get_last_event_id();
         let reopened = HcomDb::open_at(&host_path).unwrap();
-        bridge_step(&host, &guest, step + 2, &mut inbox, false, false);
+        bridge_step(&host, &guest, epoch + 1, &mut inbox, false, false);
         assert_eq!(
             reopened.get_last_event_id(),
             final_event,
@@ -1877,6 +1894,23 @@ fn required_artifacts_gate_the_durable_report_and_worker_retirement() {
         let ReportState::ArtifactsPending(report) = wait.poll(&reopened).unwrap() else {
             panic!("accepted report must wait for required artifacts");
         };
+        let saved: String = reopened
+            .conn()
+            .query_one(
+                "SELECT descriptor FROM sandbox_reported_artifacts WHERE report_event = ?",
+                [final_event],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(serde_json::from_str::<Value>(&saved).unwrap(), descriptor);
+        assert_eq!(
+            report["data"]["_sandbox"]["reported_artifact"]["source"],
+            "worker_reported"
+        );
+        assert_eq!(
+            report["data"]["_sandbox"]["reported_artifact"]["descriptor"],
+            descriptor
+        );
         assert_eq!(report["id"], final_event);
         assert_eq!(report["data"]["reply_to_local"], request_event);
         assert_eq!(cmd_events(&reopened, &wait_args, None), 1);
@@ -3663,6 +3697,7 @@ fn guest_retains_grant_evidence_and_rejects_conflicting_ids() {
                 assigned_result: false,
                 expects_result: false,
                 validation: Vec::new(),
+                artifact: None,
                 result: None,
                 target: binding.worker.worker.clone(),
                 target_generation: Some(binding.worker.generation.clone()),
@@ -3686,6 +3721,7 @@ fn guest_retains_grant_evidence_and_rejects_conflicting_ids() {
             assigned_result: false,
             expects_result: false,
             validation: Vec::new(),
+            artifact: None,
             result: None,
             target: binding.worker.worker.clone(),
             target_generation: Some(binding.worker.generation.clone()),
@@ -3821,6 +3857,7 @@ fn host_import_rejects_forged_scoped_markers() {
             assigned_result: false,
             expects_result: false,
             validation: Vec::new(),
+            artifact: None,
             result: None,
             target: "host".into(),
             target_generation: Some(host_recipient_generation(db.conn(), "host", 1.0).unwrap()),

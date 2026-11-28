@@ -22,6 +22,7 @@ fn fixture() -> (Binding, Message) {
             assigned_result: false,
             expects_result: false,
             validation: Vec::new(),
+            artifact: None,
             result: None,
             conversation: None,
             target: "worker-b".into(),
@@ -48,6 +49,45 @@ fn raw_frame(frame: &Frame) -> Vec<u8> {
     let mut bytes = (data.len() as u32).to_be_bytes().to_vec();
     bytes.extend(data);
     bytes
+}
+
+#[test]
+fn artifact_descriptor_requires_completed_report_and_affects_the_digest() {
+    let (_, message) = fixture();
+    let descriptor = ArtifactDescriptor {
+        base_commit: "a".repeat(40),
+        result_commit: "b".repeat(40),
+        bytes: 512,
+        sha256: "c".repeat(64),
+    };
+    let mut json = serde_json::to_value(&descriptor).unwrap();
+    json["path"] = serde_json::json!("https://example.test/bundle");
+    assert!(json.to_string().parse::<ArtifactDescriptor>().is_err());
+    json.as_object_mut().unwrap().remove("path");
+    json["bytes"] = serde_json::json!(MAX_ARTIFACT_BYTES + 1);
+    assert!(json.to_string().parse::<ArtifactDescriptor>().is_err());
+
+    let mut payload = message.payload;
+    payload.artifact = Some(descriptor);
+    assert!(Message::new(message.id.clone(), payload.clone()).is_err());
+    payload.result = Some(Outcome::Failed);
+    payload.target_generation = Some("generation-b".into());
+    payload.reply_to = Some(MessageId {
+        sequence: 2,
+        ..message.id.clone()
+    });
+    assert!(Message::new(message.id.clone(), payload.clone()).is_err());
+    payload.result = Some(Outcome::Completed);
+    let with_descriptor = Message::new(message.id.clone(), payload.clone()).unwrap();
+    payload.artifact = None;
+    let without = Message::new(message.id, payload).unwrap();
+    assert_ne!(with_descriptor.digest, without.digest);
+    assert!(
+        serde_json::to_value(without.payload)
+            .unwrap()
+            .get("artifact")
+            .is_none()
+    );
 }
 
 #[test]
@@ -507,6 +547,7 @@ fn broadcast_messages_reject_targets_threads_replies_and_preserve_legacy_digests
             assigned_result: false,
             expects_result: false,
             validation: Vec::new(),
+            artifact: None,
             result: None,
             conversation: None,
             target: String::new(),
@@ -841,6 +882,7 @@ fn guest_send_frames_carry_only_expansion_shapes() {
             assigned_result: false,
             expects_result: false,
             validation: Vec::new(),
+            artifact: None,
             result: None,
             conversation: Some("conv-1".into()),
             target: String::new(),
