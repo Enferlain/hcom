@@ -16,7 +16,7 @@ pub use lifecycle::{
     Forwarding, ensure_after_launch, forwarding_after_commit, run_command, run_worker,
 };
 #[cfg(unix)]
-pub use routes::BridgePlan;
+pub use routes::{BridgePlan, LaunchSnapshot};
 pub(super) use state::SCHEMA;
 pub use state::{ControllerStatus, Process, RunState, status};
 

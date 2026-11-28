@@ -1766,6 +1766,15 @@ fn sandbox_result_wait_uses_only_the_exact_durable_report() {
 
 #[test]
 fn required_artifacts_gate_the_durable_report_and_worker_retirement() {
+    exercise_required_artifacts(None);
+}
+
+#[test]
+fn snapshot_bound_artifact_report_requires_an_authenticated_descriptor_naming_the_base() {
+    exercise_required_artifacts(Some("fixture-repo"));
+}
+
+fn exercise_required_artifacts(repository_id: Option<&str>) {
     use crate::commands::events::{EventsArgs, cmd_events};
     use crate::sandbox::{ReportState, ReportWait, controller::RunState};
     use clap::Parser;
@@ -1800,6 +1809,20 @@ fn required_artifacts_gate_the_durable_report_and_worker_retirement() {
         "base_commit": "a".repeat(40), "result_commit": "b".repeat(40),
         "bytes": 100, "sha256": "c".repeat(64),
     });
+    if let Some(repository_id) = repository_id {
+        // Controller tests cover freezing this record alongside the bridge plan.
+        db.conn()
+            .execute(
+                "INSERT INTO sandbox_launch_snapshots VALUES (?, ?, ?, ?)",
+                params![
+                    binding.worker.generation,
+                    repository_id,
+                    descriptor["base_commit"].as_str().unwrap(),
+                    "d".repeat(64)
+                ],
+            )
+            .unwrap();
+    }
     let claim = descriptor.to_string();
     for (step, policy) in [(2, "none"), (7, "required")] {
         let cursor = db.get_last_event_id();
@@ -1841,7 +1864,7 @@ fn required_artifacts_gate_the_durable_report_and_worker_retirement() {
                 .unwrap();
         bridge_step(&host, &guest, step, &mut inbox, false, true);
         let guest_request = guest.db.get_last_event_id().to_string();
-        let submit = |with_artifact: bool| {
+        let submit = |artifact: Option<&str>| {
             let mut args = vec![
                 "send",
                 "@owner",
@@ -1850,15 +1873,15 @@ fn required_artifacts_gate_the_durable_report_and_worker_retirement() {
                 "--result",
                 "completed",
             ];
-            if with_artifact {
-                args.extend(["--result-artifact", claim.as_str()]);
+            if let Some(artifact) = artifact {
+                args.extend(["--result-artifact", artifact]);
             }
             args.extend(["--", "report"]);
             assert_eq!(run_cmd_send(&guest.db, "guest", &args), 0);
         };
         let mut epoch = step + 1;
         if policy == "none" {
-            submit(true);
+            submit(Some(&claim));
             bridge_step(&host, &guest, epoch, &mut inbox, false, false);
             assert_eq!(
                 db.get_last_event_id(),
@@ -1867,7 +1890,19 @@ fn required_artifacts_gate_the_durable_report_and_worker_retirement() {
             );
             epoch += 1;
         }
-        submit(policy == "required");
+        if policy == "required" && repository_id.is_some() {
+            let mut wrong_base = descriptor.clone();
+            wrong_base["base_commit"] = json!("d".repeat(40));
+            let wrong_base = wrong_base.to_string();
+            for artifact in [None, Some(wrong_base.as_str())] {
+                submit(artifact);
+                bridge_step(&host, &guest, epoch, &mut inbox, false, false);
+                assert_eq!(db.get_last_event_id(), request_event);
+                assert!(matches!(wait.poll(&db).unwrap(), ReportState::Pending));
+                epoch += 1;
+            }
+        }
+        submit((policy == "required").then_some(claim.as_str()));
         bridge_step(&host, &guest, epoch, &mut inbox, true, false);
         let final_event = db.get_last_event_id();
         let reopened = HcomDb::open_at(&host_path).unwrap();
@@ -1953,9 +1988,14 @@ fn required_artifacts_gate_the_durable_report_and_worker_retirement() {
             .execute(
                 "INSERT INTO sandbox_verified_bundles
                 (id, request, route, base_commit, result_commit, sha256, base_bundle, result_bundle)
-             SELECT 'fixture-transfer', request, route, 'base', 'result', 'digest', x'01', x'02'
-             FROM sandbox_result_requests WHERE request_event = ?",
-                [request_event],
+             SELECT 'fixture-transfer', request, route, ?2, ?3, ?4, x'01', x'02'
+             FROM sandbox_result_requests WHERE request_event = ?1",
+                params![
+                    request_event,
+                    descriptor["base_commit"].as_str().unwrap(),
+                    descriptor["result_commit"].as_str().unwrap(),
+                    descriptor["sha256"].as_str().unwrap()
+                ],
             )
             .unwrap();
         let ReportState::Accepted(report) = wait.poll(&reopened).unwrap() else {
@@ -1964,6 +2004,10 @@ fn required_artifacts_gate_the_durable_report_and_worker_retirement() {
         assert_eq!(
             report["data"]["_sandbox"]["artifacts"]["transfer_id"],
             "fixture-transfer"
+        );
+        assert_eq!(
+            report["data"]["_sandbox"]["artifacts"]["repository_id"],
+            json!(repository_id)
         );
         assert_eq!(cmd_events(&reopened, &wait_args, None), 0);
         host.retire_worker(access, binding).unwrap();

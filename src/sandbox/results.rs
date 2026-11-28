@@ -342,20 +342,32 @@ pub(super) fn check(tx: &Transaction<'_>, binding: &Binding, message: &Message) 
         submitted_event(tx, binding, message)?.is_none(),
         InvalidFinal("sandbox request already has an accepted final report")
     );
-    if message.payload.artifact.is_some() {
-        let required: bool = tx.query_row(
+    let payload = &message.payload;
+    if payload.artifact.is_some() || payload.result == Some(super::protocol::Outcome::Completed) {
+        let (required, base): (bool, Option<String>) = tx.query_row(
             "SELECT EXISTS(SELECT 1 FROM sandbox_result_artifacts
-                           WHERE request = ? AND route = ? AND required = 1)",
+                           WHERE request = ?1 AND route = ?2 AND required = 1),
+                    (SELECT base_commit FROM sandbox_launch_snapshots WHERE generation = ?3)",
             params![
-                serde_json::to_string(&message.payload.reply_to)?,
-                serde_json::to_string(binding)?
+                serde_json::to_string(&payload.reply_to)?,
+                serde_json::to_string(binding)?,
+                binding.worker.generation,
             ],
-            |row| row.get(0),
+            |row| Ok((row.get(0)?, row.get(1)?)),
         )?;
         ensure!(
-            required,
+            payload.artifact.is_none() || required,
             InvalidFinal("sandbox artifact was not required by the host request")
         );
+        if let (true, Some(base)) = (required, base) {
+            let artifact = payload.artifact.as_ref().ok_or(InvalidFinal(
+                "completed artifact report must include an authenticated artifact descriptor",
+            ))?;
+            ensure!(
+                artifact.base_commit == base,
+                InvalidFinal("completed artifact report names a different launch snapshot base")
+            );
+        }
     }
     Ok(())
 }

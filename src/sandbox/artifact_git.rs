@@ -1,14 +1,16 @@
 //! Verify one bundle against a host-selected base in disposable bare staging.
 
-use std::fs::{self, OpenOptions};
+use std::fs::{self, File};
 use std::io::Read;
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
 use anyhow::{Context, Result, ensure};
+use nix::fcntl::{OFlag, open, openat};
+use nix::sys::stat::Mode;
 
 use super::artifact_export::validate_size;
 use super::openshell::probe::capture;
@@ -21,11 +23,25 @@ pub(super) fn read_base(path: &Path) -> Result<Vec<u8>> {
         path.is_absolute() && !path.components().any(|part| part == Component::ParentDir),
         "the trusted base bundle must be an absolute local path"
     );
-    let file = OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(path)
-        .context("open trusted base bundle")?;
+    let mut parts = path.components();
+    parts.next(); // The path is absolute.
+    let mut parts = parts.peekable();
+    let dir_flags = OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC;
+    let mut dir = open("/", dir_flags, Mode::empty()).context("open host filesystem root")?;
+    let file = loop {
+        let part = parts
+            .next()
+            .context("missing trusted base bundle filename")?;
+        if parts.peek().is_none() {
+            let flags = OFlag::O_RDONLY | OFlag::O_NOFOLLOW | OFlag::O_NONBLOCK | OFlag::O_CLOEXEC;
+            break File::from(
+                openat(dir, part.as_os_str(), flags, Mode::empty())
+                    .context("open trusted base bundle")?,
+            );
+        }
+        dir = openat(dir, part.as_os_str(), dir_flags, Mode::empty())
+            .context("open trusted base bundle directory")?;
+    };
     let metadata = file.metadata()?;
     ensure!(
         metadata.is_file(),
@@ -48,6 +64,11 @@ pub(super) fn validate_commit(id: &str) -> Result<()> {
         "expected a full lowercase Git object ID"
     );
     Ok(())
+}
+
+pub(super) fn check_base(base: &[u8], base_id: &str) -> Result<()> {
+    validate_commit(base_id)?;
+    check_header(base, base_id, None)
 }
 
 fn check_header(data: &[u8], head: &str, prerequisite: Option<&str>) -> Result<()> {
@@ -101,13 +122,12 @@ fn git_executable() -> Result<PathBuf> {
 }
 
 pub(super) fn verify(base: &[u8], bundle: &[u8], base_id: &str, result_id: &str) -> Result<()> {
-    validate_commit(base_id)?;
+    check_base(base, base_id)?;
     validate_commit(result_id)?;
     ensure!(
         base_id.len() == result_id.len() && base_id != result_id,
         "invalid Git base/result pair"
     );
-    check_header(base, base_id, None)?;
     check_header(bundle, result_id, Some(base_id))?;
 
     let git = git_executable()?;
@@ -288,6 +308,10 @@ mod tests {
         let link = root.path().join("link.bundle");
         std::os::unix::fs::symlink("base.bundle", &link).unwrap();
         assert!(read_base(&link).is_err());
+        let linked_dir = root.path().join("linked-dir");
+        std::os::unix::fs::symlink(root.path(), &linked_dir).unwrap();
+        assert!(read_base(&linked_dir.join("base.bundle")).is_err());
+        assert!(read_base(&root.path().join("../base.bundle")).is_err());
         assert!(read_base(Path::new("https://example.test/base.bundle")).is_err());
     }
 }

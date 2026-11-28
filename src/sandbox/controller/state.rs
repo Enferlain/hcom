@@ -37,6 +37,12 @@ pub(in crate::sandbox) const SCHEMA: &str = "
         generation TEXT PRIMARY KEY REFERENCES sandbox_workers(generation),
         plan TEXT NOT NULL
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS sandbox_launch_snapshots (
+        generation TEXT PRIMARY KEY REFERENCES sandbox_workers(generation),
+        repository_id TEXT NOT NULL,
+        base_commit TEXT NOT NULL,
+        base_sha256 TEXT NOT NULL
+    ) STRICT;
 ";
 
 const HEARTBEAT_TTL_SECONDS: i64 = 8;

@@ -12,7 +12,7 @@ use crate::db::HcomDb;
 use crate::sandbox::admission::QuotaExceeded;
 use crate::sandbox::bridge::{self, ExecTarget, HostInbox, Session};
 use crate::sandbox::directory::{Worker, current_worker};
-use crate::sandbox::openshell::{Adapter, Profile, Qualification};
+use crate::sandbox::openshell::{Adapter, Profile, Qualification, hash_bytes};
 use crate::sandbox::protocol::{ArtifactDescriptor, Binding};
 
 use super::{Owner, Store};
@@ -78,8 +78,14 @@ pub(super) fn collect_artifact(
 ) -> Result<()> {
     let db = HcomDb::open()?;
     let store = Store::initialize(&db)?;
-    let descriptor = store.collection_descriptor(event, supplied)?;
+    let (descriptor, snapshot) = store.collection_descriptor(event, supplied)?;
+    if let Some(snapshot) = &snapshot {
+        snapshot.check_base_commit(&descriptor.base_commit)?;
+    }
     let base = crate::sandbox::artifact_git::read_base(base)?;
+    if let Some(snapshot) = &snapshot {
+        snapshot.check_base_digest(&hash_bytes(&base))?;
+    }
     let ArtifactDescriptor {
         base_commit,
         result_commit,
@@ -95,7 +101,7 @@ pub(super) fn collect_artifact(
     if let Some(id) =
         store.find_verified_bundle(event, (base_id, result_id), &base, (size, digest))?
     {
-        print_collected_artifact(event, &id, base_id, result_id, digest);
+        print_collected_artifact(event, &id, &descriptor, snapshot.as_ref());
         return Ok(());
     }
     let pinned = store.resolve_artifact_probe(event)?;
@@ -110,7 +116,7 @@ pub(super) fn collect_artifact(
     match outcome {
         Ok(id) => {
             crate::notify::wake_observers(&db);
-            print_collected_artifact(event, &id, base_id, result_id, digest);
+            print_collected_artifact(event, &id, &descriptor, snapshot.as_ref());
             Ok(())
         }
         Err(error) => {
@@ -125,12 +131,78 @@ pub(super) fn collect_artifact(
     }
 }
 
-fn print_collected_artifact(event: i64, id: &str, base: &str, result: &str, digest: &str) {
-    println!(
-        "{}",
-        serde_json::json!({ "report_event": event, "transfer_id": id,
-        "base_commit": base, "result_commit": result, "sha256": digest })
-    );
+fn print_collected_artifact(
+    event: i64,
+    id: &str,
+    descriptor: &ArtifactDescriptor,
+    snapshot: Option<&LaunchSnapshot>,
+) {
+    let mut receipt = serde_json::json!({ "report_event": event, "transfer_id": id,
+        "base_commit": descriptor.base_commit, "result_commit": descriptor.result_commit,
+        "sha256": descriptor.sha256 });
+    if let Some(snapshot) = snapshot {
+        receipt["repository_id"] = serde_json::json!(snapshot.repository_id);
+    }
+    println!("{receipt}");
+}
+
+/// Trusted host provenance for the exact committed bundle used to provision a worker.
+#[derive(Debug, PartialEq, Eq)]
+pub struct LaunchSnapshot {
+    repository_id: String,
+    base_commit: String,
+    base_sha256: String,
+}
+
+impl LaunchSnapshot {
+    pub fn capture(repository_id: &str, base_commit: &str, base: &[u8]) -> Result<Self> {
+        crate::sandbox::protocol::validate_identifier(repository_id)?;
+        crate::sandbox::artifact_git::check_base(base, base_commit)?;
+        Ok(Self {
+            repository_id: repository_id.into(),
+            base_commit: base_commit.into(),
+            base_sha256: hash_bytes(base),
+        })
+    }
+
+    fn check_base_commit(&self, commit: &str) -> Result<()> {
+        ensure!(
+            self.base_commit == commit,
+            "artifact base commit differs from the launch snapshot"
+        );
+        Ok(())
+    }
+
+    fn check_base_digest(&self, digest: &str) -> Result<()> {
+        ensure!(
+            self.base_sha256 == digest,
+            "trusted base bundle differs from the launch snapshot"
+        );
+        Ok(())
+    }
+
+    fn from_row(row: &rusqlite::Row<'_>, column: usize) -> rusqlite::Result<Option<Self>> {
+        Ok(match row.get::<_, Option<String>>(column)? {
+            Some(repository_id) => Some(Self {
+                repository_id,
+                base_commit: row.get(column + 1)?,
+                base_sha256: row.get(column + 2)?,
+            }),
+            None => None,
+        })
+    }
+
+    fn for_generation(conn: &rusqlite::Connection, generation: &str) -> Result<Option<Self>> {
+        Ok(conn
+            .query_row(
+                "SELECT repository_id, base_commit, base_sha256
+                 FROM sandbox_launch_snapshots WHERE generation = ?",
+                [generation],
+                |row| Self::from_row(row, 0),
+            )
+            .optional()?
+            .flatten())
+    }
 }
 
 /// Captured by trusted provisioning. Only the controller reads the key.
@@ -175,19 +247,23 @@ impl Store<'_> {
         &self,
         event: i64,
         supplied: Option<ArtifactDescriptor>,
-    ) -> Result<ArtifactDescriptor> {
-        let (stored, report_event) = self
+    ) -> Result<(ArtifactDescriptor, Option<LaunchSnapshot>)> {
+        let (stored, report_event, snapshot) = self
             .connection()?
             .query_one(
-                "SELECT d.descriptor, d.report_event FROM sandbox_result_requests r
+                "SELECT d.descriptor, d.report_event, s.repository_id, s.base_commit, s.base_sha256
+             FROM sandbox_result_requests r
              JOIN sandbox_result_artifacts a ON a.request = r.request AND a.route = r.route
              LEFT JOIN sandbox_reported_artifacts d ON d.request = r.request AND d.route = r.route
+             LEFT JOIN sandbox_workers w ON w.binding = r.route
+             LEFT JOIN sandbox_launch_snapshots s ON s.generation = w.generation
              WHERE r.final_event = ? AND r.outcome = 'completed' AND a.required = 1 LIMIT 2",
                 [event],
                 |row| {
                     Ok((
                         row.get::<_, Option<String>>(0)?,
                         row.get::<_, Option<i64>>(1)?,
+                        LaunchSnapshot::from_row(row, 2)?,
                     ))
                 },
             )
@@ -206,10 +282,14 @@ impl Store<'_> {
             );
             reported
         } else {
+            ensure!(
+                snapshot.is_none(),
+                "the snapshot-bound report has no authenticated artifact descriptor"
+            );
             supplied.context("the completed report has no authenticated artifact descriptor")?
         };
         descriptor.validate()?;
-        Ok(descriptor)
+        Ok((descriptor, snapshot))
     }
 
     fn find_verified_bundle(
@@ -277,19 +357,23 @@ impl Store<'_> {
         base: &[u8],
         bundle: &[u8],
     ) -> Result<String> {
-        use crate::sandbox::openshell::hash_bytes;
         let (request, (worker, _)) = pinned;
         let route = serde_json::to_string(&worker.binding)?;
         let digest = hash_bytes(bundle);
+        let base_digest = hash_bytes(base);
         let id = hash_bytes(&serde_json::to_vec(&(
             request,
             &route,
             commits,
-            hash_bytes(base),
+            &base_digest,
             &digest,
         ))?);
         self.write(|tx| {
             ensure!(&self.resolve_artifact_on(tx, event)? == pinned, "artifact report route changed");
+            if let Some(snapshot) = LaunchSnapshot::for_generation(tx, &worker.binding.worker.generation)? {
+                snapshot.check_base_commit(commits.0)?;
+                snapshot.check_base_digest(&base_digest)?;
+            }
             if let Some((existing, published)) = tx.query_row(
                 "SELECT v.id, a.transfer_id FROM sandbox_verified_bundles v
                  JOIN sandbox_result_artifacts a ON a.request = v.request AND a.route = v.route
@@ -339,9 +423,14 @@ impl Store<'_> {
         })
     }
 
-    /// Save the verified placement inputs once per worker generation. The
-    /// existing run-work record controls when the controller starts the route.
-    pub fn register_bridge(&self, worker: &Worker, plan: &BridgePlan) -> Result<()> {
+    /// Freeze the placement and exact input snapshot together before activation.
+    /// Retiring the worker drops the bridge key while retaining its provenance.
+    pub fn register_bridge(
+        &self,
+        worker: &Worker,
+        plan: &BridgePlan,
+        snapshot: &LaunchSnapshot,
+    ) -> Result<()> {
         plan.check(worker)?;
         let encoded = serde_json::to_string(plan)?;
         self.write(|tx| {
@@ -350,19 +439,46 @@ impl Store<'_> {
                 "sandbox execution plan has no active owned worker"
             );
             let generation = &worker.binding.worker.generation;
+            let saved: Option<String> = tx
+                .query_row(
+                    "SELECT plan FROM sandbox_controller_routes WHERE generation = ?",
+                    [generation],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            if let Some(saved) = saved {
+                ensure!(
+                    saved == encoded
+                        && LaunchSnapshot::for_generation(tx, generation)?.as_ref()
+                            == Some(snapshot),
+                    "sandbox execution plan or snapshot already differs for this worker generation"
+                );
+                return Ok(());
+            }
+            let state: Option<String> = tx
+                .query_row(
+                    "SELECT state FROM sandbox_controller_work WHERE run_key = ?",
+                    [generation],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            ensure!(
+                state.as_deref().is_none_or(|state| state == "provisioning"),
+                "sandbox execution plan must be registered before activation"
+            );
             tx.execute(
-                "INSERT OR IGNORE INTO sandbox_controller_routes VALUES (?1, ?2)",
+                "INSERT INTO sandbox_controller_routes VALUES (?1, ?2)",
                 params![generation, encoded],
             )?;
-            let saved: String = tx.query_row(
-                "SELECT plan FROM sandbox_controller_routes WHERE generation = ?",
-                [generation],
-                |row| row.get(0),
+            tx.execute(
+                "INSERT INTO sandbox_launch_snapshots VALUES (?1, ?2, ?3, ?4)",
+                params![
+                    generation,
+                    snapshot.repository_id,
+                    snapshot.base_commit,
+                    snapshot.base_sha256
+                ],
             )?;
-            ensure!(
-                saved == encoded,
-                "sandbox execution plan already differs for this worker generation"
-            );
             Ok(())
         })
     }
@@ -784,8 +900,25 @@ mod tests {
             guest_manifest: "/fixture/manifest.json".into(),
             startup_key: [7; 32],
         };
-        store.register_bridge(&worker, &plan).unwrap();
-        store.register_bridge(&worker, &plan).unwrap();
+        let base_id = "a".repeat(40);
+        let base = format!("# v2 git bundle\n{base_id} refs/heads/main\n\nPACK fixture");
+        let snapshot = LaunchSnapshot::capture("fixture-repo", &base_id, base.as_bytes()).unwrap();
+        let other_snapshot =
+            LaunchSnapshot::capture("other-repo", &base_id, base.as_bytes()).unwrap();
+        store
+            .set_run_work(generation, RunState::Running, false)
+            .unwrap();
+        assert!(store.register_bridge(&worker, &plan, &snapshot).is_err());
+        store
+            .set_run_work(generation, RunState::Provisioning, false)
+            .unwrap();
+        store.register_bridge(&worker, &plan, &snapshot).unwrap();
+        store.register_bridge(&worker, &plan, &snapshot).unwrap();
+        assert!(
+            store
+                .register_bridge(&worker, &plan, &other_snapshot)
+                .is_err()
+        );
         assert!(store.running_bridges().unwrap().is_empty());
         let route = serde_json::to_string(&worker.binding).unwrap();
         db.conn()
@@ -824,11 +957,10 @@ mod tests {
         let mut different = descriptor.clone();
         different.bytes += 1;
         assert!(store.collection_descriptor(2, None).is_err());
-        assert_eq!(
+        assert!(
             store
                 .collection_descriptor(2, Some(descriptor.clone()))
-                .unwrap(),
-            descriptor
+                .is_err()
         );
         db.conn()
             .execute(
@@ -847,11 +979,15 @@ mod tests {
                 [],
             )
             .unwrap();
-        assert_eq!(store.collection_descriptor(2, None).unwrap(), descriptor);
+        assert_eq!(
+            store.collection_descriptor(2, None).unwrap(),
+            (descriptor.clone(), Some(snapshot))
+        );
         assert_eq!(
             store
                 .collection_descriptor(2, Some(descriptor.clone()))
-                .unwrap(),
+                .unwrap()
+                .0,
             descriptor
         );
         assert!(store.collection_descriptor(2, Some(different)).is_err());
@@ -906,25 +1042,40 @@ mod tests {
                 .unwrap()
                 .is_some_and(|saved| saved.0 == worker && saved.1 == plan)
         );
+        let snapshot = LaunchSnapshot::for_generation(db.conn(), generation)
+            .unwrap()
+            .unwrap();
+        store.register_bridge(&worker, &plan, &snapshot).unwrap();
         plan.startup_key[0] = 8;
-        assert!(store.register_bridge(&worker, &plan).is_err());
+        assert!(store.register_bridge(&worker, &plan, &snapshot).is_err());
         assert!(store.resolve_artifact_probe(2).unwrap() == pin);
         store.fail_bundle(2, &pin, "fixture failure").unwrap();
-        let commits = ("base", "result");
+        let commits = (base_id.as_str(), "result");
+        let base = base.as_bytes();
+        assert!(
+            store
+                .commit_bundle(2, &pin, ("wrong-base", "result"), base, b"result bundle")
+                .is_err()
+        );
+        assert!(
+            store
+                .commit_bundle(2, &pin, commits, b"other-base-bundle", b"result bundle")
+                .is_err()
+        );
         let digest = crate::sandbox::openshell::hash_bytes(b"result bundle");
         let expected = (b"result bundle".len(), digest.as_str());
         let transfer_id = store
-            .commit_bundle(2, &pin, commits, b"base bundle", b"result bundle")
+            .commit_bundle(2, &pin, commits, base, b"result bundle")
             .unwrap();
         assert_eq!(
             store
-                .commit_bundle(2, &pin, commits, b"base bundle", b"result bundle")
+                .commit_bundle(2, &pin, commits, base, b"result bundle")
                 .unwrap(),
             transfer_id
         );
         assert!(
             store
-                .commit_bundle(2, &pin, commits, b"base bundle", b"different")
+                .commit_bundle(2, &pin, commits, base, b"different")
                 .is_err()
         );
         store.fail_bundle(2, &pin, "fixture failure").unwrap();
@@ -939,8 +1090,14 @@ mod tests {
         store.retire_worker(access, &worker.binding).unwrap();
         assert!(store.resolve_artifact_probe(2).is_err(), "retired worker");
         assert_eq!(
+            LaunchSnapshot::for_generation(db.conn(), generation)
+                .unwrap()
+                .as_ref(),
+            Some(&snapshot)
+        );
+        assert_eq!(
             store
-                .find_verified_bundle(2, commits, b"base bundle", expected)
+                .find_verified_bundle(2, commits, base, expected)
                 .unwrap(),
             Some(transfer_id)
         );
@@ -964,7 +1121,7 @@ mod tests {
                 .unwrap(),
             0
         );
-        assert!(store.register_bridge(&worker, &plan).is_err());
+        assert!(store.register_bridge(&worker, &plan, &snapshot).is_err());
         let work: (String, bool) = db
             .conn()
             .query_row(
