@@ -1909,6 +1909,21 @@ fn required_artifacts_gate_the_durable_report_and_worker_retirement() {
         assert!(host.retire_worker(access, binding).is_err());
 
         settle(Some("fixture-transfer"), None);
+        assert!(matches!(
+            wait.poll(&reopened).unwrap(),
+            ReportState::ArtifactsFailed(_)
+        ));
+        assert!(host.retire_worker(access, binding).is_err());
+        reopened
+            .conn()
+            .execute(
+                "INSERT INTO sandbox_verified_bundles
+                (id, request, route, base_commit, result_commit, sha256, base_bundle, result_bundle)
+             SELECT 'fixture-transfer', request, route, 'base', 'result', 'digest', x'01', x'02'
+             FROM sandbox_result_requests WHERE request_event = ?",
+                [request_event],
+            )
+            .unwrap();
         let ReportState::Accepted(report) = wait.poll(&reopened).unwrap() else {
             panic!("the host transfer should unblock the existing report");
         };

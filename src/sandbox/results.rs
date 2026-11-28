@@ -50,6 +50,18 @@ pub(super) const SCHEMA: &str = "
             DEFERRABLE INITIALLY DEFERRED,
         PRIMARY KEY (request, route)
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS sandbox_verified_bundles (
+        id TEXT PRIMARY KEY NOT NULL,
+        request TEXT NOT NULL,
+        route TEXT NOT NULL,
+        base_commit TEXT NOT NULL,
+        result_commit TEXT NOT NULL,
+        sha256 TEXT NOT NULL,
+        base_bundle BLOB NOT NULL,
+        result_bundle BLOB NOT NULL,
+        UNIQUE (request, route),
+        FOREIGN KEY (request, route) REFERENCES sandbox_result_artifacts (request, route)
+    ) STRICT;
 ";
 
 #[derive(Clone, Copy, Debug, clap::ValueEnum)]
@@ -90,7 +102,11 @@ pub(super) fn requires_retention(tx: &Transaction<'_>, route: &str) -> Result<bo
         "SELECT EXISTS(
              SELECT 1 FROM sandbox_result_artifacts a
              JOIN sandbox_result_requests r ON r.route = a.route AND r.request = a.request
-             WHERE a.route = ? AND a.required = 1 AND a.transfer_id IS NULL
+             WHERE a.route = ? AND a.required = 1
+               AND NOT EXISTS (
+                   SELECT 1 FROM sandbox_verified_bundles v
+                   WHERE v.request = a.request AND v.route = a.route AND v.id = a.transfer_id
+               )
                AND (r.final_event IS NULL OR r.outcome = 'completed')
                AND NOT EXISTS (
                    SELECT 1 FROM sandbox_outbox o
@@ -338,11 +354,20 @@ pub(super) fn prepare_submission(
     limits
         .record(tx, binding, bytes, event_id, None)
         .context("cannot retain the rejected final and queue a correction")?;
-    tx.execute(
+    let changed = tx.execute(
         "UPDATE sandbox_result_requests SET final_id = NULL, final_event = NULL, outcome = NULL
-         WHERE request = ? AND route = ?",
+         WHERE request = ? AND route = ?
+           AND NOT EXISTS (
+                SELECT 1 FROM sandbox_verified_bundles v
+                WHERE v.request = sandbox_result_requests.request
+                  AND v.route = sandbox_result_requests.route
+           )",
         params![serde_json::to_string(&message.payload.reply_to)?, route],
     )?;
+    ensure!(
+        changed == 1,
+        InvalidFinal("a verified artifact pins the final report")
+    );
     Ok(())
 }
 

@@ -16,7 +16,7 @@ use sha2::{Digest, Sha256};
 use super::directory::Worker;
 use super::protocol::{MAX_ENCODED_FRAME, validate_identifier};
 
-mod probe;
+pub(super) mod probe;
 
 pub const ROTATION_BYTES: u64 = 2 * 1024 * 1024;
 pub const CONTROL_HEADROOM_BYTES: u64 = 64 * 1024;

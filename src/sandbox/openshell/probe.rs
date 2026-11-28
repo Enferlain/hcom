@@ -182,7 +182,7 @@ pub(super) fn output(
 }
 
 #[cfg(unix)]
-pub(super) fn capture(
+pub(in crate::sandbox) fn capture(
     mut command: Command,
     label: &str,
     timeout: Duration,

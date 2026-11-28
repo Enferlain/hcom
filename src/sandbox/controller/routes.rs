@@ -33,11 +33,28 @@ pub(super) fn probe_artifact(event: i64, size: usize, digest: &str) -> Result<()
     let db = HcomDb::open()?;
     let store = Store::initialize(&db)?;
     let pinned = store.resolve_artifact_probe(event)?;
-    let (request, (worker, plan)) = &pinned;
+    let content = receive_artifact(&store, event, &pinned, (size, digest))?;
+
+    println!(
+        "{}",
+        serde_json::json!({"report_event": event, "bytes": content.len(), "sha256": crate::sandbox::openshell::hash_bytes(&content)})
+    );
+    Ok(())
+}
+
+type ArtifactPin = (String, (Worker, BridgePlan));
+
+fn receive_artifact(
+    store: &Store<'_>,
+    event: i64,
+    pinned: &ArtifactPin,
+    expected: (usize, &str),
+) -> Result<Vec<u8>> {
+    let (request, (worker, plan)) = pinned;
     let slot = crate::sandbox::openshell::hash_bytes(request.as_bytes());
     let adapter = Adapter::preflight(plan.profile.clone(), &plan.qualification)?;
     ensure!(
-        store.resolve_artifact_probe(event)? == pinned,
+        &store.resolve_artifact_probe(event)? == pinned,
         "the report worker route changed during artifact preflight"
     );
     let content = adapter.receive_bundle(
@@ -45,17 +62,70 @@ pub(super) fn probe_artifact(event: i64, size: usize, digest: &str) -> Result<()
         &plan.sandbox_name,
         &plan.guest_hcom,
         &slot,
-        (size, digest),
+        expected,
     )?;
     ensure!(
-        store.resolve_artifact_probe(event)? == pinned,
+        &store.resolve_artifact_probe(event)? == pinned,
         "the report worker route changed during artifact receipt"
     );
+    Ok(content)
+}
+
+pub(super) fn collect_artifact(
+    event: i64,
+    size: usize,
+    digest: &str,
+    base: &std::path::Path,
+    base_id: &str,
+    result_id: &str,
+) -> Result<()> {
+    use crate::sandbox::{artifact_export, artifact_git};
+    artifact_export::validate_hash(digest)?;
+    artifact_export::validate_size(size)?;
+    artifact_git::validate_commit(base_id)?;
+    artifact_git::validate_commit(result_id)?;
+    let base = artifact_git::read_base(base)?;
+    let db = HcomDb::open()?;
+    let store = Store::initialize(&db)?;
+    if let Some(id) =
+        store.find_verified_bundle(event, (base_id, result_id), &base, (size, digest))?
+    {
+        print_collected_artifact(event, &id, base_id, result_id, digest);
+        return Ok(());
+    }
+    let pinned = store.resolve_artifact_probe(event)?;
+    let mut failure = "artifact receipt failed";
+    let outcome = (|| {
+        let bundle = receive_artifact(&store, event, &pinned, (size, digest))?;
+        failure = "artifact Git verification failed";
+        artifact_git::verify(&base, &bundle, base_id, result_id)?;
+        failure = "verified artifact publication failed";
+        store.commit_bundle(event, &pinned, (base_id, result_id), &base, &bundle)
+    })();
+    match outcome {
+        Ok(id) => {
+            crate::notify::wake_observers(&db);
+            print_collected_artifact(event, &id, base_id, result_id, digest);
+            Ok(())
+        }
+        Err(error) => {
+            if let Err(record_error) = store.fail_bundle(event, &pinned, failure) {
+                return Err(error.context(format!(
+                    "could not record artifact failure: {record_error:#}"
+                )));
+            }
+            crate::notify::wake_observers(&db);
+            Err(error)
+        }
+    }
+}
+
+fn print_collected_artifact(event: i64, id: &str, base: &str, result: &str, digest: &str) {
     println!(
         "{}",
-        serde_json::json!({"report_event": event, "bytes": content.len(), "sha256": crate::sandbox::openshell::hash_bytes(&content)})
+        serde_json::json!({ "report_event": event, "transfer_id": id,
+        "base_commit": base, "result_commit": result, "sha256": digest })
     );
-    Ok(())
 }
 
 /// Captured by trusted provisioning. Only the controller reads the key.
@@ -96,8 +166,49 @@ impl BridgePlan {
 }
 
 impl Store<'_> {
-    fn resolve_artifact_probe(&self, event: i64) -> Result<(String, (Worker, BridgePlan))> {
-        let (request, generation): (String, String) = self.connection()?.query_one(
+    fn find_verified_bundle(
+        &self,
+        event: i64,
+        commits: (&str, &str),
+        base: &[u8],
+        expected: (usize, &str),
+    ) -> Result<Option<String>> {
+        let row = self
+            .connection()?
+            .query_one(
+                "SELECT v.id, v.base_commit = ?2 AND v.result_commit = ?3 AND v.base_bundle = ?4
+                          AND length(v.result_bundle) = ?5 AND v.sha256 = ?6
+             FROM sandbox_verified_bundles v
+             JOIN sandbox_result_requests r ON r.request = v.request AND r.route = v.route
+             JOIN sandbox_result_artifacts a ON a.request = v.request AND a.route = v.route
+             WHERE r.final_event = ?1 AND a.transfer_id = v.id LIMIT 2",
+                params![
+                    event,
+                    commits.0,
+                    commits.1,
+                    base,
+                    i64::try_from(expected.0)?,
+                    expected.1
+                ],
+                |row| Ok((row.get::<_, String>(0)?, row.get::<_, bool>(1)?)),
+            )
+            .optional()?;
+        if let Some((id, exact)) = row {
+            ensure!(
+                exact,
+                "this report already has a different verified artifact"
+            );
+            return Ok(Some(id));
+        }
+        Ok(None)
+    }
+
+    fn resolve_artifact_probe(&self, event: i64) -> Result<ArtifactPin> {
+        self.resolve_artifact_on(self.connection()?, event)
+    }
+
+    fn resolve_artifact_on(&self, conn: &rusqlite::Connection, event: i64) -> Result<ArtifactPin> {
+        let (request, generation): (String, String) = conn.query_one(
             "SELECT r.request, w.generation FROM sandbox_result_requests r
              JOIN sandbox_result_artifacts a ON a.request = r.request AND a.route = r.route
              JOIN sandbox_workers w ON w.binding = r.route
@@ -107,9 +218,79 @@ impl Store<'_> {
             |row| Ok((row.get(0)?, row.get(1)?)),
         ).context("expected one owned completed report with a required artifact")?;
         let owned = self
-            .load_running_bridge(&generation)?
+            .load_running_bridge_on(conn, &generation)?
             .context("the report worker has no running sandbox route")?;
         Ok((request, owned))
+    }
+
+    fn commit_bundle(
+        &self,
+        event: i64,
+        pinned: &ArtifactPin,
+        commits: (&str, &str),
+        base: &[u8],
+        bundle: &[u8],
+    ) -> Result<String> {
+        use crate::sandbox::openshell::hash_bytes;
+        let (request, (worker, _)) = pinned;
+        let route = serde_json::to_string(&worker.binding)?;
+        let digest = hash_bytes(bundle);
+        let id = hash_bytes(&serde_json::to_vec(&(
+            request,
+            &route,
+            commits,
+            hash_bytes(base),
+            &digest,
+        ))?);
+        self.write(|tx| {
+            ensure!(&self.resolve_artifact_on(tx, event)? == pinned, "artifact report route changed");
+            if let Some((existing, published)) = tx.query_row(
+                "SELECT v.id, a.transfer_id FROM sandbox_verified_bundles v
+                 JOIN sandbox_result_artifacts a ON a.request = v.request AND a.route = v.route
+                 WHERE v.request = ? AND v.route = ?",
+                params![request, route], |row| Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?)),
+            ).optional()? {
+                ensure!(existing == id, "this report already has a different verified artifact");
+                ensure!(published.as_deref() == Some(id.as_str()), "verified artifact was not published");
+                return Ok(existing);
+            }
+            let used: i64 = tx.query_row(
+                "SELECT COALESCE(sum(length(base_bundle) + length(result_bundle)), 0)
+                 FROM sandbox_verified_bundles",
+                [], |row| row.get(0),
+            )?;
+            ensure!(used + (base.len() + bundle.len()) as i64 <= 256 * 1024 * 1024,
+                "host verified bundle storage is full");
+            tx.execute(
+                "INSERT INTO sandbox_verified_bundles
+                    (id, request, route, base_commit, result_commit, sha256, base_bundle, result_bundle)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                params![id, request, route, commits.0, commits.1, digest, base, bundle],
+            )?;
+            let changed = tx.execute(
+                "UPDATE sandbox_result_artifacts SET transfer_id = ?, failure = NULL
+                 WHERE request = ? AND route = ? AND transfer_id IS NULL",
+                params![id, request, route],
+            )?;
+            ensure!(changed == 1, "artifact handoff changed before publication");
+            Ok(id)
+        })
+    }
+
+    fn fail_bundle(&self, event: i64, pinned: &ArtifactPin, reason: &str) -> Result<()> {
+        let (request, (worker, _)) = pinned;
+        self.write(|tx| {
+            ensure!(
+                &self.resolve_artifact_on(tx, event)? == pinned,
+                "artifact report route changed"
+            );
+            tx.execute(
+                "UPDATE sandbox_result_artifacts SET failure = ?
+                 WHERE request = ? AND route = ? AND transfer_id IS NULL",
+                params![reason, request, serde_json::to_string(&worker.binding)?],
+            )?;
+            Ok(())
+        })
     }
 
     /// Save the verified placement inputs once per worker generation. The
@@ -155,7 +336,14 @@ impl Store<'_> {
     }
 
     fn load_running_bridge(&self, generation: &str) -> Result<Option<(Worker, BridgePlan)>> {
-        let conn = self.connection()?;
+        self.load_running_bridge_on(self.connection()?, generation)
+    }
+
+    fn load_running_bridge_on(
+        &self,
+        conn: &rusqlite::Connection,
+        generation: &str,
+    ) -> Result<Option<(Worker, BridgePlan)>> {
         let row: Option<(String, String)> = conn
             .query_row(
                 "SELECT w.name, r.plan FROM sandbox_controller_routes r
@@ -581,6 +769,24 @@ mod tests {
             .unwrap();
         let pin = store.resolve_artifact_probe(2).unwrap();
         assert_eq!(pin.0, "request");
+        db.conn()
+            .execute(
+                "UPDATE sandbox_result_requests SET final_event = 2, outcome = 'completed'
+             WHERE request = 'other'",
+                [],
+            )
+            .unwrap();
+        assert!(
+            store.resolve_artifact_probe(2).is_err(),
+            "ambiguous report event"
+        );
+        db.conn()
+            .execute(
+                "UPDATE sandbox_result_requests SET final_event = 4, outcome = 'failed'
+             WHERE request = 'other'",
+                [],
+            )
+            .unwrap();
         assert!(store.resolve_artifact_probe(4).is_err(), "failed report");
         assert!(
             store.resolve_artifact_probe(3).is_err(),
@@ -598,7 +804,7 @@ mod tests {
         );
         db.conn()
             .execute(
-                "UPDATE sandbox_result_artifacts SET required = 1, transfer_id = 'fixture'
+                "UPDATE sandbox_result_artifacts SET required = 1
              WHERE request = 'request'",
                 [],
             )
@@ -616,6 +822,25 @@ mod tests {
         plan.startup_key[0] = 8;
         assert!(store.register_bridge(&worker, &plan).is_err());
         assert!(store.resolve_artifact_probe(2).unwrap() == pin);
+        store.fail_bundle(2, &pin, "fixture failure").unwrap();
+        let commits = ("base", "result");
+        let digest = crate::sandbox::openshell::hash_bytes(b"result bundle");
+        let expected = (b"result bundle".len(), digest.as_str());
+        let transfer_id = store
+            .commit_bundle(2, &pin, commits, b"base bundle", b"result bundle")
+            .unwrap();
+        assert_eq!(
+            store
+                .commit_bundle(2, &pin, commits, b"base bundle", b"result bundle")
+                .unwrap(),
+            transfer_id
+        );
+        assert!(
+            store
+                .commit_bundle(2, &pin, commits, b"base bundle", b"different")
+                .is_err()
+        );
+        store.fail_bundle(2, &pin, "fixture failure").unwrap();
 
         store
             .set_run_work(generation, RunState::Stopped, false)
@@ -626,6 +851,21 @@ mod tests {
             .unwrap();
         store.retire_worker(access, &worker.binding).unwrap();
         assert!(store.resolve_artifact_probe(2).is_err(), "retired worker");
+        assert_eq!(
+            store
+                .find_verified_bundle(2, commits, b"base bundle", expected)
+                .unwrap(),
+            Some(transfer_id)
+        );
+        assert!(
+            store
+                .find_verified_bundle(2, commits, b"different", expected)
+                .is_err()
+        );
+        assert!(
+            store.fail_bundle(2, &pin, "fixture failure").is_err(),
+            "retired worker cannot change the result"
+        );
         assert!(store.running_bridges().unwrap().is_empty());
         assert_eq!(
             db.conn()

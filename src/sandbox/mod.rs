@@ -4,6 +4,8 @@ pub mod admission;
 #[cfg(unix)]
 pub(crate) mod artifact_export;
 #[cfg(unix)]
+mod artifact_git;
+#[cfg(unix)]
 pub mod bridge;
 pub mod controller;
 pub(crate) mod conversation;

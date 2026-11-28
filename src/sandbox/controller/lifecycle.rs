@@ -16,6 +16,9 @@ const WAIT: Duration = Duration::from_secs(5);
 const POLL: Duration = Duration::from_millis(50);
 const TICK: Duration = Duration::from_millis(250);
 const IDLE_TIMEOUT: Duration = Duration::from_secs(30);
+#[cfg(unix)]
+pub(crate) const USAGE: &str = "Usage: hcom sandbox controller <start|recover|stop|status>\n       hcom sandbox receipt <event-id>\n       hcom sandbox artifact collect <report-event> <bytes> <sha256> <absolute-base-bundle> <base-oid> <result-oid>";
+#[cfg(not(unix))]
 pub(crate) const USAGE: &str = "Usage: hcom sandbox controller <start|recover|stop|status>\n       hcom sandbox receipt <event-id>";
 
 #[derive(Debug)]
@@ -278,6 +281,27 @@ pub fn run_command(args: &[String]) -> Result<()> {
             report.parse().context("invalid artifact report event ID")?,
             size.parse().context("invalid artifact byte count")?,
             digest,
+        );
+    }
+    #[cfg(unix)]
+    if let [
+        "artifact",
+        "collect",
+        report,
+        size,
+        digest,
+        base,
+        base_oid,
+        result_oid,
+    ] = &args[..]
+    {
+        return super::routes::collect_artifact(
+            report.parse().context("invalid artifact report event ID")?,
+            size.parse().context("invalid artifact byte count")?,
+            digest,
+            std::path::Path::new(base),
+            base_oid,
+            result_oid,
         );
     }
     let db_path = crate::paths::hcom_dir().join("hcom.db");

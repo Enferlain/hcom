@@ -40,8 +40,8 @@ impl ReportWait {
         }
         ensure_current_database(db)?;
         let has_artifact_policy: bool = db.conn().query_row(
-            "SELECT EXISTS(SELECT 1 FROM sqlite_schema
-             WHERE type = 'table' AND name = 'sandbox_result_artifacts')",
+            "SELECT count(*) = 2 FROM sqlite_schema WHERE type = 'table'
+               AND name IN ('sandbox_result_artifacts', 'sandbox_verified_bundles')",
             [],
             |row| row.get(0),
         )?;
@@ -111,13 +111,18 @@ impl ReportWait {
                                WHERE o.event_id = r.request_event AND o.route = r.route
                                  AND o.rejected = 1),
                         r.final_event, r.final_id, e.timestamp, e.data,
-                        COALESCE(a.required, 0), a.transfer_id, a.failure
+                        COALESCE(a.required, 0), v.id,
+                        COALESCE(a.failure, CASE WHEN a.transfer_id IS NOT NULL AND v.id IS NULL
+                              THEN 'the verified artifact is unavailable in host storage' END),
+                        v.base_commit, v.result_commit, v.sha256
                  FROM sandbox_result_requests r
                  JOIN sandbox_workers w ON w.binding = r.route
                  LEFT JOIN sandbox_controller_work c ON c.run_key = w.generation
                  LEFT JOIN events e ON e.id = r.final_event AND e.type = 'message'
                                   AND e.instance = w.name
                  LEFT JOIN sandbox_result_artifacts a ON a.route = r.route AND a.request = r.request
+                 LEFT JOIN sandbox_verified_bundles v ON v.route = a.route AND v.request = a.request
+                                                     AND v.id = a.transfer_id
                  WHERE r.route = ? AND r.request = ? AND r.request_event = ?",
                 params![route, request, self.request_event],
                 |row| {
@@ -132,6 +137,9 @@ impl ReportWait {
                             row.get::<_, bool>(6)?,
                             row.get::<_, Option<String>>(7)?,
                             row.get::<_, Option<String>>(8)?,
+                            row.get::<_, Option<String>>(9)?,
+                            row.get::<_, Option<String>>(10)?,
+                            row.get::<_, Option<String>>(11)?,
                         ),
                     ))
                 },
@@ -159,14 +167,15 @@ impl ReportWait {
         );
         let text = data["text"].clone();
         data["message"] = text;
-        let (required, transfer, failure) = artifact;
+        let (required, transfer, failure, base, result, sha256) = artifact;
         let (handoff, project): (Value, fn(Value) -> ReportState) =
             if !required || data["_sandbox"]["result"] != "completed" {
                 (json!({ "state": "not_required" }), ReportState::Accepted)
             } else if let Some(transfer_id) = transfer {
                 validate_identifier(&transfer_id)?;
                 (
-                    json!({ "state": "ready", "transfer_id": transfer_id }),
+                    json!({ "state": "ready", "transfer_id": transfer_id, "base_commit": base,
+                            "result_commit": result, "sha256": sha256 }),
                     ReportState::Accepted,
                 )
             } else if let Some(failure) = failure {

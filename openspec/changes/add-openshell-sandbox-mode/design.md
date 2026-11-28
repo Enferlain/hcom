@@ -329,6 +329,14 @@ An initial-send retry must repeat the artifact flag if the original send supplie
 
 A disposable OpenShell 0.1.7 VM returned a completed report at the host's message limit. With `--result-artifacts required`, the requester received `artifacts_pending` and the exact durable report. The fixture used no collector and deleted the sandbox by captured ID. Evidence is in `~/.local/state/hcom/openshell-artifact-wait-_fumsacx/report-wait.json`.
 
+The host operator can collect a required incremental bundle with `hcom sandbox artifact collect <report-event> <bytes> <sha256> <absolute-trusted-base-bundle> <base-oid> <result-oid>`. The host supplies a self-contained trusted base bundle and the exact result descriptor. The worker must have a running registered route for a new collection. Git checks the declared prerequisite, advertised commit, ancestry and object integrity in disposable bare staging with system and user configuration disabled. A successful transaction stores both replayable bundles and the verified transfer ID under the exact report. Retained bundle payloads have a 256 MiB host limit. An identical retry can recover that transfer after the sandbox stops. A collection failure leaves the report available with `artifacts_failed`; the operator may fix the input and retry.
+
+Collection ends with durable artifact storage and preserves the host checkout. Reviewing or applying a verified commit is a separate host workflow. Attaching artifact descriptors to worker reports and binding the trusted base automatically to the launch snapshot remain follow-up work.
+
+This first operator path accepts a base bundle and result bundle of up to 16 MiB each. Each retained transfer includes its own base bundle, and each Git command has a 30-second deadline. Export and manual application of stored transfers are deferred until the retrieval path is available.
+
+A disposable OpenShell 0.1.7 VM delivered a completed report with a 262,637-byte required bundle. The operator probe first supplied a different result ID and observed `artifacts_failed`. With the correct ID, a new host command verified and stored the bundles and the strict wait returned the exact report as ready. An identical retry returned the same transfer receipt. The fixture source HEAD, index and worktree bytes were unchanged, and the fixture removed the VM by captured ID. Evidence is in `~/.local/state/hcom/openshell-bundle-collect-_t2mdrkw/collection.json`.
+
 Authorized sandbox peers can request known artifact transfer IDs. The host copies verified Git objects into the recipient guest's staging repository; it does not run a guest-selected host command or act as a general file server. Host worktree application remains a separate deliberate workflow action. Validation claims retain worker/commit/environment provenance, and later host checks are separate records.
 
 ### 8. Lifecycle and cleanup preserve unresolved work
