@@ -1570,6 +1570,196 @@ fn initial_prompt_needs_durable_private_reservation_before_bootstrap() {
 }
 
 #[test]
+fn sandbox_result_wait_uses_only_the_exact_durable_report() {
+    use crate::commands::events::{EventsArgs, cmd_events};
+    use crate::sandbox::{ReportState, ReportWait, controller::RunState};
+    use clap::Parser;
+
+    let root = tempfile::tempdir().unwrap();
+    let host_path = root.path().join("host.db");
+    let db = HcomDb::open_at(&host_path).unwrap();
+    db.conn()
+        .execute(
+            "INSERT INTO instances (name, created_at) VALUES ('owner', 1), ('other', 2)",
+            [],
+        )
+        .unwrap();
+    let identity = crate::identity::resolve_from_name(&db, "owner").unwrap();
+    let owner = HostIdentity::capture(&db, &identity).unwrap();
+    let host = Store::initialize(&db).unwrap();
+    let team = host.create_team(Some(&owner)).unwrap();
+    let other = crate::identity::resolve_from_name(&db, "other").unwrap();
+    host.enroll_host(
+        &team.id,
+        Access::Host(&owner),
+        &HostIdentity::capture(&db, &other).unwrap(),
+    )
+    .unwrap();
+    let guest = GuestNode::new(
+        root.path(),
+        "guest.db",
+        &host,
+        &team.id,
+        Access::Host(&owner),
+        "worker",
+        2.0,
+    );
+    let binding = &guest.worker.binding;
+    let target = format!("@{}", binding.worker.worker);
+    let assign = || {
+        assert_eq!(
+            run_cmd_send(
+                &db,
+                "owner",
+                &[
+                    "send", "--intent", "request", "--thread", "work", &target, "--", "do work",
+                ]
+            ),
+            0
+        );
+    };
+    let run_wait = |db: &HcomDb, after: i64| {
+        let args = EventsArgs::try_parse_from([
+            "events",
+            "--wait",
+            "0",
+            "--after-id",
+            &after.to_string(),
+            "--thread",
+            "work",
+            "--result-from",
+            &binding.worker.worker,
+        ])
+        .unwrap();
+        let ctx = crate::shared::CommandContext {
+            explicit_name: None,
+            identity: Some(identity.clone()),
+            go: true,
+            identity_warning: None,
+        };
+        cmd_events(db, &args, Some(&ctx))
+    };
+
+    let cursor = db.get_last_event_id();
+    assign();
+    let first_request_event = db.get_last_event_id();
+    let wait = ReportWait::resolve(&db, &binding.worker.worker, "work", cursor, Some(&identity))
+        .unwrap()
+        .unwrap();
+    assert!(
+        ReportWait::resolve(&db, &binding.worker.worker, "work", cursor, Some(&other)).is_err()
+    );
+    let mut inbox = HostInbox::new(&db, &host, binding);
+    bridge_step(&host, &guest, 2, &mut inbox, false, true);
+    let guest_request = guest.db.get_last_event_id().to_string();
+    assert_eq!(
+        run_cmd_send(
+            &guest.db,
+            "guest",
+            &[
+                "send",
+                "@owner",
+                "--reply-to",
+                &guest_request,
+                "--",
+                "progress only",
+            ]
+        ),
+        0
+    );
+    bridge_step(&host, &guest, 3, &mut inbox, false, false);
+    assert_eq!(run_wait(&db, cursor), 1);
+
+    let generation = &binding.worker.generation;
+    host.set_run_work(generation, RunState::Unknown, false)
+        .unwrap();
+    assert_eq!(run_wait(&db, cursor), 1);
+
+    // A local recovery path would inspect this lifecycle snapshot. Sandbox
+    // waits have no transcript reader and the host report stays unresolved.
+    let worker = db.get_instance(&binding.worker.worker).unwrap().unwrap();
+    db.insert_event_row(
+        "life",
+        &binding.worker.worker,
+        &json!({
+            "action": "stopped",
+            "snapshot": {
+                "created_at": worker["created_at"],
+                "tool": "claude",
+                "transcript_path": root.path().join("inaccessible.jsonl"),
+            }
+        }),
+        None,
+    )
+    .unwrap();
+    host.set_run_work(generation, RunState::Stopped, false)
+        .unwrap();
+    assert_eq!(
+        run_wait(&db, cursor),
+        crate::core::result_wait::RESULT_UNAVAILABLE_EXIT
+    );
+    assert!(matches!(wait.poll(&db).unwrap(), ReportState::Missing));
+
+    host.set_run_work(generation, RunState::Running, false)
+        .unwrap();
+    assert_eq!(
+        run_cmd_send(
+            &guest.db,
+            "guest",
+            &[
+                "send",
+                "@owner",
+                "--reply-to",
+                &guest_request,
+                "--result",
+                "completed",
+                "--",
+                "durable final",
+            ]
+        ),
+        0
+    );
+    bridge_step(&host, &guest, 4, &mut inbox, false, false);
+    let final_event = db.get_last_event_id();
+    let reopened = HcomDb::open_at(&host_path).unwrap();
+    assert_eq!(run_wait(&reopened, cursor), 0);
+    let ReportState::Accepted(report) = wait.poll(&reopened).unwrap() else {
+        panic!("durable sandbox result missing after reopening the database");
+    };
+    assert_eq!(report["id"], final_event);
+    assert_eq!(report["data"]["reply_to_local"], first_request_event);
+    assert_eq!(report["data"]["message"], "durable final");
+
+    assign();
+    assert_eq!(run_wait(&reopened, cursor), 1, "ambiguous request window");
+    assert_eq!(
+        run_wait(&reopened, final_event),
+        1,
+        "the later assignment still needs a report"
+    );
+    let now = now_epoch_i64();
+    let rejected = host.next_pending(binding, now).unwrap().unwrap();
+    host.decline_delivery(binding, &rejected.id, &rejected.digest, now)
+        .unwrap();
+    assert_eq!(
+        run_wait(&reopened, final_event),
+        crate::core::result_wait::RESULT_UNAVAILABLE_EXIT,
+        "the exact decline ends the wait while the worker is still running"
+    );
+    assert!(matches!(
+        wait.poll(&reopened).unwrap(),
+        ReportState::Accepted(_)
+    ));
+    let replacement = root.path().join("replacement.db");
+    drop(HcomDb::open_at(&replacement).unwrap());
+    std::fs::rename(replacement, &host_path).unwrap();
+    assert!(matches!(
+        wait.poll(&reopened),
+        Err(error) if error.to_string().contains("database was replaced")
+    ));
+}
+
+#[test]
 fn peer_request_and_final_keep_their_wire_identity_across_reserved_hops() {
     use crate::sandbox::{
         admission::Limits,

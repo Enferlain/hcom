@@ -24,24 +24,14 @@ pub(in crate::commands::events) fn apply_result_correlation(
         return Ok(None);
     };
 
-    if args.after_id.is_none() {
-        return Err("--result-from requires --after-id captured before launch".to_string());
-    }
-    if args.filters.thread.len() != 1 {
-        return Err("--result-from requires exactly one --thread workflow ID".to_string());
-    }
-    if filters.keys().any(|key| key != "thread") {
-        return Err(
-            "--result-from cannot be combined with event filters other than --thread".to_string(),
-        );
-    }
-    if args.sql.is_some() {
-        return Err("--result-from cannot be combined with --sql".to_string());
-    }
-
-    let after_id = args.after_id.expect("checked above");
+    let after_id = validate_result_options(args, filters)?;
     let generation = discover_worker_generation(db, "--result-from", worker, after_id)?;
     let exact_worker = generation.exact_worker;
+    if crate::sandbox::directory::known_worker_name(db.conn(), &exact_worker)
+        .map_err(|error| error.to_string())?
+    {
+        return Err("use the exact sandbox worker name from the launch receipt".into());
+    }
     let instance_key = generation.instance_key;
     filters.insert("type".into(), vec!["message".into()]);
     filters.insert("from".into(), vec![exact_worker.clone()]);
@@ -54,6 +44,100 @@ pub(in crate::commands::events) fn apply_result_correlation(
         thread: args.filters.thread[0].clone(),
         after_id,
     }))
+}
+
+fn validate_result_options(
+    args: &EventsArgs,
+    filters: &HashMap<String, Vec<String>>,
+) -> Result<i64, String> {
+    let after_id = args
+        .after_id
+        .ok_or("--result-from requires --after-id captured before launch")?;
+    if args.filters.thread.len() != 1 {
+        return Err("--result-from requires exactly one --thread workflow ID".to_string());
+    }
+    if filters.keys().any(|key| key != "thread") {
+        return Err(
+            "--result-from cannot be combined with event filters other than --thread".to_string(),
+        );
+    }
+    if args.sql.is_some() {
+        return Err("--result-from cannot be combined with --sql".to_string());
+    }
+
+    Ok(after_id)
+}
+
+pub(super) fn sandbox_result_wait(
+    db: &HcomDb,
+    args: &EventsArgs,
+    filters: &HashMap<String, Vec<String>>,
+    requester: Option<&crate::shared::SenderIdentity>,
+) -> Result<Option<i32>, String> {
+    use crate::sandbox::{ReportState, ReportWait};
+
+    let (Some(worker), Some(timeout)) = (args.result_from.as_deref(), args.wait) else {
+        return Ok(None);
+    };
+    let after_id = validate_result_options(args, filters)?;
+    let thread = &args.filters.thread[0];
+    let Some(wait) = ReportWait::resolve(db, worker, thread, after_id, requester)
+        .map_err(|error| error.to_string())?
+    else {
+        return Ok(None);
+    };
+    crate::cli_context::claim_inline_delivery();
+    let listener = EventListener::new(
+        db,
+        EventListenerOptions {
+            after_id: Some(after_id),
+            instance_name: requester.map(|identity| identity.name.as_str()),
+            endpoint_kind: EVENTS_WAIT_ENDPOINT_KIND,
+        },
+    );
+    let start = Instant::now();
+    loop {
+        let (outcome, detail, exit_code) = match wait.poll(db).map_err(|error| error.to_string())? {
+            ReportState::Accepted(event) => {
+                let output = if args.full {
+                    event
+                } else {
+                    streamline_event(&event, filters)
+                };
+                println!("{output}");
+                return Ok(Some(0));
+            }
+            ReportState::AssignmentDeclined => (
+                "assignment_declined",
+                Some("sandbox declined the exact request assignment"),
+                crate::core::result_wait::RESULT_UNAVAILABLE_EXIT,
+            ),
+            ReportState::Missing => (
+                "missing_result",
+                Some(
+                    "sandbox stopped without a durable final report; guest transcript recovery is unavailable",
+                ),
+                crate::core::result_wait::RESULT_UNAVAILABLE_EXIT,
+            ),
+            ReportState::Pending => {
+                let remaining = Duration::from_secs(timeout).saturating_sub(start.elapsed());
+                if !remaining.is_zero() {
+                    listener.wait_tick(listener.bounded_recheck_duration(Some(remaining)));
+                    continue;
+                }
+                ("deadline", None, 1)
+            }
+        };
+        let mut output = wait.correlation();
+        output["outcome"] = json!(outcome);
+        output["thread"] = json!(thread);
+        output["attempt_after_id"] = json!(after_id);
+        if let Some(detail) = detail {
+            output["detail"] = json!(detail);
+        }
+        println!("{output}");
+        return Ok(Some(exit_code));
+    }
 }
 
 /// Recover a terminal provider response only after the exact correlated worker

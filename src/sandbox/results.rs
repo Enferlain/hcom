@@ -6,6 +6,9 @@ use rusqlite::{OptionalExtension, Transaction, params};
 use super::admission::{Limits, record_bytes};
 use super::protocol::{Binding, Intent, MAX_FINAL_FRAME, Message};
 
+mod wait;
+pub(crate) use wait::{ReportState, ReportWait};
+
 pub(super) const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS sandbox_result_requests (
         request TEXT NOT NULL,

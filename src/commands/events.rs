@@ -1182,6 +1182,17 @@ pub fn cmd_events(db: &HcomDb, args: &EventsArgs, ctx: Option<&CommandContext>) 
 
     // Convert clap filter args to FilterMap
     let mut filters = args.filters.to_filter_map();
+    let requester = ctx
+        .and_then(|c| c.identity.as_ref())
+        .filter(|id| matches!(id.kind, crate::shared::SenderKind::Instance));
+    match result::sandbox_result_wait(db, args, &filters, requester) {
+        Ok(Some(exit)) => return exit,
+        Ok(None) => {}
+        Err(error) => {
+            eprintln!("Error: {error}");
+            return 1;
+        }
+    }
     let result_correlation = match result::apply_result_correlation(db, args, &mut filters) {
         Ok(value) => value,
         Err(error) => {

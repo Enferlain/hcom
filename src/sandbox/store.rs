@@ -954,7 +954,7 @@ fn ensure_forwarding_schema(tx: &Transaction<'_>) -> Result<()> {
     Ok(())
 }
 
-fn ensure_current_database(db: &HcomDb) -> Result<()> {
+pub(super) fn ensure_current_database(db: &HcomDb) -> Result<()> {
     let file_id = crate::sys::fs::file_id(db.path());
     ensure!(
         file_id != 0 && file_id == db.file_identity(),

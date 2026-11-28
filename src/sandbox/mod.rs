@@ -12,4 +12,5 @@ pub(crate) mod outgoing;
 pub mod protocol;
 pub(crate) mod receipts;
 mod results;
+pub(crate) use results::{ReportState, ReportWait};
 pub mod store;
