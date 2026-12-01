@@ -288,6 +288,7 @@ impl Store<'_> {
         validate_worker_alias(alias)?;
         validate_identifier(placement.gateway)?;
         validate_identifier(placement.workspace)?;
+        let _names = lock_worker_names(self.path())?;
         self.write(|tx| {
             let realm = authorize(tx, team, access, false)?;
             let canonical = reserve_canonical(tx, alias, &realm)?;
@@ -475,6 +476,32 @@ fn authorize(
     .context("sandbox team access denied")
 }
 
+fn lock_worker_names(db_path: &std::path::Path) -> Result<std::fs::File> {
+    let db_path = db_path
+        .canonicalize()
+        .context("resolve database for the sandbox worker name lock")?;
+    let lock = super::controller::lock_file(&db_path, "worker-names.lock")?;
+    crate::sys::fs::lock_exclusive(&lock)?;
+    Ok(lock)
+}
+
+/// Local start can create or replace a named row across several writes. Fence
+/// names that could collide with a canonical sandbox alias across that change.
+pub(crate) fn lock_local_start_names(db: &HcomDb, names: &[&str]) -> Result<Option<std::fs::File>> {
+    names
+        .iter()
+        .any(|name| {
+            name.rsplit_once('.').is_some_and(|(_, realm)| {
+                realm.len() == 8
+                    && realm
+                        .bytes()
+                        .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+            })
+        })
+        .then(|| lock_worker_names(db.path()))
+        .transpose()
+}
+
 fn reserve_canonical(conn: &Connection, alias: &str, realm: &str) -> Result<String> {
     for index in 1..=512 {
         let name = if index == 1 {
@@ -483,9 +510,10 @@ fn reserve_canonical(conn: &Connection, alias: &str, realm: &str) -> Result<Stri
             format!("{alias}_{index}.{realm}")
         };
         let used: bool = conn.query_row(
-            "SELECT EXISTS(SELECT 1 FROM instances WHERE name = ?)
-                 OR EXISTS(SELECT 1 FROM sandbox_workers WHERE name = ? AND retired = 0)",
-            params![name, name],
+            "SELECT EXISTS(SELECT 1 FROM instances WHERE name = ?1)
+                 OR EXISTS(SELECT 1 FROM sandbox_workers WHERE name = ?1 AND retired = 0)
+                 OR EXISTS(SELECT 1 FROM process_bindings WHERE instance_name = ?1)",
+            [&name],
             |row| row.get(0),
         )?;
         if !used {
@@ -747,6 +775,42 @@ pub(super) fn check_route(conn: &Connection, binding: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn canonical_local_start_holds_the_worker_reservation_lock() {
+        let fixture = Fixture::new();
+        let db = &fixture.db;
+        assert!(lock_local_start_names(db, &["local"]).unwrap().is_none());
+        let store = fixture.store();
+        let team = store.create_team(None).unwrap();
+        let name = format!("worker.{}", &team.id[..8]);
+        let lock = lock_local_start_names(db, &[&name]).unwrap().unwrap();
+        let second = super::super::controller::lock_file(db.path(), "worker-names.lock").unwrap();
+        assert!(!crate::sys::fs::try_lock_exclusive(&second).unwrap());
+
+        // A stopped local row can leave a binding when stop and start overlap.
+        // Reserving its name would make that local process resolve to the guest.
+        db.set_process_binding("local-process", "", &name).unwrap();
+        drop(lock);
+        let reserved = store
+            .reserve_worker(
+                &team.id,
+                Access::Controller(team.external_controller.as_ref().unwrap()),
+                "worker",
+                Tool::Claude,
+                Placement {
+                    gateway: "gateway",
+                    workspace: "default",
+                    sandbox: "vm-id",
+                    incarnation: &Uuid::new_v4().to_string(),
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            reserved.binding.worker.worker,
+            format!("worker_2.{}", &team.id[..8])
+        );
+    }
 
     struct Fixture {
         _root: tempfile::TempDir,

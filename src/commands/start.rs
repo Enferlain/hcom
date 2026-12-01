@@ -367,6 +367,19 @@ fn restore_child_links_after_root_rebind(
     })
 }
 
+fn reject_sandbox_local_identity(db: &HcomDb, name: &str) -> Result<()> {
+    use crate::sandbox::directory::{Location, current_worker, location};
+
+    let sandbox = match db.get_instance_full(name)? {
+        Some(row) => matches!(location(db, &row)?, Location::OpenShell(_)),
+        None => current_worker(db.conn(), name)?.is_some(),
+    };
+    if sandbox {
+        bail!("OpenShell worker '{name}' cannot be claimed as a local identity");
+    }
+    Ok(())
+}
+
 /// Rebind session identity (`--as <name>`), preserving last_event_id and any
 /// live Claude child hierarchy owned by the current root actor.
 fn start_rebind(
@@ -649,6 +662,12 @@ fn start_rebind(
     } else {
         String::new()
     };
+    let names =
+        crate::sandbox::directory::lock_local_start_names(db, &[&target_name, &current_name])?;
+    reject_sandbox_local_identity(db, &target_name)?;
+    if !current_name.is_empty() && current_name != target_name {
+        reject_sandbox_local_identity(db, &current_name)?;
+    }
     let child_links = snapshot_child_links(db, session_id.as_deref())?;
 
     let target_meta = load_rebind_target_metadata(db, &target_name).ok();
@@ -786,7 +805,9 @@ fn start_rebind(
         {
             eprintln!("[hcom] warn: migrate_notify_endpoints failed: {e}");
         }
-
+    }
+    drop(names);
+    if ctx.process_id.is_some() {
         crate::notify::wake(db, &target_name, crate::notify::WakeKind::DELIVERY_LOOPS);
     }
 
@@ -1320,6 +1341,10 @@ fn start_bare(db: &HcomDb, ctx: &HcomContext, explicit_name: Option<&str>) -> Re
     } else {
         instance_names::generate_unique_name(db)?
     };
+    let names = crate::sandbox::directory::lock_local_start_names(db, &[&name])?;
+    if explicit_name.is_some() {
+        reject_sandbox_local_identity(db, &name)?;
+    }
 
     // Remote instances are relay mirrors. Starting them remotely is intentionally
     // unsupported because the useful remote lifecycle operations are launch/resume/kill.
@@ -1335,6 +1360,7 @@ fn start_bare(db: &HcomDb, ctx: &HcomContext, explicit_name: Option<&str>) -> Re
         && let Ok(Some(existing)) = db.get_instance_full(&name)
         && existing.status != "stopped"
     {
+        drop(names);
         println!("hcom already started for {}", name);
         return Ok(0);
     }
@@ -1391,6 +1417,7 @@ fn start_bare(db: &HcomDb, ctx: &HcomContext, explicit_name: Option<&str>) -> Re
         eprintln!("[hcom] warn: set_process_binding failed for {name}: {e}");
     }
 
+    drop(names);
     print_bootstrap(db, ctx, &name, tool);
 
     // Log
@@ -1535,6 +1562,61 @@ mod tests {
             err.to_string().contains("Remote start is not supported"),
             "unexpected error: {err}"
         );
+    }
+
+    #[test]
+    fn rebind_cannot_adopt_or_replace_an_openshell_projection() {
+        use crate::sandbox::{
+            directory::{Access, Placement},
+            store::Store,
+        };
+
+        let dir = tempfile::tempdir().unwrap();
+        let db = HcomDb::open_at(&dir.path().join("hcom.db")).unwrap();
+        let store = Store::initialize(&db).unwrap();
+        let team = store.create_team(None).unwrap();
+        let worker = store
+            .reserve_worker(
+                &team.id,
+                Access::Controller(team.external_controller.as_ref().unwrap()),
+                "claude",
+                crate::tool::Tool::Claude,
+                Placement {
+                    gateway: "gateway",
+                    workspace: "default",
+                    sandbox: "vm-id",
+                    incarnation: &uuid::Uuid::new_v4().to_string(),
+                },
+            )
+            .unwrap();
+        let name = &worker.binding.worker.worker;
+        let ctx = make_ctx(
+            &[("HCOM_TOOL", "claude"), ("HCOM_PROCESS_ID", "test-process")],
+            "/tmp/rollback",
+        );
+        for (target, source) in [(name.as_str(), None), ("rebound", Some(name.as_str()))] {
+            let err = start_rebind(&db, target, &ctx, source).unwrap_err();
+            assert!(
+                err.to_string()
+                    .contains("cannot be claimed as a local identity")
+            );
+        }
+        let row = db.get_instance_full(name).unwrap().unwrap();
+        assert!(row.pid.is_none());
+        assert!(row.directory.is_empty());
+        assert!(
+            db.get_process_binding_full("test-process")
+                .unwrap()
+                .is_none()
+        );
+        assert!(db.get_instance_full("rebound").unwrap().is_none());
+        db.delete_instance(name).unwrap();
+        let err = start_bare(&db, &ctx, Some(name)).unwrap_err();
+        assert!(
+            err.to_string()
+                .contains("cannot be claimed as a local identity")
+        );
+        assert!(db.get_instance_full(name).unwrap().is_none());
     }
 
     #[test]

@@ -59,7 +59,7 @@ impl<'store, 'db> Owner<'store, 'db> {
     }
 }
 
-fn lock_file(db_path: &Path, name: &str) -> Result<File> {
+pub(super) fn lock_file(db_path: &Path, name: &str) -> Result<File> {
     let directory = db_path.with_file_name(".sandbox-controller");
     crate::paths::ensure_private_directory(&directory)?;
     let path = directory.join(name);

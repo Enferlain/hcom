@@ -82,6 +82,20 @@ Visible, nested, remote-device, resume and fork sandbox launches are outside
 this launch path. Use `--` to end hcom option parsing. The tool-owned
 `--sandbox` flag remains a tool argument.
 
+## Pause and re-enable forwarding
+
+Run `hcom sandbox controller stop` to disable forwarding and controller
+autostart. You can continue using local hcom commands. Sandbox-targeted
+sends stay queued until forwarding resumes or their deadline expires.
+Use `hcom sandbox receipt <event-id>` to check a queued send and
+`hcom sandbox controller start` to re-enable forwarding.
+
+Stopping the controller leaves the OpenShell VMs and their run records
+in place. Preserve `$HCOM_DIR/sandbox-runs` and confirm any needed final
+reports and artifacts are available on the host before arranging VM
+cleanup. The retained attempts record the gateway, workspace, and
+sandbox ID for checking the resource with the OpenShell operator.
+
 ## Committed source input
 
 An implicit source selects the current `HEAD` of a clean Git worktree. If

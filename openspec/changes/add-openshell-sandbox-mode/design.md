@@ -460,6 +460,26 @@ disabled. The fixture removed the sandbox and confirmed the captured ID
 and its VM state were absent. Evidence and the harness are in
 `~/.local/state/hcom/h61-status-p61914i4/`.
 
+The rollback fixture launched a real OpenShell VM worker with loopback
+inference, disabled the controller, and used ordinary host launch, send,
+and status commands with an isolated state directory. A lightweight local
+Claude stand-in exercised the tracked host PTY launch. Host identities and
+inbox cursors survived, status left the controller disabled, and named
+stop and kill left the guest projection and the local PTY intact. A
+sandbox send stayed pending while disabled and obtained a transport
+receipt after explicit re-enable. The operator cleaned up the captured
+VM and confirmed absence. Evidence and the harness are in
+`~/.local/state/hcom/h64-rollback-qporygdz/`.
+
+The retained-state check found a local `start --as` path that accepted a
+sandbox name and wrote a host process binding. Local rebind now rejects a
+sandbox projection as either source or target. Explicit local start and
+worker reservation serialize writes for names in the canonical sandbox
+format so a launch cannot claim the name while a local rebind recreates
+its row. Reservation also skips names with a retained host process
+binding. Sandbox status remains available with a null gateway phase
+after the gateway shuts down.
+
 ### 9. Prefer a portable core and separate downstream adapters
 
 Proposed ownership (exact filenames can be refined without changing the contracts):
