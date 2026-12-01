@@ -186,6 +186,28 @@ fn enrolled_bridge_verifies_the_gateway_id_workspace_and_ready_phase() {
                 },
             )
             .unwrap();
+        match failure {
+            "reused-name" | "route-workspace" => {
+                assert!(
+                    adapter
+                        .owned_phase("owned", &worker, None)
+                        .unwrap_err()
+                        .is::<PlacementMismatch>()
+                );
+            }
+            "not-ready" => {
+                assert_eq!(
+                    adapter.owned_phase("owned", &worker, None).unwrap(),
+                    "Stopped"
+                );
+            }
+            _ => {
+                assert_eq!(
+                    adapter.owned_phase("owned", &worker, None).unwrap(),
+                    "Ready"
+                );
+            }
+        }
         if let Some(expected) = expected {
             let owner = Owner::try_acquire(&store).unwrap().unwrap();
             let error = exec(

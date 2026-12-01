@@ -5,14 +5,14 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, ensure};
-use rusqlite::{OptionalExtension, params};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 use crate::db::HcomDb;
 use crate::sandbox::admission::QuotaExceeded;
 use crate::sandbox::bridge::{self, ExecTarget, HostInbox, Session};
 use crate::sandbox::directory::{Worker, current_worker};
-use crate::sandbox::openshell::{Adapter, Profile, Qualification, hash_bytes};
+use crate::sandbox::openshell::{Adapter, PlacementMismatch, Profile, Qualification, hash_bytes};
 use crate::sandbox::protocol::{ArtifactDescriptor, Binding};
 
 use super::{Owner, Store};
@@ -22,6 +22,76 @@ const MAX_RETRY: Duration = Duration::from_secs(60);
 // Leave time for the controller to release its lock before stop's five-second wait.
 const DRAIN: Duration = Duration::from_secs(4);
 pub(super) const STEP: Duration = Duration::from_millis(5);
+
+/// Read the gateway phase for a captured worker without starting forwarding
+/// or inferring the state of the guest process from the gateway.
+pub(super) fn show_worker_status(name: &str) -> Result<()> {
+    let path = crate::paths::hcom_dir().join("hcom.db");
+    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    conn.busy_timeout(Duration::from_secs(2))?;
+    let view = worker_status(&conn, name)?;
+    println!("{}", serde_json::to_string(&view)?);
+    Ok(())
+}
+
+fn worker_status(conn: &Connection, name: &str) -> Result<serde_json::Value> {
+    let (worker, plan) = load_status_route(conn, name)?;
+    let observation = Adapter::preflight(plan.profile.clone(), &plan.qualification)
+        .and_then(|adapter| adapter.owned_phase(&plan.sandbox_name, &worker, None));
+    let (phase, gateway_error) = match observation {
+        Ok(phase) => (Some(phase), None),
+        Err(error) if error.is::<PlacementMismatch>() => return Err(error),
+        Err(error) => (None, Some(error.to_string())),
+    };
+
+    // The local name might have moved while preflight or the query was running.
+    // Discard the observation instead of presenting it for a new generation.
+    let view = conn.unchecked_transaction()?;
+    ensure!(
+        load_status_route(&view, name)? == (worker.clone(), plan),
+        "OpenShell worker placement changed during status lookup"
+    );
+    let state: Option<String> = view
+        .query_row(
+            "SELECT state FROM sandbox_controller_work WHERE run_key = ?",
+            [&worker.binding.worker.generation],
+            |row| row.get(0),
+        )
+        .optional()?;
+    let bridge = crate::sandbox::receipts::bridge_activity(
+        &view,
+        &serde_json::to_string(&worker.binding)?,
+        crate::shared::time::monotonic_seconds()?,
+    )?;
+    Ok(serde_json::json!({
+        "worker": worker.binding.worker.worker,
+        "generation": worker.binding.worker.generation,
+        "gateway": worker.gateway,
+        "workspace": worker.workspace,
+        "sandbox_id": worker.binding.sandbox,
+        "gateway_phase": phase,
+        "gateway_error": gateway_error,
+        "run_state": state,
+        "bridge": bridge,
+    }))
+}
+
+fn load_status_route(conn: &Connection, name: &str) -> Result<(Worker, BridgePlan)> {
+    let worker = current_worker(conn, name)?.context("no owned OpenShell worker with that name")?;
+    let plan: Option<String> = conn
+        .query_row(
+            "SELECT plan FROM sandbox_controller_routes WHERE generation = ?",
+            [&worker.binding.worker.generation],
+            |row| row.get(0),
+        )
+        .optional()?;
+    let plan: BridgePlan = serde_json::from_str(
+        &plan.context("no captured OpenShell route for this launch; see the retained attempt")?,
+    )
+    .context("invalid stored sandbox execution plan")?;
+    plan.check(&worker)?;
+    Ok((worker, plan))
+}
 
 /// Probe the transport for a required artifact without publishing a handoff.
 /// The caller supplies the expected bytes and digest, never a path or URL.
@@ -905,6 +975,9 @@ mod tests {
         let snapshot = LaunchSnapshot::capture("fixture-repo", &base_id, base.as_bytes()).unwrap();
         let other_snapshot =
             LaunchSnapshot::capture("other-repo", &base_id, base.as_bytes()).unwrap();
+        let name = &worker.binding.worker.worker;
+        let error = worker_status(db.conn(), name).unwrap_err();
+        assert!(error.to_string().contains("see the retained attempt"));
         store
             .set_run_work(generation, RunState::Running, false)
             .unwrap();
@@ -914,6 +987,15 @@ mod tests {
             .unwrap();
         store.register_bridge(&worker, &plan, &snapshot).unwrap();
         store.register_bridge(&worker, &plan, &snapshot).unwrap();
+        let (captured_worker, captured_plan) = load_status_route(db.conn(), name).unwrap();
+        assert_eq!(captured_worker, worker);
+        assert!(captured_plan == plan);
+        let view = worker_status(db.conn(), name).unwrap();
+        assert_eq!(view["worker"], *name);
+        assert_eq!(view["run_state"], "provisioning");
+        assert!(view["gateway_phase"].is_null());
+        assert!(view["gateway_error"].is_string());
+        assert_eq!(view["bridge"]["connection"], "unknown");
         assert!(
             store
                 .register_bridge(&worker, &plan, &other_snapshot)

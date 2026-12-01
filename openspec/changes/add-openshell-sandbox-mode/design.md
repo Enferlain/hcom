@@ -439,6 +439,27 @@ Maintain independent gateway lifecycle, bridge connectivity, and guest activity 
 
 Default retention keeps the sandbox and evidence until final reports and required artifacts are safe on the host. There is no `--no-keep` shortcut. Explicit destructive discard can remove unresolved guest data only when the command clearly reports that loss and is authorized through the host path. Poll asynchronous deletion by captured ID with a bounded timeout; an accepted delete is not confirmed cleanup.
 
+The pinned OpenShell 0.1.7 source (`5d25211b` plus the VM generation fix)
+exposes only workspace and canonical name in the public stop, start, and
+delete target selectors. The stop handler resolves the authorized name,
+then the compute layer resolves it again before taking the ID-specific
+lifecycle lock. A replacement can win between lookup and mutation. A
+client-side check before or after the operation cannot fence that race.
+Task 6.1 and deletion in 6.3 need a public operation that binds the
+expected sandbox ID at mutation admission, or a separately qualified
+equivalent. The local hcom status command can verify the returned ID
+without mutating the resource.
+
+A disposable VM with a detached Claude PTY and a loopback inference
+fixture verified that `hcom sandbox status` reports gateway `Ready` and
+bridge connected separately. Disabling the controller left the guest
+`Ready` with its bridge disconnected. After an operator stop in the
+isolated fixture gateway, hcom reported `Stopped` while the host run
+record still read `running`. The status read left the controller
+disabled. The fixture removed the sandbox and confirmed the captured ID
+and its VM state were absent. Evidence and the harness are in
+`~/.local/state/hcom/h61-status-p61914i4/`.
+
 ### 9. Prefer a portable core and separate downstream adapters
 
 Proposed ownership (exact filenames can be refined without changing the contracts):

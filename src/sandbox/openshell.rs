@@ -85,6 +85,10 @@ struct SandboxRoute {
     phase: String,
 }
 
+#[derive(Debug, thiserror::Error)]
+#[error("OpenShell sandbox name no longer resolves to the owned ID and workspace")]
+pub(super) struct PlacementMismatch;
+
 impl Adapter {
     pub fn preflight(profile: Profile, qualification: &Qualification) -> Result<Self> {
         Self::preflight_until(profile, qualification, None)
@@ -167,6 +171,19 @@ impl Adapter {
         worker: &Worker,
         stop: Option<&AtomicBool>,
     ) -> Result<()> {
+        ensure!(
+            self.owned_phase(name, worker, stop)? == "Ready",
+            "owned OpenShell sandbox is not Ready"
+        );
+        Ok(())
+    }
+
+    pub(super) fn owned_phase(
+        &self,
+        name: &str,
+        worker: &Worker,
+        stop: Option<&AtomicBool>,
+    ) -> Result<String> {
         validate_routable_name(name)?;
         ensure!(
             worker.gateway == self.profile.gateway && worker.workspace == self.profile.workspace,
@@ -182,13 +199,10 @@ impl Adapter {
             route.id == worker.binding.sandbox
                 && route.name == name
                 && route.workspace == worker.workspace,
-            "OpenShell sandbox name no longer resolves to the owned ID and workspace"
+            PlacementMismatch
         );
-        ensure!(
-            route.phase == "Ready",
-            "owned OpenShell sandbox is not Ready"
-        );
-        Ok(())
+        validate_identifier(&route.phase).context("invalid OpenShell sandbox phase")?;
+        Ok(route.phase)
     }
 
     /// The lifecycle layer resolves and confirms the owned sandbox ID before

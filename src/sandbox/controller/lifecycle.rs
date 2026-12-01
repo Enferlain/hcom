@@ -17,7 +17,7 @@ const POLL: Duration = Duration::from_millis(50);
 const TICK: Duration = Duration::from_millis(250);
 const IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 #[cfg(unix)]
-pub(crate) const USAGE: &str = "Usage: hcom sandbox controller <start|recover|stop|status>\n       hcom sandbox receipt <event-id>\n       hcom sandbox artifact collect <report-event> <absolute-base-bundle>\n       hcom sandbox artifact collect <report-event> <bytes> <sha256> <absolute-base-bundle> <base-oid> <result-oid>\n       hcom sandbox artifact record-validation <transfer-id> <check-json> [--name <host>]\n       hcom sandbox artifact <request|request-status|refetch|stage> <transfer-id> [--name <guest>]";
+pub(crate) const USAGE: &str = "Usage: hcom sandbox controller <start|recover|stop|status>\n       hcom sandbox status <canonical-worker>\n       hcom sandbox receipt <event-id>\n       hcom sandbox artifact collect <report-event> <absolute-base-bundle>\n       hcom sandbox artifact collect <report-event> <bytes> <sha256> <absolute-base-bundle> <base-oid> <result-oid>\n       hcom sandbox artifact record-validation <transfer-id> <check-json> [--name <host>]\n       hcom sandbox artifact <request|request-status|refetch|stage> <transfer-id> [--name <guest>]";
 #[cfg(not(unix))]
 pub(crate) const USAGE: &str = "Usage: hcom sandbox controller <start|recover|stop|status>\n       hcom sandbox receipt <event-id>\n       hcom sandbox artifact record-validation <transfer-id> <check-json> [--name <host>]";
 
@@ -273,6 +273,10 @@ pub fn run_command(args: &[String], name: Option<&str>) -> Result<()> {
         return crate::sandbox::receipts::show(
             event_id.parse().context("invalid receipt event ID")?,
         );
+    }
+    #[cfg(unix)]
+    if let ["status", worker] = &args[..] {
+        return super::routes::show_worker_status(worker);
     }
     if let ["artifact", "record-validation", transfer, check] = &args[..] {
         return crate::sandbox::results::record_host_check(name, transfer, check);

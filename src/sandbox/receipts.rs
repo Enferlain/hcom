@@ -235,7 +235,7 @@ impl Store<'_> {
     }
 }
 
-fn bridge_activity(conn: &Connection, route: &str, now: i64) -> Result<Value> {
+pub(super) fn bridge_activity(conn: &Connection, route: &str, now: i64) -> Result<Value> {
     if has_table(conn, "sandbox_bridge_activity")? {
         let row = conn
             .query_row(

@@ -62,6 +62,15 @@ attempt fails after provisioning, use its retained sandbox ID and stage
 to diagnose it. A failed attempt can coexist with successful handles in
 the same batch.
 
+On the host, run `hcom sandbox status <canonical-worker>` with the worker
+name from the launch handle. It reports the gateway's current phase for the
+captured sandbox ID, the host run state, and the last bridge observation
+separately. The lookup leaves controller forwarding state untouched.
+For attempts that failed before route registration, use the retained
+attempt record. If the gateway is unavailable, the output keeps the
+host and bridge observations with a null gateway phase and a diagnostic.
+A different sandbox ID or workspace fails the lookup.
+
 The VM fields set per-worker ceilings for the qualified gateway allocation.
 The provisioning deadline is per worker and must be between 1 and 1800
 seconds. The optional guest environment accepts `LANG`, `LC_ALL`, and `TZ`.
