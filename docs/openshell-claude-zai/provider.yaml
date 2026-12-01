@@ -1,0 +1,19 @@
+id: zai-claude
+display_name: Z.ai GLM through Claude Code
+category: agent
+inference_capable: true
+credentials:
+  - name: ANTHROPIC_AUTH_TOKEN
+    description: Z.ai Coding Plan API token
+    env_vars: [ANTHROPIC_AUTH_TOKEN]
+    required: true
+    auth_style: bearer
+    header_name: Authorization
+endpoints:
+  - host: api.z.ai
+    port: 443
+    protocol: rest
+    access: read-write
+    enforcement: enforce
+binaries:
+  - /usr/local/bin/claude-code

@@ -18,6 +18,8 @@ use super::protocol::{MAX_ENCODED_FRAME, validate_identifier};
 
 pub(super) mod probe;
 #[cfg(target_os = "linux")]
+mod provider;
+#[cfg(target_os = "linux")]
 mod provision;
 
 pub const ROTATION_BYTES: u64 = 2 * 1024 * 1024;

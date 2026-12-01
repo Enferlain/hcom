@@ -1,0 +1,8 @@
+ARG BASE_IMAGE
+FROM ${BASE_IMAGE}
+RUN groupadd -g 1000 sandbox && useradd -m -u 1000 -g 1000 sandbox \
+    && mkdir -p /sandbox && chown sandbox:sandbox /sandbox
+COPY lib /opt/hcom/lib
+COPY hcom git claude claude-code /usr/local/bin/
+USER sandbox
+WORKDIR /sandbox

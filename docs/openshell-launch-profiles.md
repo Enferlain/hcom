@@ -4,7 +4,8 @@ Place named profiles in `$HCOM_DIR/sandbox-profiles.toml` (normally
 `~/.hcom/sandbox-profiles.toml`). Replace the example paths and image digest
 with values for your OpenShell VM environment. Provider entries name
 OpenShell provider bindings. Store credentials in the provider, outside this
-file.
+file. The [Z.ai reference profile](openshell-claude-zai/README.md) includes
+the guest image inputs, credential binding, and policy.
 
 ```toml
 [profiles.coding]
@@ -17,7 +18,7 @@ policy = "/etc/hcom/openshell-coding.yaml"
 runtime = "/etc/hcom/openshell-runtime.json"
 providers = ["zai"]
 guest_tool = "claude"
-guest_args = []
+guest_args = ["--dangerously-skip-permissions"]
 source = "committed-only"
 vm = { vcpus = 2, mem_mib = 4096 }
 provision_timeout_secs = 180

@@ -1287,6 +1287,43 @@ impl GuestNode {
     }
 }
 
+#[test]
+fn guest_terminal_failure_is_observed_without_provider_details() {
+    let root = tempfile::tempdir().unwrap();
+    let host = HcomDb::open_at(&root.path().join("host.db")).unwrap();
+    let store = Store::initialize(&host).unwrap();
+    let team = store.create_team(None).unwrap();
+    let access = Access::Controller(team.external_controller.as_ref().unwrap());
+    let guest = GuestNode::new(
+        root.path(),
+        "guest.db",
+        &store,
+        &team.id,
+        access,
+        "worker",
+        1.0,
+    );
+
+    for (context, expected) in [
+        (None, Activity::Inactive),
+        (Some("start"), Activity::Inactive),
+        (Some("failure:authentication_failed"), Activity::Error),
+        (Some("failure:rate_limit"), Activity::Error),
+    ] {
+        guest
+            .store()
+            .write(|tx| {
+                tx.execute(
+                "UPDATE instances SET status = 'inactive', status_context = ? WHERE name = 'guest'",
+                [context],
+            )?;
+                assert_eq!(guest.inbox().observe(tx, None)?, (false, Some(expected)));
+                Ok(())
+            })
+            .unwrap();
+    }
+}
+
 fn bridge_step(
     host_store: &Store<'_>,
     guest: &GuestNode,

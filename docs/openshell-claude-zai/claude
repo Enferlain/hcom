@@ -1,0 +1,36 @@
+#!/bin/sh
+set -eu
+
+if [ "${1:-}" = "--version" ]; then
+    exec /usr/local/bin/claude-code "$@"
+fi
+
+: "${OPENSHELL_SANDBOX:?This wrapper is for the OpenShell guest image}"
+: "${ANTHROPIC_AUTH_TOKEN:?Attach the Z.ai OpenShell provider before starting Claude Code}"
+unset ANTHROPIC_API_KEY
+export ANTHROPIC_BASE_URL=https://api.z.ai/api/anthropic
+export ANTHROPIC_MODEL=glm-5.3-flash
+export ANTHROPIC_DEFAULT_OPUS_MODEL=glm-5.3-flash
+export ANTHROPIC_DEFAULT_SONNET_MODEL=glm-5.3-flash
+export ANTHROPIC_DEFAULT_HAIKU_MODEL=glm-5.3-flash
+export ANTHROPIC_SMALL_FAST_MODEL=glm-5.3-flash
+export CLAUDE_CODE_SUBAGENT_MODEL=glm-5.3-flash
+export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+export DISABLE_LOGIN_COMMAND=1
+export DISABLE_UPDATES=1
+export DISABLE_TELEMETRY=1
+export API_TIMEOUT_MS="${API_TIMEOUT_MS:-120000}"
+export CLAUDE_CODE_MAX_RETRIES="${CLAUDE_CODE_MAX_RETRIES:-1}"
+export CLAUDE_CONFIG_DIR=/sandbox/claude-config
+
+umask 077
+mkdir -p "$CLAUDE_CONFIG_DIR"
+if [ ! -e "$CLAUDE_CONFIG_DIR/.claude.json" ]; then
+    printf '%s\n' '{"hasCompletedOnboarding":true,"projects":{"/sandbox/hcom-run/checkout":{"hasTrustDialogAccepted":true}}}' > "$CLAUDE_CONFIG_DIR/.claude.json"
+fi
+
+if [ ! -e "$CLAUDE_CONFIG_DIR/settings.json" ]; then
+    printf '%s\n' '{"skipDangerousModePermissionPrompt":true}' > "$CLAUDE_CONFIG_DIR/settings.json"
+fi
+
+exec /usr/local/bin/claude-code "$@"

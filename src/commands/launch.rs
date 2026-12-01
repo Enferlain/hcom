@@ -376,10 +376,6 @@ fn select_sandbox(
         name,
     )?;
     anyhow::ensure!(
-        profile.guest_tool == "claude",
-        "sandbox profile must select the Claude guest tool"
-    );
-    anyhow::ensure!(
         !args_contain_any(&tool_args, &["-p", "--print"])
             && !args_contain_any(&profile.guest_args, &["-p", "--print"]),
         "sandbox launch requires the Claude PTY; --print is unsupported"

@@ -121,7 +121,14 @@ impl LaunchProfile {
             "invalid sandbox image reference"
         );
         validate_transfer_id(digest).context("invalid sandbox image digest")?;
-        validate_identifier(&self.guest_tool).context("invalid sandbox guest tool")?;
+        ensure!(
+            self.guest_tool == "claude",
+            "sandbox profile must select the Claude guest tool"
+        );
+        ensure!(
+            self.providers.len() <= 1,
+            "Claude sandbox profiles support one Z.ai provider binding"
+        );
         for provider in &self.providers {
             validate_arg_label(provider).context("invalid sandbox provider reference")?;
         }

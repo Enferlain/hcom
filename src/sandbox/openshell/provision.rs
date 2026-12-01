@@ -16,6 +16,7 @@ pub(in crate::sandbox) struct Created {
     pub workspace: String,
     phase: String,
     annotations: std::collections::BTreeMap<String, String>,
+    policy: Option<serde_json::Value>,
 }
 
 impl Adapter {
@@ -127,6 +128,25 @@ impl Adapter {
         expected: &Created,
         nonce: &str,
     ) -> Result<()> {
+        self.owned_ready(expected, nonce).map(|_| ())
+    }
+
+    pub(in crate::sandbox) fn verify_launch_policy(
+        &self,
+        route: &Created,
+        nonce: &str,
+        zai: bool,
+    ) -> Result<()> {
+        let confirmed = self.owned_ready(route, nonce)?;
+        super::provider::check_network_policy(
+            confirmed
+                .policy
+                .context("OpenShell did not report the effective policy")?,
+            zai,
+        )
+    }
+
+    fn owned_ready(&self, expected: &Created, nonce: &str) -> Result<Created> {
         let observed = self.find_created(&expected.name, nonce)?;
         ensure!(
             observed.id == expected.id,
@@ -136,7 +156,7 @@ impl Adapter {
             observed.phase == "Ready",
             "owned OpenShell sandbox is not Ready"
         );
-        Ok(())
+        Ok(observed)
     }
 
     fn check_created(&self, route: &Created, name: &str, nonce: &str) -> Result<()> {

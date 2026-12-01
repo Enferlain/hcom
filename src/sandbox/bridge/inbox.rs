@@ -520,15 +520,16 @@ impl Inbound for GuestInbox<'_> {
         key: Option<&ObservationKey>,
     ) -> Result<(bool, Option<Activity>)> {
         self.check_local_worker(tx)?;
-        let status: String = tx.query_row(
-            "SELECT status FROM instances WHERE name = ? AND created_at = ?",
+        let (status, context): (String, String) = tx.query_row(
+            "SELECT status, COALESCE(status_context, '') FROM instances WHERE name = ? AND created_at = ?",
             params![self.worker.name, self.worker.created_at],
-            |row| row.get(0),
+            |row| Ok((row.get(0)?, row.get(1)?)),
         )?;
         let activity = match status.as_str() {
             "active" => Some(Activity::Active),
             "listening" => Some(Activity::Listening),
             "blocked" => Some(Activity::Blocked),
+            "inactive" if context.starts_with("failure:") => Some(Activity::Error),
             "inactive" => Some(Activity::Inactive),
             "stopped" => Some(Activity::Stopped),
             "launching" => Some(Activity::Launching),

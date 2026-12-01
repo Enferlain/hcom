@@ -377,6 +377,49 @@ All four VMs and both temporary gateways were removed. The evidence is in
 `~/.local/state/hcom/h53-hs086l8c/evidence/launch.json` and
 `~/.local/state/hcom/h53-b_y6kw94/evidence/launch.json`.
 
+#### Claude Code and Z.ai reference profile
+
+The reference assets are in [the Claude Z.ai profile guide](../../../docs/openshell-claude-zai/README.md).
+The launch checks the named provider's `zai-claude` type, then reads the
+effective sandbox policy before it stages any guest work. The qualified
+policy requires Landlock and allows only the pinned Claude Code binary
+to reach `api.z.ai:443` using enforced REST inspection. The VM launcher
+requires a new manual decision for later policy proposals.
+
+The reference image used for the live run was
+`localhost/hcom-section54@sha256:9baa12bd7c074ab23a5e503e1cc6cf72b79dccf31dd8a3d32a963b791d6504a4`.
+It contained Claude Code 2.1.263, Git 2.54.0, and hcom 0.7.31 with bridge
+protocol v8. The gateway and CLI were OpenShell 0.1.7. The local profile
+attached `zai-good` of type `zai-claude`. Policy SHA-256 was
+`ac73bab055012186cac5bb63c536e9d9d8dc64832f43cb0653509a7694131f52`.
+
+The PTY transcript reported `glm-5.3-flash` and the worker wrote the
+requested file in the guest checkout without operator input. The gateway
+recorded allowed requests to `api.z.ai:443` and denied the deliberate
+`api.anthropic.com:443` and `example.com:443` probes. The guest also
+received a permission error when opening an existing path outside the
+allowed filesystem. An alternate provider type failed before VM creation.
+See the private evidence in
+`~/.local/state/hcom/h54-9a11q8jh/evidence/launch.json`,
+`inference.json`, and `observed-routes.log` in the same fixture.
+
+A separate disposable VM used the same reference image for an outage test.
+After startup, the operator withdrew its Z.ai provider route and submitted a
+test prompt in the guest PTY. The guest reported a connection-refused API
+error and the associated host receipt showed bridge activity as `error`.
+The gateway recorded denied Z.ai connections during the outage. Its rule
+set allowed no alternate inference endpoint. The fixture compared the host
+Claude settings and saved permission choices before and after the test and
+found them identical. The initial dummy-credential experiment also returned
+HTTP 200 on a direct probe, so the verified negative case is route loss.
+Both qualification gateways and their disposable credential stores were
+removed. The outage evidence is in
+`~/.local/state/hcom/h54-6m8v8lz1/evidence/launch.json`,
+`outage-receipt.json`, `outage-routes.log`, and
+`host-claude-check.json` in the same fixture.
+
+
+
 
 Two disposable OpenShell 0.1.7 guests queued the same retained transfer ID while the controller was stopped. The source artifact came from the retired worker in the 4.3 fixture. After restart the guest on the source team received authorization and the unrelated guest received a denial. Both guests had the same repository ID. The host ledger contained a single grant for the authorized destination generation. The fixture removed both VMs by captured ID and stopped the gateway. The result is in `~/.local/state/hcom/openshell-art-auth-pvlq66cu/authorization.json`.
 
