@@ -45,3 +45,25 @@ arguments or environment values.
 Visible, nested, remote-device, resume and fork sandbox launches are outside
 this launch path. Use `--` to end hcom option parsing. The tool-owned
 `--sandbox` flag remains a tool argument.
+
+## Committed source input
+
+An implicit source selects the current `HEAD` of a clean Git worktree. If
+there are tracked changes or non-ignored untracked files, select
+`--hcom-sandbox-source HEAD` or a full commit ID to acknowledge that the
+launch will exclude local work. Hidden index entries and submodule checkouts
+also require explicit selection. Only recorded gitlinks travel, so the guest
+must provision any submodule contents separately.
+
+The source bundle contains one ref and the selected commit's reachable
+history. Review that history for anything sensitive already committed to
+Git. Local Git settings, hooks, unrelated refs, and untracked files stay on
+the host. The guest verifies the bundle digest and checks out the selected
+commit in a fresh repository. The source bundle limit is 64 MiB. Linked
+worktrees sharing a Git common directory share the same opaque host
+repository ID. Clones in other locations receive separate IDs.
+
+Use the repository root or a directory inside it. In either case the
+guest starts at the root of the selected repository. Source preparation
+requires complete history and bounds Git commands, status output, and
+individual staged files. A shallow clone needs to be completed first.

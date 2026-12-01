@@ -22,4 +22,6 @@ pub mod protocol;
 pub(crate) mod receipts;
 mod results;
 pub(crate) use results::{ArtifactPolicy, ReportState, ReportWait};
+#[cfg(unix)]
+pub mod source_snapshot;
 pub mod store;

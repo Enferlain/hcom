@@ -144,7 +144,7 @@ impl<'db> Store<'db> {
             tx.execute_batch(super::conversation::SCHEMA)?;
             tx.execute_batch(results::SCHEMA)?;
             #[cfg(unix)]
-            tx.execute_batch(super::artifact_requests::SCHEMA)?;
+            super::artifact_requests::ensure_schema(tx)?;
             ensure_forwarding_schema(tx)?;
             tx.execute(
                 "INSERT OR IGNORE INTO sandbox_identity VALUES (1, ?, 0)",

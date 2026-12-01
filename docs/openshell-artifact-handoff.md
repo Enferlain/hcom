@@ -17,8 +17,8 @@ hcom sandbox artifact collect "$report_event" "$absolute_input_bundle"
 For a snapshot-bound run, the completed report must include an authenticated
 artifact descriptor matching the launch base commit. The collector checks the
 original input bundle's digest and receives the incremental bundle from the
-fixed request slot. Both bundles have a 16 MiB limit. Git staging also limits
-each output file to 64 MiB and, on Linux, each Git process to 512 MiB of address
+fixed request slot. The base bundle limit is 64 MiB and the result bundle
+limit is 16 MiB. Git staging also limits each output file to 128 MiB and, on Linux, each Git process to 512 MiB of address
 space. The JSON receipt contains the transfer ID, base and result commits,
 result bundle digest, and the host-recorded repository ID for a snapshot-bound
 run. The correlated wait can
@@ -96,7 +96,7 @@ the guest's hcom state directory, separate from the worker's checkout.
 If staging detects damaged bundle bytes, `hcom sandbox artifact refetch
 <transfer-id>` discards the downloaded bytes and requests them again.
 
-Delivery uses bridge protocol v7 on both endpoints. Update the staged guest
+Delivery uses bridge protocol v8 on both endpoints. Update the staged guest
 binary or reprovision older guests before reconnecting them. An authorized
 request occupies one host grant slot until the destination generation retires.
 At the host-wide capacity, new requests

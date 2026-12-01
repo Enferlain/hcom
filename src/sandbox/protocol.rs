@@ -6,8 +6,10 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-pub const VERSION: u32 = 7;
+pub const VERSION: u32 = 8;
 pub(super) const MAX_ARTIFACT_BYTES: usize = 16 * 1024 * 1024;
+pub(super) const MAX_BASE_BUNDLE_BYTES: usize = 64 * 1024 * 1024;
+pub(super) const MAX_TRANSFER_BYTES: usize = MAX_BASE_BUNDLE_BYTES + MAX_ARTIFACT_BYTES;
 pub const MAX_ENCODED_FRAME: u32 = 256 * 1024;
 pub(super) const MAX_FINAL_FRAME: usize = 64 * 1024;
 pub(super) const MAX_ARTIFACT_CONTROL_FRAME: usize = 1024;
@@ -206,7 +208,7 @@ impl TransferManifest {
     pub(super) fn validate(&self) -> Result<()> {
         validate_identifier(&self.repository_id)?;
         ensure!(
-            (1..=MAX_ARTIFACT_BYTES).contains(&(self.base_bytes as usize)),
+            (1..=MAX_BASE_BUNDLE_BYTES).contains(&(self.base_bytes as usize)),
             "invalid transfer base size"
         );
         validate_transfer_id(&self.base_sha256).context("invalid transfer base digest")?;
@@ -715,7 +717,7 @@ impl Frame {
             } => {
                 validate_transfer_id(transfer_id)?;
                 ensure!(
-                    (*offset as usize) < 2 * MAX_ARTIFACT_BYTES,
+                    (*offset as usize) < MAX_TRANSFER_BYTES,
                     "invalid artifact offset"
                 );
                 Ok(())

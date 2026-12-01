@@ -14,9 +14,10 @@ use nix::sys::stat::Mode;
 
 use super::artifact_export::validate_size;
 use super::openshell::probe::capture;
+use super::protocol::MAX_BASE_BUNDLE_BYTES;
 
 const MAX_HEADER: usize = 64 * 1024;
-const MAX_GIT_FILE: libc::rlim_t = 64 * 1024 * 1024;
+const MAX_GIT_FILE: libc::rlim_t = 128 * 1024 * 1024;
 
 pub(super) fn read_base(path: &Path) -> Result<Vec<u8>> {
     ensure!(
@@ -42,13 +43,17 @@ pub(super) fn read_base(path: &Path) -> Result<Vec<u8>> {
         dir = openat(dir, part.as_os_str(), dir_flags, Mode::empty())
             .context("open trusted base bundle directory")?;
     };
+    read_base_file(file)
+}
+
+pub(super) fn read_base_file(file: File) -> Result<Vec<u8>> {
     let metadata = file.metadata()?;
     ensure!(
         metadata.is_file(),
         "the trusted base bundle must be a regular file"
     );
     let bytes = usize::try_from(metadata.len())?;
-    validate_size(bytes)?;
+    validate_base_size(bytes)?;
     let mut data = Vec::with_capacity(bytes + 1);
     file.take(bytes as u64 + 1).read_to_end(&mut data)?;
     ensure!(
@@ -56,6 +61,14 @@ pub(super) fn read_base(path: &Path) -> Result<Vec<u8>> {
         "the trusted base bundle changed during read"
     );
     Ok(data)
+}
+
+fn validate_base_size(bytes: usize) -> Result<()> {
+    ensure!(
+        (1..=MAX_BASE_BUNDLE_BYTES).contains(&bytes),
+        "sandbox base bundle must be between 1 byte and 64 MiB"
+    );
+    Ok(())
 }
 
 pub(super) fn validate_commit(id: &str) -> Result<()> {
@@ -72,7 +85,11 @@ pub(super) fn check_base(base: &[u8], base_id: &str) -> Result<()> {
 }
 
 fn check_header(data: &[u8], head: &str, prerequisite: Option<&str>) -> Result<()> {
-    validate_size(data.len())?;
+    if prerequisite.is_some() {
+        validate_size(data.len())?;
+    } else {
+        validate_base_size(data.len())?;
+    }
     let format = if head.len() == 40 { "sha1" } else { "sha256" };
     let end = data[..data.len().min(MAX_HEADER)]
         .windows(2)
@@ -109,7 +126,7 @@ fn check_header(data: &[u8], head: &str, prerequisite: Option<&str>) -> Result<(
     Ok(())
 }
 
-fn git_executable() -> Result<PathBuf> {
+pub(super) fn git_executable() -> Result<PathBuf> {
     let path = std::env::var_os("PATH").context("locate the host Git executable")?;
     std::env::split_paths(&path)
         .filter(|dir| dir.is_absolute())
@@ -119,6 +136,67 @@ fn git_executable() -> Result<PathBuf> {
                 .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
         })
         .context("no executable Git found on the host PATH")
+}
+
+pub(super) fn controlled_git(git: &Path, root: &Path, directory: &Path) -> Result<Command> {
+    let git_directory = git
+        .parent()
+        .context("Git executable has no parent directory")?;
+    let mut cmd = Command::new(git);
+    cmd.env_clear()
+        .env("PATH", git_directory)
+        .env("HOME", root)
+        .env("TMPDIR", root)
+        .env("XDG_CONFIG_HOME", root)
+        .env("GIT_CONFIG_SYSTEM", "/dev/null")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_NO_REPLACE_OBJECTS", "1")
+        .env("GIT_ALLOW_PROTOCOL", "")
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("LC_ALL", "C")
+        .current_dir(directory)
+        .args([
+            "-c",
+            "core.hooksPath=/dev/null",
+            "-c",
+            "pack.threads=1",
+            "-c",
+            "core.packedGitWindowSize=16m",
+            "-c",
+            "core.packedGitLimit=64m",
+            "-c",
+            "pack.deltaCacheSize=32m",
+            "-c",
+            "pack.windowMemory=64m",
+        ]);
+    // Only the child is limited. Git may expand a thin pack with base objects.
+    unsafe {
+        cmd.pre_exec(|| {
+            let limit = libc::rlimit {
+                rlim_cur: MAX_GIT_FILE,
+                rlim_max: MAX_GIT_FILE,
+            };
+            if libc::setrlimit(libc::RLIMIT_FSIZE, &limit) != 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            #[cfg(target_os = "linux")]
+            {
+                let memory = libc::rlimit {
+                    rlim_cur: 512 * 1024 * 1024,
+                    rlim_max: 512 * 1024 * 1024,
+                };
+                if libc::setrlimit(libc::RLIMIT_AS, &memory) != 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+            }
+            Ok(())
+        });
+    }
+    cmd.env("GIT_NO_LAZY_FETCH", "1")
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        .args(["-c", "core.fsmonitor=false"]);
+    Ok(cmd)
 }
 
 pub(super) fn verify(base: &[u8], bundle: &[u8], base_id: &str, result_id: &str) -> Result<()> {
@@ -143,51 +221,11 @@ pub(super) fn verify_in(
     check_header(bundle, result_id, Some(base_id))?;
 
     let git = git_executable()?;
-    let git_directory = git
-        .parent()
-        .context("Git executable has no parent directory")?;
     fs::write(root.join("base.bundle"), base)?;
     fs::write(root.join("result.bundle"), bundle)?;
     let run = |args: &[&str]| -> Result<Vec<u8>> {
-        let mut cmd = Command::new(&git);
-        cmd.env_clear()
-            .env("PATH", git_directory)
-            .env("HOME", root)
-            .env("TMPDIR", root)
-            .env("XDG_CONFIG_HOME", root)
-            .env("GIT_CONFIG_SYSTEM", "/dev/null")
-            .env("GIT_CONFIG_GLOBAL", "/dev/null")
-            .env("GIT_CONFIG_NOSYSTEM", "1")
-            .env("GIT_NO_REPLACE_OBJECTS", "1")
-            .env("GIT_ALLOW_PROTOCOL", "")
-            .env("GIT_TERMINAL_PROMPT", "0")
-            .env("LC_ALL", "C")
-            .current_dir(root)
-            .args(["-c", "core.hooksPath=/dev/null", "-c", "pack.threads=1"])
-            .args(args);
-        // Only the child is limited. Git may expand a thin pack with base objects.
-        unsafe {
-            cmd.pre_exec(|| {
-                let limit = libc::rlimit {
-                    rlim_cur: MAX_GIT_FILE,
-                    rlim_max: MAX_GIT_FILE,
-                };
-                if libc::setrlimit(libc::RLIMIT_FSIZE, &limit) != 0 {
-                    return Err(std::io::Error::last_os_error());
-                }
-                #[cfg(target_os = "linux")]
-                {
-                    let memory = libc::rlimit {
-                        rlim_cur: 512 * 1024 * 1024,
-                        rlim_max: 512 * 1024 * 1024,
-                    };
-                    if libc::setrlimit(libc::RLIMIT_AS, &memory) != 0 {
-                        return Err(std::io::Error::last_os_error());
-                    }
-                }
-                Ok(())
-            });
-        }
+        let mut cmd = controlled_git(&git, root, root)?;
+        cmd.args(args);
         capture(
             cmd,
             "Git artifact staging",

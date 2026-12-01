@@ -18,7 +18,7 @@ const MAX_GUEST_REQUESTS: i64 = 16;
 const MAX_GRANTS_PER_WORKER: i64 = 16;
 const MAX_HOST_GRANTS: i64 = 4096;
 
-pub(super) const SCHEMA: &str = "
+const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS sandbox_guest_artifact_requests (
         binding TEXT NOT NULL,
         transfer_id TEXT NOT NULL,
@@ -34,8 +34,8 @@ pub(super) const SCHEMA: &str = "
         binding TEXT NOT NULL,
         transfer_id TEXT NOT NULL,
         manifest TEXT NOT NULL,
-        received INTEGER NOT NULL CHECK (received > 0 AND received <= 33554432),
-        total INTEGER NOT NULL CHECK (total >= received AND total <= 33554432),
+        received INTEGER NOT NULL CHECK (received > 0 AND received <= 83886080),
+        total INTEGER NOT NULL CHECK (total >= received AND total <= 83886080),
         PRIMARY KEY (binding, transfer_id),
         FOREIGN KEY (binding, transfer_id)
             REFERENCES sandbox_guest_artifact_requests(binding, transfer_id) ON DELETE CASCADE
@@ -50,6 +50,31 @@ pub(super) const SCHEMA: &str = "
             REFERENCES sandbox_guest_artifact_intake(binding, transfer_id) ON DELETE CASCADE
     ) STRICT;
 ";
+
+pub(super) fn ensure_schema(tx: &Transaction<'_>) -> Result<()> {
+    let old_limit: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_schema
+         WHERE type = 'table' AND name = 'sandbox_guest_artifact_intake' AND instr(sql, '33554432') > 0)",
+        [],
+        |row| row.get(0),
+    )?;
+    if old_limit {
+        tx.execute_batch(
+            "ALTER TABLE sandbox_guest_artifact_chunks RENAME TO sandbox_artifact_chunks_v7;
+             ALTER TABLE sandbox_guest_artifact_intake RENAME TO sandbox_artifact_intake_v7;",
+        )?;
+    }
+    tx.execute_batch(SCHEMA)?;
+    if old_limit {
+        tx.execute_batch(
+            "INSERT INTO sandbox_guest_artifact_intake SELECT * FROM sandbox_artifact_intake_v7;
+             INSERT INTO sandbox_guest_artifact_chunks SELECT * FROM sandbox_artifact_chunks_v7;
+             DROP TABLE sandbox_artifact_chunks_v7;
+             DROP TABLE sandbox_artifact_intake_v7;",
+        )?;
+    }
+    Ok(())
+}
 
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct ArtifactPull {
@@ -386,4 +411,56 @@ pub(super) fn fetch(
         manifest,
         data: STANDARD.encode(data),
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn widens_saved_v7_intake_without_dropping_chunks() {
+        let mut connection = rusqlite::Connection::open_in_memory().unwrap();
+        connection.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
+        connection
+            .execute_batch(&SCHEMA.replace("83886080", "33554432"))
+            .unwrap();
+        connection.execute_batch(
+            "INSERT INTO sandbox_guest_artifact_requests VALUES ('binding', 'transfer', 'authorized');
+             INSERT INTO sandbox_guest_artifact_intake VALUES ('binding', 'transfer', '{}', 2, 3);
+             INSERT INTO sandbox_guest_artifact_chunks VALUES ('binding', 'transfer', 0, x'01ff');",
+        ).unwrap();
+
+        let tx = connection.transaction().unwrap();
+        ensure_schema(&tx).unwrap();
+        ensure_schema(&tx).unwrap();
+        let data: Vec<u8> = tx
+            .query_row(
+                "SELECT data FROM sandbox_guest_artifact_chunks",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(data, [1, 255]);
+        let cursor: (u32, u32) = tx
+            .query_row(
+                "SELECT received, total FROM sandbox_guest_artifact_intake",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(cursor, (2, 3));
+        tx.execute(
+            "UPDATE sandbox_guest_artifact_intake SET total = ?",
+            [super::super::protocol::MAX_TRANSFER_BYTES as i64],
+        )
+        .unwrap();
+        assert!(
+            tx.execute(
+                "UPDATE sandbox_guest_artifact_intake SET total = ?",
+                [super::super::protocol::MAX_TRANSFER_BYTES as i64 + 1]
+            )
+            .is_err()
+        );
+        tx.commit().unwrap();
+    }
 }
