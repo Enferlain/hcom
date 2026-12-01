@@ -1147,6 +1147,24 @@ fn generate_tool_help(spec: &crate::integration_spec::IntegrationSpec) -> String
         "    {:<29}{}",
         "--device <name>", "Launch on a remote relay device"
     ));
+    if spec.tool == crate::tool::Tool::Claude && cfg!(target_os = "linux") {
+        for (flag, desc) in [
+            (
+                "--hcom-sandbox <profile>",
+                "Preview a headless OpenShell launch",
+            ),
+            (
+                "--hcom-sandbox-source <commit>",
+                "Select committed repository input",
+            ),
+            (
+                "--hcom-sandbox-team <id>",
+                "Select an existing sandbox team",
+            ),
+        ] {
+            lines.push(format!("    {flag:<34}{desc}"));
+        }
+    }
 
     // Environment
     lines.push(String::new());

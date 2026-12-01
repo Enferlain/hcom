@@ -127,6 +127,13 @@ pub fn do_resume(
     extra_args: &[String],
     flags: &GlobalFlags,
 ) -> Result<i32> {
+    let (_, launch_flags, _) = extract_resume_flags(extra_args);
+    if launch_flags.sandbox.is_some()
+        || launch_flags.sandbox_source.is_some()
+        || launch_flags.sandbox_team.is_some()
+    {
+        bail!("Sandbox profiles are supported only for new launches");
+    }
     let db = HcomDb::open()?;
     let name = crate::identity::resolve_display_name_or_stopped(&db, name)
         .unwrap_or_else(|| name.to_string());

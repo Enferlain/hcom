@@ -23,7 +23,6 @@ pub(crate) const INLINE_SINGLE_LAUNCH_WAIT_SECS: u64 = 15;
 pub fn run(argv: &[String], flags: &GlobalFlags) -> Result<i32> {
     let (count, tool, mut hcom_flags, tool_args) = parse_launch_argv(argv)?;
     let launch_tool = LaunchTool::from_str(&tool)?;
-    hcom_flags.run_here = json_run_here(&hcom_flags)?;
     let json_output = hcom_flags.json;
 
     // Count validation
@@ -34,6 +33,14 @@ pub fn run(argv: &[String], flags: &GlobalFlags) -> Result<i32> {
     if count > max_count {
         bail!("Too many agents requested (max {}).", max_count);
     }
+
+    if hcom_flags.sandbox.is_some()
+        || hcom_flags.sandbox_source.is_some()
+        || hcom_flags.sandbox_team.is_some()
+    {
+        return select_sandbox(&hcom_flags, launch_tool.as_str(), count, flags.go);
+    }
+    hcom_flags.run_here = json_run_here(&hcom_flags)?;
 
     let tag = hcom_flags.tag;
     let terminal = hcom_flags.terminal;
@@ -326,6 +333,67 @@ fn capitalize(s: &str) -> String {
     }
 }
 
+fn select_sandbox(flags: &HcomLaunchFlags, tool: &str, count: usize, go: bool) -> Result<i32> {
+    use crate::sandbox::launch_profile::LaunchProfile;
+    let name = flags.sandbox.as_deref().ok_or_else(|| {
+        anyhow::anyhow!("--hcom-sandbox-source and --hcom-sandbox-team require --hcom-sandbox")
+    })?;
+    anyhow::ensure!(
+        cfg!(target_os = "linux"),
+        "sandbox launch requires a Linux host"
+    );
+    anyhow::ensure!(flags.headless, "sandbox launch requires --headless");
+    anyhow::ensure!(
+        flags.run_here != Some(true) && flags.terminal.is_none() && flags.device.is_none(),
+        "sandbox launch does not support --run-here, --terminal, or --device"
+    );
+    anyhow::ensure!(
+        matches!(tool, "claude" | "claude-pty"),
+        "sandbox launch currently supports Claude Code only"
+    );
+    if let Some(source) = &flags.sandbox_source {
+        anyhow::ensure!(
+            source == "HEAD"
+                || ((source.len() == 40 || source.len() == 64)
+                    && source
+                        .bytes()
+                        .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))),
+            "--hcom-sandbox-source requires HEAD or a full commit ID"
+        );
+    }
+    if let Some(team) = &flags.sandbox_team {
+        crate::sandbox::launch_profile::validate_team_id(team)?;
+    }
+    crate::sandbox::launch_profile::check_host_role(&crate::paths::db_path())?;
+    let profile = LaunchProfile::load(
+        &crate::paths::hcom_dir().join("sandbox-profiles.toml"),
+        name,
+    )?;
+    anyhow::ensure!(
+        profile.guest_tool == "claude",
+        "sandbox profile must select the Claude guest tool"
+    );
+    if go {
+        bail!("OpenShell profile {name} selected, but sandbox provisioning is not implemented yet");
+    }
+    if flags.json {
+        println!(
+            "{}",
+            json!({ "preview": true, "location": "openshell", "profile": name,
+            "gateway": profile.gateway, "workspace": profile.workspace, "image": profile.image,
+            "count": count, "source_dir": flags.dir, "source_commit": flags.sandbox_source,
+            "team": flags.sandbox_team, "tag": flags.tag, "batch_id": flags.batch_id,
+            "has_initial_prompt": flags.initial_prompt.is_some(), "has_system_prompt": flags.system_prompt.is_some() })
+        );
+    } else {
+        println!(
+            "OpenShell profile {name} for {count} worker(s) on gateway {} in workspace {}",
+            profile.gateway, profile.workspace
+        );
+    }
+    Ok(0)
+}
+
 /// Print launch preview when --go gate blocks inside AI tool.
 pub(crate) struct LaunchPreview<'a> {
     pub action: &'a str,
@@ -446,6 +514,9 @@ pub(crate) fn print_launch_preview(preview: LaunchPreview<'_>) {
 /// Hcom-level flags extracted from launch argv.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub(crate) struct HcomLaunchFlags {
+    pub sandbox: Option<String>,
+    pub sandbox_source: Option<String>,
+    pub sandbox_team: Option<String>,
     pub tag: Option<String>,
     pub terminal: Option<String>,
     pub device: Option<String>,
@@ -475,6 +546,9 @@ pub(crate) fn json_run_here(flags: &HcomLaunchFlags) -> Result<Option<bool>> {
 /// hcom launch flags that take the next token as their value, matching the
 /// arms of `extract_launch_flags` (a test keeps the two in step).
 const LAUNCH_VALUE_FLAGS: &[&str] = &[
+    "--hcom-sandbox",
+    "--hcom-sandbox-source",
+    "--hcom-sandbox-team",
     "--tag",
     "--terminal",
     "--device",
@@ -614,6 +688,33 @@ pub(crate) fn extract_launch_flags(args: &[String]) -> (HcomLaunchFlags, Vec<Str
         if args[i] == "--" {
             tool_args.extend_from_slice(&args[i + 1..]);
             break;
+        }
+        let (option, inline) = args[i]
+            .split_once('=')
+            .map_or((args[i].as_str(), None), |(key, value)| (key, Some(value)));
+        let destination = match option {
+            "--hcom-sandbox" => Some(&mut flags.sandbox),
+            "--hcom-sandbox-source" => Some(&mut flags.sandbox_source),
+            "--hcom-sandbox-team" => Some(&mut flags.sandbox_team),
+            _ => None,
+        };
+        if let Some(destination) = destination {
+            let value = inline.or_else(|| {
+                let value = args.get(i + 1)?;
+                if value == "--" {
+                    return None;
+                }
+                i += 1;
+                Some(value.as_str())
+            });
+            // An empty slot makes missing and duplicate values fail closed.
+            *destination = Some(if destination.is_some() {
+                String::new()
+            } else {
+                value.unwrap_or_default().into()
+            });
+            i += 1;
+            continue;
         }
         if args[i].starts_with("--tag=") {
             flags.tag = Some(args[i][6..].to_string());
@@ -1002,6 +1103,40 @@ mod tests {
         assert_eq!(tool, "claude");
         assert_eq!(flags.tag, Some("test".to_string()));
         assert_eq!(args, s(&["--model", "haiku"]));
+    }
+
+    #[test]
+    fn test_parse_sandbox_options_preserves_tool_arguments_and_separator() {
+        let (_, _, flags, tool_args) = parse_launch_argv(&s(&[
+            "codex",
+            "--sandbox",
+            "workspace-write",
+            "--hcom-sandbox=coding",
+            "--hcom-sandbox-source",
+            "HEAD",
+            "--hcom-sandbox-team",
+            "team",
+            "--",
+            "--hcom-sandbox",
+            "tool-value",
+        ]))
+        .unwrap();
+        assert_eq!(flags.sandbox.as_deref(), Some("coding"));
+        assert_eq!(flags.sandbox_source.as_deref(), Some("HEAD"));
+        assert_eq!(flags.sandbox_team.as_deref(), Some("team"));
+        assert_eq!(
+            tool_args,
+            s(&[
+                "--sandbox",
+                "workspace-write",
+                "--hcom-sandbox",
+                "tool-value"
+            ])
+        );
+        let (_, _, flags, _) =
+            parse_launch_argv(&s(&["claude", "--hcom-prompt", "--hcom-sandbox"])).unwrap();
+        assert!(flags.sandbox.is_none());
+        assert_eq!(flags.initial_prompt.as_deref(), Some("--hcom-sandbox"));
     }
 
     #[test]

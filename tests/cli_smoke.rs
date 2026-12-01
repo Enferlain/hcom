@@ -2708,3 +2708,118 @@ fn events_follow_exits_on_query_error() {
     assert_eq!(code, 2, "stderr={stderr}");
     assert!(stderr.contains("SQL"), "stderr={stderr}");
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn sandbox_launch_selects_profile_before_host_preflight() {
+    let h = Hcom::new();
+    let config = r#"
+[profiles.coding]
+openshell = "/does-not-exist/openshell"
+gateway = "fixture"
+workspace = "default"
+driver = "vm"
+image = "registry.example/coding@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+policy = "/does-not-exist/policy"
+providers = ["zai"]
+guest_tool = "claude"
+guest_args = []
+"#;
+    let profile = h.hcom_dir.join("sandbox-profiles.toml");
+    std::fs::write(&profile, config).unwrap();
+    let (code, out, err) = h.run(["claude", "--hcom-sandbox=coding", "--headless", "--json"]);
+    assert_eq!(code, 0, "{err}");
+    let out: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(out["location"], "openshell");
+    assert_eq!(out["gateway"], "fixture");
+    let (code, out, err) = h.run([
+        "2",
+        "claude",
+        "--hcom-sandbox",
+        "coding",
+        "--headless",
+        "--dir",
+        "/fixture",
+        "--json",
+    ]);
+    assert_eq!(code, 0, "{err}");
+    let out: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(out["count"], 2);
+    assert_eq!(out["source_dir"], "/fixture");
+    for action in ["r", "f"] {
+        let (code, _, err) = h.run([action, "fixture", "--hcom-sandbox", "coding"]);
+        assert_ne!(code, 0);
+        assert!(err.contains("only for new launches"), "{err}");
+    }
+    let (code, _, err) = h.run(["claude", "--hcom-sandbox", "coding", "--headless", "--go"]);
+    assert_ne!(code, 0);
+    assert!(err.contains("provisioning is not implemented"), "{err}");
+    for (args, expected) in [
+        (
+            vec!["claude", "--hcom-sandbox", "coding"],
+            "requires --headless",
+        ),
+        (
+            vec!["agy", "--hcom-sandbox", "coding", "--headless"],
+            "Claude Code only",
+        ),
+        (
+            vec![
+                "claude",
+                "--hcom-sandbox",
+                "coding",
+                "--headless",
+                "--device=vm",
+            ],
+            "--device",
+        ),
+        (
+            vec![
+                "claude",
+                "--hcom-sandbox",
+                "coding",
+                "--headless",
+                "--terminal=here",
+            ],
+            "--terminal",
+        ),
+        (
+            vec![
+                "claude",
+                "--hcom-sandbox",
+                "coding",
+                "--headless",
+                "--run-here",
+            ],
+            "--run-here",
+        ),
+        (
+            vec!["claude", "--hcom-sandbox-source", "HEAD"],
+            "require --hcom-sandbox",
+        ),
+        (
+            vec!["claude", "--headless", "--hcom-sandbox", "--"],
+            "invalid sandbox profile name",
+        ),
+    ] {
+        let (code, _, err) = h.run(args);
+        assert_ne!(code, 0);
+        assert!(err.contains(expected), "{err}");
+    }
+    std::fs::write(&profile, format!("{config}\nsecret = \"fixture-secret\"")).unwrap();
+    let (code, _, err) = h.run(["claude", "--hcom-sandbox", "coding", "--headless"]);
+    assert_ne!(code, 0);
+    assert!(err.contains("invalid sandbox-profiles.toml"), "{err}");
+    assert!(!err.contains("fixture-secret"));
+    std::fs::write(&profile, config).unwrap();
+    assert_eq!(h.run(["sandbox", "controller", "stop"]).0, 0);
+    let db = rusqlite::Connection::open(h.hcom_dir.join("hcom.db")).unwrap();
+    db.execute(
+        "INSERT INTO sandbox_guest_directory VALUES (1, '{}', 'worker', 1, '[]')",
+        [],
+    )
+    .unwrap();
+    let (code, _, err) = h.run(["claude", "--hcom-sandbox", "coding", "--headless"]);
+    assert_ne!(code, 0);
+    assert!(err.contains("nested sandbox launches"), "{err}");
+}
