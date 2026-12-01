@@ -10,7 +10,7 @@ use crate::tool::Tool;
 use super::protocol::{Binding, Origin, validate_identifier};
 use super::store::Store;
 
-const PROJECTION_PREFIX: &str = "openshell:";
+pub(crate) const PROJECTION_PREFIX: &str = "openshell:";
 
 pub(super) const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS sandbox_teams (

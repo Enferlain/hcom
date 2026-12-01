@@ -36,9 +36,14 @@ fn flag_path() -> PathBuf {
 /// query) — it shares the `notify_endpoints` table with wake endpoints but
 /// uses a different protocol. See `crate::notify::WakeKind` for the wake kinds.
 fn get_inject_port(db: &HcomDb, instance_name: &str) -> Option<i32> {
+    if crate::sandbox::observation::is_sandbox(db, instance_name).ok()? {
+        return None;
+    }
     db.conn()
         .query_row(
-            "SELECT port FROM notify_endpoints WHERE instance = ?1 AND kind = 'inject'",
+            "SELECT port FROM notify_endpoints WHERE instance = ?1 AND kind = 'inject'
+             AND NOT EXISTS (SELECT 1 FROM instances
+                  WHERE name = ?1 AND origin_device_id GLOB 'openshell:*')",
             rusqlite::params![instance_name],
             |row| row.get(0),
         )
@@ -51,10 +56,11 @@ fn get_inject_port(db: &HcomDb, instance_name: &str) -> Option<i32> {
 /// instance is running a PTY screen-query RPC server (registered by the PTY
 /// manager); having one is the queryable-via-`hcom term` signal.
 fn get_pty_instances(db: &HcomDb) -> Vec<(String, i32)> {
-    let mut stmt = match db
-        .conn()
-        .prepare("SELECT instance, port FROM notify_endpoints WHERE kind = 'inject'")
-    {
+    let mut stmt = match db.conn().prepare(
+        "SELECT instance, port FROM notify_endpoints n WHERE kind = 'inject'
+             AND NOT EXISTS (SELECT 1 FROM instances
+                  WHERE name = n.instance AND origin_device_id GLOB 'openshell:*')",
+    ) {
         Ok(s) => s,
         Err(_) => return Vec::new(),
     };
@@ -63,7 +69,13 @@ fn get_pty_instances(db: &HcomDb) -> Vec<(String, i32)> {
         Ok((row.get::<_, String>(0)?, row.get::<_, i32>(1)?))
     })
     .ok()
-    .map(|rows| rows.filter_map(|r| r.ok()).collect())
+    .map(|rows| {
+        rows.flatten()
+            .filter(|(name, _)| {
+                crate::sandbox::observation::is_sandbox(db, name).ok() == Some(false)
+            })
+            .collect()
+    })
     .unwrap_or_default()
 }
 
@@ -97,6 +109,11 @@ pub fn inject_text_remote_result(
     text: &str,
     enter: bool,
 ) -> Result<String, String> {
+    match crate::sandbox::observation::is_sandbox(db, name) {
+        Ok(false) => {}
+        Ok(true) => return Err("terminal input is unavailable for OpenShell workers".into()),
+        Err(error) => return Err(error.to_string()),
+    }
     let port = get_inject_port(db, name).ok_or_else(|| no_terminal_error(db, name))?;
 
     if !text.is_empty() {
@@ -153,6 +170,10 @@ fn inject_text(db: &HcomDb, name: &str, text: &str, enter: bool) -> i32 {
 
 /// Send screen query to inject port, get back parsed JSON.
 fn query_screen(port: i32) -> Option<serde_json::Value> {
+    query_screen_with_limit(port, u64::MAX - 1)
+}
+
+fn query_screen_with_limit(port: i32, limit: u64) -> Option<serde_json::Value> {
     let mut stream = TcpStream::connect(format!("127.0.0.1:{port}")).ok()?;
     stream.set_read_timeout(Some(Duration::from_secs(2))).ok();
     stream.set_write_timeout(Some(Duration::from_secs(2))).ok();
@@ -160,11 +181,28 @@ fn query_screen(port: i32) -> Option<serde_json::Value> {
     stream.shutdown(std::net::Shutdown::Write).ok()?;
 
     let mut data = Vec::new();
-    stream.read_to_end(&mut data).ok()?;
-    if data.is_empty() {
+    stream.take(limit + 1).read_to_end(&mut data).ok()?;
+    if data.is_empty() || data.len() as u64 > limit {
         return None;
     }
     serde_json::from_slice(&data).ok()
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn guest_screen(
+    port: i32,
+    raw_json: bool,
+    clean: bool,
+    limit: usize,
+) -> anyhow::Result<String> {
+    let screen = query_screen_with_limit(port, limit as u64).ok_or_else(|| {
+        anyhow::anyhow!("guest PTY screen is unavailable or exceeds the view limit")
+    })?;
+    Ok(if raw_json {
+        serde_json::to_string(&screen)?
+    } else {
+        format_screen(&screen, clean)
+    })
 }
 
 pub fn read_instance_screen(
@@ -332,6 +370,33 @@ fn handle_screen(db: &HcomDb, argv: &[String]) -> i32 {
     let name = name.map(|n| resolve_display_name(db, n).unwrap_or_else(|| n.to_string()));
 
     if let Some(ref name) = name {
+        use crate::sandbox::observation;
+        match observation::is_sandbox(db, name) {
+            Ok(true) => {
+                return match observation::read(
+                    db,
+                    name,
+                    observation::View::Terminal {
+                        json: raw_json,
+                        clean,
+                    },
+                ) {
+                    Ok(screen) => {
+                        println!("{screen}");
+                        0
+                    }
+                    Err(error) => {
+                        eprintln!("Error: {error:#}");
+                        1
+                    }
+                };
+            }
+            Err(error) => {
+                eprintln!("Error: {error:#}");
+                return 1;
+            }
+            Ok(false) => {}
+        }
         let port = match get_inject_port(db, name) {
             Some(p) => p,
             None => {

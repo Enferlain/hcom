@@ -12,6 +12,7 @@ use crate::db::HcomDb;
 use crate::sandbox::admission::QuotaExceeded;
 use crate::sandbox::bridge::{self, ExecTarget, HostInbox, Session};
 use crate::sandbox::directory::{Worker, current_worker};
+use crate::sandbox::observation;
 use crate::sandbox::openshell::{Adapter, PlacementMismatch, Profile, Qualification, hash_bytes};
 use crate::sandbox::protocol::{ArtifactDescriptor, Binding};
 
@@ -58,22 +59,11 @@ fn worker_status(conn: &Connection, name: &str) -> Result<serde_json::Value> {
             |row| row.get(0),
         )
         .optional()?;
-    let bridge = crate::sandbox::receipts::bridge_activity(
-        &view,
-        &serde_json::to_string(&worker.binding)?,
-        crate::shared::time::monotonic_seconds()?,
-    )?;
-    Ok(serde_json::json!({
-        "worker": worker.binding.worker.worker,
-        "generation": worker.binding.worker.generation,
-        "gateway": worker.gateway,
-        "workspace": worker.workspace,
-        "sandbox_id": worker.binding.sandbox,
-        "gateway_phase": phase,
-        "gateway_error": gateway_error,
-        "run_state": state,
-        "bridge": bridge,
-    }))
+    let mut result = serde_json::to_value(observation::placement(&view, &worker)?)?;
+    result["gateway_phase"] = serde_json::json!(phase);
+    result["gateway_error"] = serde_json::json!(gateway_error);
+    result["run_state"] = serde_json::json!(state);
+    Ok(result)
 }
 
 fn load_status_route(conn: &Connection, name: &str) -> Result<(Worker, BridgePlan)> {
@@ -91,6 +81,45 @@ fn load_status_route(conn: &Connection, name: &str) -> Result<(Worker, BridgePla
     .context("invalid stored sandbox execution plan")?;
     plan.check(&worker)?;
     Ok((worker, plan))
+}
+
+#[cfg(target_os = "linux")]
+pub(in crate::sandbox) fn read_guest_view(
+    db: &HcomDb,
+    name: &str,
+    view: observation::View,
+) -> Result<String> {
+    let (worker, plan) = load_status_route(db.conn(), name)?;
+    let adapter = Adapter::preflight(plan.profile.clone(), &plan.qualification)?;
+    adapter.verify_owned_target(&plan.sandbox_name, &worker)?;
+    let nonce = uuid::Uuid::new_v4().simple().to_string();
+    let args = [
+        crate::sandbox::guest_launch::COMMAND.into(),
+        "observe".into(),
+        view.label().into(),
+        nonce.as_str().into(),
+    ];
+    let command = adapter.managed_exec_with_env(
+        &plan.sandbox_name,
+        &plan.guest_hcom,
+        &args,
+        &[("HCOM_DIR", crate::sandbox::guest_launch::ROOT)],
+    )?;
+    let bytes = crate::sandbox::openshell::probe::capture(
+        command,
+        "sandbox guest view",
+        Duration::from_secs(15),
+        None,
+        observation::MAX_VIEW + 32,
+    )
+    .context("requested view is unavailable in the owned sandbox")?;
+    let content =
+        observation::decode_view(&bytes, &plan.startup_key, &nonce, &worker.binding, view)?;
+    ensure!(
+        load_status_route(db.conn(), name)? == (worker, plan),
+        "OpenShell worker placement changed during observation"
+    );
+    Ok(content)
 }
 
 /// Probe the transport for a required artifact without publishing a handoff.

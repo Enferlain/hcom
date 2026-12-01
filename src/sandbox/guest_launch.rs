@@ -53,6 +53,7 @@ pub(crate) fn run(args: &[String]) -> Result<()> {
         [op] if op == "identity" => prepare_identity(),
         [op] if op == "seal" => seal_manifest(),
         [op] if op == "launch" => launch(),
+        [op, view, nonce] if op == "observe" => observe(view, nonce),
         _ => bail!("invalid sandbox guest provision operation"),
     }
 }
@@ -252,4 +253,132 @@ fn launch() -> Result<()> {
     }
     println!("{}", serde_json::json!({"ready": true}));
     Ok(())
+}
+
+fn observe(view: &str, nonce: &str) -> Result<()> {
+    use super::observation::{MAX_VIEW, View, view_mac};
+    use std::io::Write;
+
+    let view = View::parse(view)?;
+    let parsed = uuid::Uuid::parse_str(nonce)?;
+    ensure!(
+        parsed.simple().to_string() == nonce,
+        "invalid sandbox observation nonce"
+    );
+    let manifest = read_manifest(MANIFEST)?;
+    ensure!(
+        manifest.database == crate::paths::db_path(),
+        "sandbox manifest does not match guest state path"
+    );
+    let key = manifest
+        .startup_key
+        .context("sandbox observation requires a managed guest")?;
+    let worker = manifest
+        .local_worker
+        .context("missing local guest worker")?;
+    let conn = rusqlite::Connection::open_with_flags(
+        manifest.database,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )?;
+    conn.busy_timeout(Duration::from_secs(2))?;
+    let tx = conn.unchecked_transaction()?;
+    let incarnation: String = tx.query_row(
+        "SELECT incarnation FROM sandbox_identity WHERE singleton = 1",
+        [],
+        |row| row.get(0),
+    )?;
+    ensure!(
+        incarnation == manifest.binding.worker.incarnation,
+        "guest incarnation changed"
+    );
+    let (log, transcript, session, tool): (Option<String>, Option<String>, Option<String>, String) =
+        tx.query_row(
+            "SELECT background_log_file, transcript_path, session_id, tool FROM instances
+         WHERE name = ?1 AND created_at = ?2",
+            rusqlite::params![worker.name, worker.created_at],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+        )
+        .context("guest worker generation is unavailable")?;
+
+    let content = match view {
+        View::Logs => {
+            let path = log
+                .filter(|path| !path.is_empty())
+                .context("guest worker log is unavailable")?;
+            let root = Path::new(ROOT)
+                .join(crate::paths::LOGS_DIR)
+                .canonicalize()?;
+            let path = Path::new(&path).canonicalize()?;
+            ensure!(
+                root.starts_with(ROOT) && path.starts_with(root),
+                "guest log is outside its run directory"
+            );
+            file_tail(&path)?
+        }
+        View::Transcript => {
+            ensure!(
+                tool == "claude",
+                "transcript view is unavailable for this guest tool"
+            );
+            let path = transcript
+                .filter(|path| !path.is_empty())
+                .context("guest worker transcript is unavailable")?;
+            let session = session.context("guest worker has no session")?;
+            let path = Path::new(&path).canonicalize()?;
+            ensure!(
+                (path.starts_with("/sandbox") || path.starts_with("/home/sandbox/.claude"))
+                    && path.components().any(|part| part.as_os_str() == "projects")
+                    && path.file_name().and_then(|name| name.to_str())
+                        == Some(&format!("{session}.jsonl")),
+                "guest transcript is outside its session path"
+            );
+            file_tail(&path)?
+        }
+        View::Terminal { json, clean } => {
+            let port = tx
+                .query_row(
+                    "SELECT port FROM notify_endpoints WHERE instance = ? AND kind = 'inject'",
+                    [&worker.name],
+                    |row| row.get(0),
+                )
+                .context("guest PTY endpoint is unavailable")?;
+            crate::commands::term::guest_screen(port, json, clean, MAX_VIEW)?
+        }
+    };
+    ensure!(
+        content.len() <= MAX_VIEW,
+        "guest observation exceeds its output limit"
+    );
+    let auth = view_mac(&key, nonce, &manifest.binding, view, content.as_bytes())?;
+    let mut out = std::io::stdout().lock();
+    out.write_all(auth.as_ref())?;
+    out.write_all(content.as_bytes())?;
+    Ok(())
+}
+
+fn file_tail(path: &Path) -> Result<String> {
+    use std::io::{Read, Seek, SeekFrom};
+    use std::os::unix::fs::OpenOptionsExt;
+
+    // Leave room for lossy UTF-8 conversion of the bounded bytes.
+    const LIMIT: u64 = 16 * 1024;
+    let mut file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW)
+        .open(path)?;
+    let metadata = file.metadata()?;
+    ensure!(metadata.is_file(), "guest view requires a regular file");
+    let start = metadata.len().saturating_sub(LIMIT);
+    file.seek(SeekFrom::Start(start))?;
+    let mut data = Vec::new();
+    file.take(LIMIT).read_to_end(&mut data)?;
+    let data = if start != 0 {
+        data.iter()
+            .position(|byte| *byte == b'\n')
+            .map(|index| &data[index + 1..])
+            .context("guest view contains no complete lines in its bounded tail")?
+    } else {
+        &data[..]
+    };
+    Ok(String::from_utf8_lossy(data).into_owned())
 }

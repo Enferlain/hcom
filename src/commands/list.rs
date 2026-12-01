@@ -14,6 +14,7 @@ use crate::instance_lifecycle::{
     get_instance_status,
 };
 use crate::instances::{is_remote_instance, is_subagent_instance};
+use crate::sandbox::observation;
 use crate::shared::{
     CommandContext, SENDER, ST_LISTENING, shorten_path, shorten_path_max, status_icon,
 };
@@ -273,6 +274,7 @@ pub fn cmd_list(db: &HcomDb, args: &ListArgs, ctx: Option<&CommandContext>) -> i
 
         match db.get_instance_full(&lookup_name) {
             Ok(Some(data)) => {
+                let sandbox = observation::describe(db, &data);
                 let display_status_context = crate::shared::constants::display_status_context(
                     &data.status_context,
                     verbose_output,
@@ -308,6 +310,9 @@ pub fn cmd_list(db: &HcomDb, args: &ListArgs, ctx: Option<&CommandContext>) -> i
                     None
                 };
                 payload["usage"] = serde_json::to_value(&usage).unwrap_or(serde_json::Value::Null);
+                if let Some(view) = &sandbox {
+                    add_sandbox_placement(&mut payload, view);
+                }
 
                 if let Some(field) = field_name {
                     println!("{}", extract_field_value(&payload, field));
@@ -315,6 +320,10 @@ pub fn cmd_list(db: &HcomDb, args: &ListArgs, ctx: Option<&CommandContext>) -> i
                     print_sh_exports(&payload);
                 } else if json_output {
                     println!("{}", serde_json::to_string(&payload).unwrap_or_default());
+                } else if let Some(view) = &sandbox {
+                    println!("{lookup_name} [OpenShell {}]", view.connection());
+                    println!("  Tool:        {}", data.tool);
+                    print_sandbox_placement(view, "  ");
                 } else {
                     print_instance_details(db, &data, &lookup_name, usage.as_ref(), verbose_output);
                 }
@@ -362,6 +371,10 @@ pub fn cmd_list(db: &HcomDb, args: &ListArgs, ctx: Option<&CommandContext>) -> i
 
     let unread_counts = get_unread_counts_batch(db, &sorted_instances);
     let binding_counts = get_bindings_batch(db);
+    let sandbox_views: HashMap<_, _> = sorted_instances
+        .iter()
+        .filter_map(|row| observation::describe(db, row).map(|view| (row.name.as_str(), view)))
+        .collect();
 
     if json_output || format_template.is_some() {
         let mut result_list: Vec<serde_json::Value> = Vec::new();
@@ -389,7 +402,7 @@ pub fn cmd_list(db: &HcomDb, args: &ListArgs, ctx: Option<&CommandContext>) -> i
                 verbose_output,
             );
 
-            let payload = serde_json::json!({
+            let mut payload = serde_json::json!({
                 "name": full_name,
                 "status": status,
                 "status_context": display_status_context,
@@ -412,6 +425,9 @@ pub fn cmd_list(db: &HcomDb, args: &ListArgs, ctx: Option<&CommandContext>) -> i
                 "process_bound": process_bound,
                 "launch_context": launch_context,
             });
+            if let Some(view) = sandbox_views.get(data.name.as_str()) {
+                add_sandbox_placement(&mut payload, view);
+            }
             result_list.push(payload);
         }
 
@@ -428,7 +444,7 @@ pub fn cmd_list(db: &HcomDb, args: &ListArgs, ctx: Option<&CommandContext>) -> i
                         && let Some(end) = template[i + 1..].find('}')
                     {
                         let key = &template[i + 1..i + 1 + end];
-                        if !key.is_empty() && !obj.contains_key(key) {
+                        if !key.is_empty() && !obj.contains_key(key) && key != "openshell" {
                             eprintln!("Error: unknown field '{{{}}}' in --format template", key);
                             return 1;
                         }
@@ -441,6 +457,9 @@ pub fn cmd_list(db: &HcomDb, args: &ListArgs, ctx: Option<&CommandContext>) -> i
             for payload in &result_list {
                 let obj = payload.as_object().unwrap();
                 let mut line = template.clone();
+                if !obj.contains_key("openshell") {
+                    line = line.replace("{openshell}", "");
+                }
                 for (key, val) in obj {
                     let replacement = match val {
                         serde_json::Value::String(s) => s.clone(),
@@ -504,7 +523,9 @@ pub fn cmd_list(db: &HcomDb, args: &ListArgs, ctx: Option<&CommandContext>) -> i
         if data.background != 0 {
             n += 11; // " [headless]"
         }
-        if is_remote_instance(data) {
+        if let Some(view) = sandbox_views.get(data.name.as_str()) {
+            n += " [OpenShell ]".len() + view.connection().len();
+        } else if is_remote_instance(data) {
             n += 9; // " [remote]"
         }
         let uc = unread_counts.get(&data.name).copied().unwrap_or(0);
@@ -552,10 +573,12 @@ pub fn cmd_list(db: &HcomDb, args: &ListArgs, ctx: Option<&CommandContext>) -> i
         } else {
             ""
         };
-        let remote_badge = if is_remote_instance(data) {
-            " [remote]"
+        let remote_badge = if let Some(view) = sandbox_views.get(data.name.as_str()) {
+            format!(" [OpenShell {}]", view.connection())
+        } else if is_remote_instance(data) {
+            " [remote]".into()
         } else {
-            ""
+            String::new()
         };
 
         // Unread
@@ -637,6 +660,12 @@ pub fn cmd_list(db: &HcomDb, args: &ListArgs, ctx: Option<&CommandContext>) -> i
                 "(unknown)".to_string()
             };
 
+            if let Some(view) = sandbox_views.get(data.name.as_str()) {
+                println!("    tool:         {tool_display}");
+                println!("    created:      {created_str}");
+                print_sandbox_placement(view, "    ");
+                continue;
+            }
             println!("    session_id:   {session_id}");
             println!("    tool:         {tool_display}");
             println!("    created:      {created_str}");
@@ -734,6 +763,40 @@ pub fn cmd_list(db: &HcomDb, args: &ListArgs, ctx: Option<&CommandContext>) -> i
     }
 
     0
+}
+
+fn add_sandbox_placement(payload: &mut serde_json::Value, view: &observation::Placement) {
+    for field in [
+        "directory",
+        "transcript_path",
+        "session_id",
+        "parent_name",
+        "agent_id",
+        "background_log_file",
+        "launch_context",
+    ] {
+        if let Some(slot) = payload.get_mut(field) {
+            *slot = serde_json::Value::Null;
+        }
+    }
+    for field in ["hooks_bound", "process_bound"] {
+        if let Some(slot) = payload.get_mut(field) {
+            *slot = serde_json::Value::Bool(false);
+        }
+    }
+    payload["openshell"] = serde_json::json!(view);
+}
+
+fn print_sandbox_placement(view: &observation::Placement, indent: &str) {
+    if let Some(error) = &view.error {
+        println!("{indent}Placement:   {error}");
+    } else {
+        println!(
+            "{indent}Placement:   {}/{} {}",
+            view.gateway, view.workspace, view.sandbox_id
+        );
+        println!("{indent}Generation:  {}", view.generation);
+    }
 }
 
 fn print_instance_details(

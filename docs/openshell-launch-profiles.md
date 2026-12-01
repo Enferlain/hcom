@@ -71,6 +71,33 @@ attempt record. If the gateway is unavailable, the output keeps the
 host and bridge observations with a null gateway phase and a diagnostic.
 A different sandbox ID or workspace fails the lookup.
 
+## Observe a worker
+
+Use the canonical worker name from the launch handle. `hcom list` shows
+the OpenShell bridge state, and `hcom list <worker> --json` includes the
+gateway, workspace, sandbox ID, worker generation, and bridge observation
+under `openshell`. `hcom status --json` includes the same information in
+`openshell_workers` when sandbox projections exist. These overview
+commands read the host's records. Use `hcom sandbox status <worker>` to
+query the live gateway phase.
+
+- `hcom sandbox view <worker> logs` reads up to 16 KiB from the guest PTY
+  log tail.
+- `hcom transcript <worker>` reads up to 16 KiB of the guest Claude JSONL
+  transcript. Use it without transcript range or formatting options.
+  Host-wide transcript search and timeline skip OpenShell guest files.
+- `hcom term <worker>` reads a bounded snapshot of the guest PTY. It also
+  accepts `--clean` and `--json`. The corresponding `sandbox view` kinds
+  are `terminal`, `terminal-clean`, and `terminal-json`. Terminal input
+  injection is unavailable.
+
+Views require a Ready sandbox and a matching guest build. Each request
+verifies the qualified runtime and captured placement, then authenticates
+a fresh response from the guest.
+Output is capped at 64 KiB, and terminal control characters are escaped.
+Unavailable resources report an error. Views leave controller forwarding
+state untouched.
+
 The VM fields set per-worker ceilings for the qualified gateway allocation.
 The provisioning deadline is per worker and must be between 1 and 1800
 seconds. The optional guest environment accepts `LANG`, `LC_ALL`, and `TZ`.

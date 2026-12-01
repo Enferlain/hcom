@@ -233,6 +233,12 @@ pub fn cmd_status(db: &HcomDb, args: &StatusArgs, _ctx: Option<&CommandContext>)
     finalize_timed_out_launches(db);
     let tools = get_tool_statuses();
     let counts = get_agent_counts(db);
+    let sandbox_views: Vec<_> = db
+        .iter_instances_full()
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|row| crate::sandbox::observation::describe(db, row))
+        .collect();
     let launch_failures = recent_launch_failures(db, 5);
     let dev_root = crate::router::resolve_effective_dev_root(db.path());
 
@@ -328,6 +334,9 @@ pub fn cmd_status(db: &HcomDb, args: &StatusArgs, _ctx: Option<&CommandContext>)
             },
         });
         let stale = crate::hooks::hermes::stale_gateways(db);
+        if !sandbox_views.is_empty() {
+            result["openshell_workers"] = json!(sandbox_views);
+        }
         if !stale.is_empty() {
             result["hermes_stale_gateways"] = json!(stale);
         }
@@ -435,6 +444,20 @@ pub fn cmd_status(db: &HcomDb, args: &StatusArgs, _ctx: Option<&CommandContext>)
     for (name, detail) in &launch_failures {
         let first_line = detail.lines().next().unwrap_or(detail);
         println!("failure:   {name}: {first_line}");
+    }
+    for view in &sandbox_views {
+        if let Some(error) = &view.error {
+            println!("OpenShell: {} ({error})", view.worker);
+        } else {
+            println!(
+                "OpenShell: {} {}/{} {} ({})",
+                view.worker,
+                view.gateway,
+                view.workspace,
+                view.sandbox_id,
+                view.connection()
+            );
+        }
     }
 
     // Relay summary + worker process line both branch on the canonical

@@ -273,6 +273,27 @@ A loopback Mosquitto 2.1.4 fixture connected two hcom devices with private datab
 
 Host-directed status, stop, start/resume, bounded logs/transcript, and supported terminal view use a controller operation bound to captured ownership. Guest protocol parsing never calls the host control dispatcher. Unsupported views return explicit errors. The first release does not expose guest-defined subscription SQL or transplant guest transcript paths into host readers.
 
+Host list and status read placement and bridge observations from the
+owned worker generation. A guest view starts a separate, bounded managed
+exec. The host checks the captured gateway, workspace, and sandbox ID
+before exec. The response is authenticated with a fresh nonce and the
+worker generation's startup key, and the host rechecks the local route
+before returning it. The operation reads the exact guest instance's
+PTY log, Claude transcript, or screen inside the VM. Files use a 16 KiB
+tail and the returned view has a 64 KiB limit. This path does not start
+forwarding and does not provide terminal input.
+
+A disposable OpenShell VM with Claude Code 2.1.263 and loopback inference
+returned all three views while the controller was disabled. Ordinary
+`list` and `status` matched the captured location, and the bridge view
+changed from connected to disconnected after disabling forwarding.
+The host rejected terminal input and unsupported transcript formatting,
+and cleanup confirmed the VM ID and its state directory were absent.
+The post-review VM receipt is in
+`~/.local/state/hcom/h62-observe-io5scmma/evidence/launch.json`.
+The first fixture, including the unavailable-gateway and stale-projection
+checks, is in `~/.local/state/hcom/h62-observe-zvppmmaq/`.
+
 The compliant guest send adapter escapes prohibited C0/C1/DEL characters into visible `\uXXXX` notation before assigning the canonical payload digest or durably enqueueing it; newline and tab remain unchanged. It reports that normalization to the caller, and rejects invalid identifiers instead of normalizing them. This makes routine terminal-derived text submit safely without asking a model to discover and remove ANSI bytes manually.
 
 Successful guest sends add `"escaped_controls": true` to JSON output when the adapter changes the body. Text mode reports the change on stderr, including with `--quiet`. A carriage return in CRLF becomes the visible text `\u000d` and the line feed remains a newline. Literal escape spellings pass through as text. Empty and whitespace-only bodies still return `Message required`. The same escaped body is stored in the guest journal and outbox. Replay uses the persisted payload and digest, and the encoded size limit applies after escaping.

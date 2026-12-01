@@ -423,14 +423,17 @@ fn tracked_transcripts(db: &HcomDb, live_only: bool) -> Vec<TrackedTranscript> {
     let mut out = Vec::new();
     let mut seen = std::collections::HashSet::new();
     let mut push = |t: TrackedTranscript| {
-        if seen.insert(t.name.clone()) {
+        if crate::sandbox::observation::is_sandbox(db, &t.name).ok() == Some(false)
+            && seen.insert(t.name.clone())
+        {
             out.push(t);
         }
     };
 
     if let Ok(mut stmt) = db.conn().prepare(
         "SELECT name, transcript_path, tool, session_id FROM instances
-         WHERE transcript_path IS NOT NULL AND transcript_path != ''",
+         WHERE transcript_path IS NOT NULL AND transcript_path != ''
+         AND COALESCE(origin_device_id, '') NOT GLOB 'openshell:*'",
     ) && let Ok(rows) = stmt.query_map([], |row| {
         Ok(TrackedTranscript {
             name: row.get(0)?,
@@ -519,7 +522,8 @@ fn correlate_paths_to_hcom(
     if let Ok(mut stmt) = conn.prepare(
         "SELECT name, transcript_path, session_id
          FROM instances
-         WHERE transcript_path IS NOT NULL",
+         WHERE transcript_path IS NOT NULL
+         AND COALESCE(origin_device_id, '') NOT GLOB 'openshell:*'",
     ) && let Ok(rows) = stmt.query_map([], |row| {
         Ok((
             row.get::<_, String>(0)?,
@@ -528,6 +532,9 @@ fn correlate_paths_to_hcom(
         ))
     }) {
         for (name, tp, session_id) in rows.flatten() {
+            if crate::sandbox::observation::is_sandbox(db, &name).ok() != Some(false) {
+                continue;
+            }
             let key = transcript_search_key(&tp, session_id.as_deref());
             if target_keys.contains(&key) {
                 result.insert(key, name);
@@ -552,6 +559,9 @@ fn correlate_paths_to_hcom(
         ))
     }) {
         for (name, tp, session_id) in rows.flatten() {
+            if crate::sandbox::observation::is_sandbox(db, &name).ok() != Some(false) {
+                continue;
+            }
             let key = transcript_search_key(&tp, session_id.as_deref());
             if target_keys.contains(&key) && !result.contains_key(&key) {
                 result.insert(key, name);
@@ -880,6 +890,7 @@ pub(crate) fn gather_hermes_database_paths(db: &HcomDb) -> Result<Vec<PathBuf>, 
         .conn()
         .prepare(
             "SELECT DISTINCT transcript_path FROM instances WHERE lower(tool) = 'hermes' AND transcript_path IS NOT NULL AND transcript_path != '' \
+             AND COALESCE(origin_device_id, '') NOT GLOB 'openshell:*' \
              UNION \
              SELECT DISTINCT json_extract(data, '$.snapshot.transcript_path') \
              FROM events WHERE type = 'life' \
@@ -1331,6 +1342,38 @@ pub fn cmd_transcript(db: &HcomDb, args: &TranscriptArgs, ctx: Option<&CommandCo
         let resolved = crate::identity::resolve_display_name_or_stopped(db, stripped)
             .or_else(|| resolve_remote_instance_name(db, stripped))
             .unwrap_or_else(|| stripped.to_string());
+        use crate::sandbox::observation;
+        match observation::is_sandbox(db, &resolved) {
+            Ok(true) => {
+                if args.range_flag.is_some()
+                    || args.range_positional.is_some()
+                    || args.last.is_some()
+                    || json_mode
+                    || full_mode
+                    || detailed
+                {
+                    eprintln!(
+                        "Error: OpenShell transcripts support a bounded raw tail. Run hcom transcript {resolved} without view options."
+                    );
+                    return 1;
+                }
+                return match observation::read(db, &resolved, observation::View::Transcript) {
+                    Ok(content) => {
+                        print!("{content}");
+                        0
+                    }
+                    Err(error) => {
+                        eprintln!("Error: {error:#}");
+                        1
+                    }
+                };
+            }
+            Err(error) => {
+                eprintln!("Error: {error:#}");
+                return 1;
+            }
+            Ok(false) => {}
+        }
         if let Some((base_name, device)) = crate::relay::control::split_device_suffix(&resolved) {
             return crate::relay::control::dispatch_remote_and_print(
                 db,
@@ -1604,8 +1647,14 @@ pub(crate) fn exact_instance_transcript(
     db: &HcomDb,
     name: &str,
 ) -> Option<(String, String, Option<String>)> {
+    if crate::sandbox::observation::is_sandbox(db, name).ok()? {
+        return None;
+    }
     match db.get_instance_full(name) {
-        Ok(Some(instance)) if !instance.transcript_path.is_empty() => {
+        Ok(Some(instance))
+            if !crate::sandbox::observation::is_projection(&instance)
+                && !instance.transcript_path.is_empty() =>
+        {
             return Some((instance.transcript_path, instance.tool, instance.session_id));
         }
         Ok(Some(_)) | Err(_) => return None,
@@ -1651,7 +1700,9 @@ fn resolve_instance_transcript(
     let pattern = format!("{escaped}%");
 
     if let Ok(mut stmt) = db.conn().prepare(
-        "SELECT name, transcript_path, tool, session_id FROM instances WHERE name LIKE ?1 ESCAPE '\\' AND transcript_path IS NOT NULL AND transcript_path != '' LIMIT 2",
+        "SELECT name, transcript_path, tool, session_id FROM instances WHERE name LIKE ?1 ESCAPE '\\'
+         AND transcript_path IS NOT NULL AND transcript_path != ''
+         AND COALESCE(origin_device_id, '') NOT GLOB 'openshell:*' LIMIT 2",
     ) {
         let rows_res = stmt
             .query_map(rusqlite::params![pattern], |row| {
@@ -1667,7 +1718,10 @@ fn resolve_instance_transcript(
         if let Ok(matches) = rows_res
             && matches.len() == 1
         {
-            return Some(matches.into_iter().next().unwrap());
+            let matched = matches.into_iter().next().unwrap();
+            if !crate::sandbox::observation::is_sandbox(db, &matched.0).ok()? {
+                return Some(matched);
+            }
         }
     }
 
@@ -1967,32 +2021,13 @@ View transport messages with: hcom events --remote-fetch --device ABCD --partici
     #[test]
     fn test_correlate_paths_to_hcom_uses_session_id_for_opencode() {
         let dir = tempfile::tempdir().unwrap();
-        let db = HcomDb::open_raw(&dir.path().join("hcom.db")).unwrap();
+        let db = HcomDb::open_at(&dir.path().join("hcom.db")).unwrap();
         db.conn()
             .execute_batch(
-                "CREATE TABLE instances (
-                     name text,
-                     transcript_path text,
-                     session_id text
-                 );
-                 CREATE TABLE events (
-                     id integer PRIMARY KEY,
-                     type text,
-                     instance text,
-                     data text
-                 );",
-            )
-            .unwrap();
-        db.conn()
-            .execute(
-                "INSERT INTO instances (name, transcript_path, session_id) VALUES (?, ?, ?)",
-                rusqlite::params!["luna", "/tmp/opencode.db", "ses_a"],
-            )
-            .unwrap();
-        db.conn()
-            .execute(
-                "INSERT INTO instances (name, transcript_path, session_id) VALUES (?, ?, ?)",
-                rusqlite::params!["nova", "/tmp/opencode.db", "ses_b"],
+                "INSERT INTO instances (name, transcript_path, session_id, created_at, origin_device_id)
+                 VALUES ('luna', '/tmp/opencode.db', 'ses_a', 1, ''),
+                        ('nova', '/tmp/opencode.db', 'ses_b', 1, ''),
+                        ('guest.old', '/tmp/file.jsonl', NULL, 1, 'openshell:retired');",
             )
             .unwrap();
 
@@ -2013,6 +2048,7 @@ View transport messages with: hcom events --remote-fetch --device ABCD --partici
             correlated.get(&transcript_search_key("/tmp/opencode.db", Some("ses_b"))),
             Some(&"nova".to_string())
         );
+        assert!(!correlated.contains_key(&transcript_search_key("/tmp/file.jsonl", None)));
     }
 
     #[test]

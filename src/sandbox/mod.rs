@@ -16,6 +16,7 @@ pub(crate) mod conversation;
 pub mod directory;
 pub(crate) mod guest_send;
 pub(crate) mod launch_profile;
+pub(crate) mod observation;
 pub mod openshell;
 pub(crate) mod outgoing;
 pub mod protocol;
