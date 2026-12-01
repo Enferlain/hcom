@@ -38,7 +38,7 @@ pub fn run(argv: &[String], flags: &GlobalFlags) -> Result<i32> {
         || hcom_flags.sandbox_source.is_some()
         || hcom_flags.sandbox_team.is_some()
     {
-        return select_sandbox(&hcom_flags, launch_tool.as_str(), count, flags.go);
+        return select_sandbox(&hcom_flags, &launch_tool, count, flags, tool_args);
     }
     hcom_flags.run_here = json_run_here(&hcom_flags)?;
 
@@ -333,7 +333,13 @@ fn capitalize(s: &str) -> String {
     }
 }
 
-fn select_sandbox(flags: &HcomLaunchFlags, tool: &str, count: usize, go: bool) -> Result<i32> {
+fn select_sandbox(
+    flags: &HcomLaunchFlags,
+    tool: &LaunchTool,
+    count: usize,
+    global_flags: &GlobalFlags,
+    tool_args: Vec<String>,
+) -> Result<i32> {
     use crate::sandbox::launch_profile::LaunchProfile;
     let name = flags.sandbox.as_deref().ok_or_else(|| {
         anyhow::anyhow!("--hcom-sandbox-source and --hcom-sandbox-team require --hcom-sandbox")
@@ -348,7 +354,7 @@ fn select_sandbox(flags: &HcomLaunchFlags, tool: &str, count: usize, go: bool) -
         "sandbox launch does not support --run-here, --terminal, or --device"
     );
     anyhow::ensure!(
-        matches!(tool, "claude" | "claude-pty"),
+        matches!(tool.as_str(), "claude" | "claude-pty"),
         "sandbox launch currently supports Claude Code only"
     );
     if let Some(source) = &flags.sandbox_source {
@@ -373,8 +379,38 @@ fn select_sandbox(flags: &HcomLaunchFlags, tool: &str, count: usize, go: bool) -
         profile.guest_tool == "claude",
         "sandbox profile must select the Claude guest tool"
     );
-    if go {
-        bail!("OpenShell profile {name} selected, but sandbox provisioning is not implemented yet");
+    anyhow::ensure!(
+        !args_contain_any(&tool_args, &["-p", "--print"])
+            && !args_contain_any(&profile.guest_args, &["-p", "--print"]),
+        "sandbox launch requires the Claude PTY; --print is unsupported"
+    );
+    if global_flags.go {
+        #[cfg(target_os = "linux")]
+        {
+            let source = flags
+                .dir
+                .as_ref()
+                .map(std::path::PathBuf::from)
+                .map_or_else(std::env::current_dir, Ok)?;
+            return crate::sandbox::provision::launch(
+                profile,
+                crate::sandbox::provision::Request {
+                    profile_name: name,
+                    source: &source,
+                    selection: flags.sandbox_source.as_deref(),
+                    team: flags.sandbox_team.as_deref(),
+                    alias: flags.tag.as_deref(),
+                    count,
+                    tool_args,
+                    initial_prompt: flags.initial_prompt.as_deref(),
+                    system_prompt: flags.system_prompt.clone(),
+                    caller: global_flags.name.as_deref(),
+                },
+            )?
+            .report(flags.json);
+        }
+        #[cfg(not(target_os = "linux"))]
+        bail!("sandbox launch requires a Linux host");
     }
     if flags.json {
         println!(

@@ -183,11 +183,33 @@ pub(super) fn output(
 
 #[cfg(unix)]
 pub(in crate::sandbox) fn capture(
+    command: Command,
+    label: &str,
+    timeout: Duration,
+    stop: Option<&AtomicBool>,
+    stdout_limit: usize,
+) -> Result<Vec<u8>> {
+    capture_inner(command, label, timeout, stop, stdout_limit, None)
+}
+
+#[cfg(target_os = "linux")]
+pub(in crate::sandbox) fn capture_provision(
+    command: Command,
+    label: &str,
+    timeout: Duration,
+    diagnostics: &std::path::Path,
+) -> Result<Vec<u8>> {
+    capture_inner(command, label, timeout, None, 128 * 1024, Some(diagnostics))
+}
+
+#[cfg(unix)]
+fn capture_inner(
     mut command: Command,
     label: &str,
     timeout: Duration,
     stop: Option<&AtomicBool>,
     stdout_limit: usize,
+    diagnostics_path: Option<&std::path::Path>,
 ) -> Result<Vec<u8>> {
     use std::sync::atomic::Ordering;
     let cancelled = || stop.is_some_and(|flag| flag.load(Ordering::Relaxed));
@@ -232,6 +254,7 @@ pub(in crate::sandbox) fn capture(
     let mut child = crate::sys::process::spawn_detached(&mut command)
         .with_context(|| format!("start OpenShell {label} probe"))?;
     let mut reaped = false;
+    let mut diagnostics = Vec::new();
     let result = (|| {
         let mut stdout = child.stdout.take().context("missing probe stdout")?;
         let mut stderr = child.stderr.take().context("missing probe stderr")?;
@@ -239,7 +262,6 @@ pub(in crate::sandbox) fn capture(
         nonblocking(&stderr)?;
         let deadline = Instant::now() + timeout;
         let mut output = Vec::new();
-        let mut diagnostics = Vec::new();
         loop {
             ensure!(!cancelled(), "OpenShell probe cancelled");
             let out_eof = drain(&mut stdout, &mut output, stdout_limit)?;
@@ -268,6 +290,15 @@ pub(in crate::sandbox) fn capture(
         // Keep the process group identity reserved while descendants hold a pipe.
         crate::sys::process::kill_child_group(&mut child);
         let _ = child.wait();
+    }
+    if result.is_err()
+        && let Some(path) = diagnostics_path
+        && !diagnostics.is_empty()
+    {
+        use std::io::Write;
+        crate::sys::fs::create_private_new(path)?
+            .write_all(&diagnostics)
+            .context("retain private provisioning diagnostics")?;
     }
     result
 }

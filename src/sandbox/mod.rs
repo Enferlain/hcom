@@ -25,3 +25,8 @@ pub(crate) use results::{ArtifactPolicy, ReportState, ReportWait};
 #[cfg(unix)]
 pub mod source_snapshot;
 pub mod store;
+
+#[cfg(target_os = "linux")]
+pub(crate) mod guest_launch;
+#[cfg(target_os = "linux")]
+pub(crate) mod provision;

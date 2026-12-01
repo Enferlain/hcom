@@ -244,6 +244,22 @@ fn wake_grace(db: Option<&crate::db::HcomDb>, publish: bool) -> bool {
     }
 }
 
+fn launch_age(db: &HcomDb, row: &InstanceRow, now: i64) -> i64 {
+    let preparation = crate::sandbox::directory::guest_preparation(db.conn())
+        .ok()
+        .flatten()
+        .filter(|guest| guest.name == row.name && guest.created_at == row.created_at);
+    let start = match preparation {
+        Some(guest) => guest.started_at.unwrap_or(now),
+        None => row.created_at as i64,
+    };
+    if start > 0 {
+        now.saturating_sub(start).max(0)
+    } else {
+        0
+    }
+}
+
 /// Compute the current status from stored fields and heartbeat.
 pub fn get_instance_status(data: &InstanceRow, db: &HcomDb) -> ComputedStatus {
     let status = &data.status;
@@ -253,8 +269,7 @@ pub fn get_instance_status(data: &InstanceRow, db: &HcomDb) -> ComputedStatus {
     let now = now_epoch_i64();
 
     if status_context == "new" && (status == ST_INACTIVE || status == "pending") {
-        let created_at = data.created_at as i64;
-        let age = if created_at > 0 { now - created_at } else { 0 };
+        let age = launch_age(db, data, now);
         if age < LAUNCH_PLACEHOLDER_TIMEOUT {
             return ComputedStatus {
                 status: ST_LAUNCHING.to_string(),
@@ -415,24 +430,11 @@ pub(crate) fn finalize_launch_failure_detail(
         };
     }
 
-    if fallback_detail.is_none() {
-        let created_at = data.created_at as i64;
-        let age = if created_at > 0 {
-            now_epoch_i64() - created_at
-        } else {
-            0
-        };
-        if age < LAUNCH_PLACEHOLDER_TIMEOUT {
-            return None;
-        }
+    let age = launch_age(db, data, now_epoch_i64());
+    if fallback_detail.is_none() && age < LAUNCH_PLACEHOLDER_TIMEOUT {
+        return None;
     }
 
-    let created_at = data.created_at as i64;
-    let age = if created_at > 0 {
-        (now_epoch_i64() - created_at).max(0)
-    } else {
-        0
-    };
     // Name what the pid actually is. For a background launch this is the
     // wrapper shell hcom spawned, not the tool: the tool is its grandchild, and
     // a wrapper that is alive says nothing about whether the tool ever started.
@@ -992,10 +994,19 @@ pub fn restore_status_if_no_approval(
 pub fn cleanup_stale_placeholders(db: &HcomDb) -> i32 {
     let mut deleted = 0;
     let now = now_epoch_f64();
+    let Ok(prepared) = crate::sandbox::directory::guest_preparation(db.conn()) else {
+        return 0;
+    };
 
     if let Ok(instances) = db.iter_instances_full() {
         for data in &instances {
             if !crate::instances::is_launching_placeholder(data) {
+                continue;
+            }
+            if prepared
+                .as_ref()
+                .is_some_and(|guest| guest.name == data.name && guest.created_at == data.created_at)
+            {
                 continue;
             }
             let created_at = data.created_at;
@@ -2026,6 +2037,44 @@ mod tests {
         let result = get_instance_status(&data, &db);
         assert_eq!(result.status, ST_INACTIVE);
         assert_eq!(result.context, "launch_failed");
+        cleanup(path);
+    }
+
+    #[test]
+    fn prepared_guest_uses_pty_start_time_and_preserves_its_placeholder() {
+        let (db, path) = setup_test_db();
+        crate::sandbox::store::Store::initialize(&db).unwrap();
+        let now = now_epoch_i64();
+        let old = (now - CLEANUP_PLACEHOLDER_THRESHOLD - 1) as f64;
+        for name in ["guest", "other"] {
+            db.conn()
+                .execute(
+                    "INSERT INTO instances(name, created_at, status_time, status, status_context)
+                 VALUES (?1, ?2, ?3, 'pending', 'new')",
+                    rusqlite::params![name, old, now],
+                )
+                .unwrap();
+        }
+        db.conn()
+            .execute(
+                "INSERT INTO sandbox_guest_preparation VALUES (1, 'guest', ?1, NULL)",
+                [old],
+            )
+            .unwrap();
+
+        let row = db.get_instance_full("guest").unwrap().unwrap();
+        assert_eq!(get_instance_status(&row, &db).status, ST_LAUNCHING);
+        assert!(get_or_finalize_launch_failure_detail(&db, &row).is_none());
+        db.conn()
+            .execute("UPDATE sandbox_guest_preparation SET started_at = ?", [now])
+            .unwrap();
+        assert_eq!(launch_age(&db, &row, now + 5), 5);
+        assert_eq!(cleanup_stale_placeholders(&db), 1);
+        assert_eq!(
+            db.get_instance_full("guest").unwrap().unwrap().created_at,
+            old
+        );
+        assert!(db.get_instance_full("other").unwrap().is_none());
         cleanup(path);
     }
 

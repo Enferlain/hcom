@@ -374,24 +374,24 @@ impl Drop for Process {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-struct GuestManifest {
-    binding: Binding,
-    database: PathBuf,
-    local_worker: Option<LocalWorker>,
-    startup_key: Option<[u8; proof::BYTES]>,
-    initial_request: Option<MessageId>,
+pub(super) struct GuestManifest {
+    pub(super) binding: Binding,
+    pub(super) database: PathBuf,
+    pub(super) local_worker: Option<LocalWorker>,
+    pub(super) startup_key: Option<[u8; proof::BYTES]>,
+    pub(super) initial_request: Option<MessageId>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-struct LocalWorker {
-    name: String,
-    created_at: f64,
+pub(super) struct LocalWorker {
+    pub(super) name: String,
+    pub(super) created_at: f64,
 }
 
-fn read_manifest(path: &str) -> Result<GuestManifest> {
+pub(super) fn read_manifest(path: &str) -> Result<GuestManifest> {
     use std::io::Read;
     use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 
@@ -429,15 +429,15 @@ fn read_manifest(path: &str) -> Result<GuestManifest> {
 }
 
 #[derive(Debug, Serialize)]
-struct BootstrapPrompt {
+pub(super) struct BootstrapPrompt {
     initial_request: MessageId,
     request_event: i64,
     requester: String,
     thread: String,
-    prompt: String,
+    pub(super) prompt: String,
 }
 
-fn initial_prompt(
+pub(super) fn initial_prompt(
     store: &Store<'_>,
     db: &HcomDb,
     manifest: &GuestManifest,

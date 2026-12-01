@@ -208,6 +208,8 @@ pub enum Action {
     SandboxGuestBundle,
     #[cfg(unix)]
     SandboxGuestSource,
+    #[cfg(target_os = "linux")]
+    SandboxGuestProvision,
 }
 
 /// Global flags extracted from argv before dispatch.
@@ -390,6 +392,11 @@ pub fn resolve_action(argv: &[String]) -> Action {
     #[cfg(unix)]
     if first == crate::sandbox::source_snapshot::GUEST_COMMAND {
         return Action::SandboxGuestSource;
+    }
+
+    #[cfg(target_os = "linux")]
+    if first == crate::sandbox::guest_launch::COMMAND {
+        return Action::SandboxGuestProvision;
     }
 
     // PTY mode: `hcom pty <tool> [args...]`
@@ -746,6 +753,11 @@ pub fn dispatch() -> anyhow::Result<()> {
         return crate::sandbox::source_snapshot::guest_main(&argv[1..]);
     }
 
+    #[cfg(target_os = "linux")]
+    if matches!(action, Action::SandboxGuestProvision) {
+        return crate::sandbox::guest_launch::run(&argv[1..]);
+    }
+
     // Skip dev_root re-exec for `config dev_root` so a stale pointer can't
     // trap the user. Also keep `update` on the invoked (installed) binary;
     // otherwise the checkout's version and path would drive update decisions.
@@ -799,6 +811,10 @@ pub fn dispatch() -> anyhow::Result<()> {
         | Action::SandboxGuestBundle
         | Action::SandboxGuestSource => {
             unreachable!("managed guest commands dispatch before dev-root routing")
+        }
+        #[cfg(target_os = "linux")]
+        Action::SandboxGuestProvision => {
+            unreachable!("guest provision dispatch precedes dev-root routing")
         }
         Action::Command { ref cmd, ref args } if cmd == "sandbox" => {
             let (mut stripped, flags, help) = extract_global_flags_full(args);

@@ -17,6 +17,8 @@ use super::directory::Worker;
 use super::protocol::{MAX_ENCODED_FRAME, validate_identifier};
 
 pub(super) mod probe;
+#[cfg(target_os = "linux")]
+mod provision;
 
 pub const ROTATION_BYTES: u64 = 2 * 1024 * 1024;
 pub const CONTROL_HEADROOM_BYTES: u64 = 64 * 1024;
@@ -195,6 +197,16 @@ impl Adapter {
         guest_program: &str,
         args: &[OsString],
     ) -> Result<Command> {
+        self.managed_exec_with_env(sandbox_name, guest_program, args, &[])
+    }
+
+    pub(super) fn managed_exec_with_env(
+        &self,
+        sandbox_name: &str,
+        guest_program: &str,
+        args: &[OsString],
+        guest_env: &[(&str, &str)],
+    ) -> Result<Command> {
         validate_routable_name(sandbox_name)?;
         ensure!(
             guest_program.starts_with('/') && !guest_program.chars().any(char::is_control),
@@ -202,21 +214,23 @@ impl Adapter {
         );
         self.check_cli_stamp()?;
         let mut command = self.profile.command();
+        command.args([
+            "sandbox",
+            "exec",
+            "--no-tty",
+            "--no-login-shell",
+            "--env",
+            "BASH_ENV=",
+            "--env",
+            "ENV=",
+            "--name",
+            sandbox_name,
+        ]);
+        for (key, value) in guest_env {
+            command.args(["--env", &format!("{key}={value}")]);
+        }
         command
-            .args([
-                "sandbox",
-                "exec",
-                "--no-tty",
-                "--no-login-shell",
-                "--env",
-                "BASH_ENV=",
-                "--env",
-                "ENV=",
-                "--name",
-                sandbox_name,
-                "--",
-                guest_program,
-            ])
+            .args(["--", guest_program])
             .args(args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

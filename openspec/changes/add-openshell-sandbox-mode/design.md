@@ -357,6 +357,27 @@ The OpenShell 0.1.7 guest source command installed a 30,711,464-byte standalone 
 
 Bridge protocol v8 extends the base bundle limit to 64 MiB while retaining the 16 MiB result bundle limit. The optional schema upgrade preserves received chunks and cursors. Both bridge endpoints must run protocol v8 for the larger transfers.
 
+#### Retained launch and readiness
+
+The host retains the input, the policy digest, and a per-attempt record before
+creating each VM. It verifies the immutable VM ID and launch annotation around
+managed operations. It records the initial request before starting Claude.
+The guest reserves its local identity before bridge enrollment, verifies the
+input, and starts the PTY only after the assigned request is durable locally.
+The guest retains its original identity timestamp and starts a separate PTY
+clock immediately before launch. The ready handle requires both the matching
+guest session binding and a registered delivery endpoint.
+
+OpenShell 0.1.7 ran two Claude Code 2.1.263 PTYs in separate VMs on one team.
+Both reached readiness at the expected input commit and received their own
+bound launch request. The fixture used a local test endpoint without a real
+credential. A second run injected an upload failure after VM creation. It
+returned the failed VM ID and retained attempt alongside a ready sibling.
+All four VMs and both temporary gateways were removed. The evidence is in
+`~/.local/state/hcom/h53-hs086l8c/evidence/launch.json` and
+`~/.local/state/hcom/h53-b_y6kw94/evidence/launch.json`.
+
+
 Two disposable OpenShell 0.1.7 guests queued the same retained transfer ID while the controller was stopped. The source artifact came from the retired worker in the 4.3 fixture. After restart the guest on the source team received authorization and the unrelated guest received a denial. Both guests had the same repository ID. The host ledger contained a single grant for the authorized destination generation. The fixture removed both VMs by captured ID and stopped the gateway. The result is in `~/.local/state/hcom/openshell-art-auth-pvlq66cu/authorization.json`.
 
 The delivery fixture advanced a copy of the source fixture's branch beyond its collected result. Two OpenShell 0.1.7 VMs queued that retained transfer ID while the controller was stopped. After restart the authorized VM received the original bundle pair, and the unrelated-team VM could not stage it. The destination used Git 2.54.0 supplied to the disposable VM because its base image lacked Git. It published a bare repository with the original base and result refs and returned the same receipt on replay. The destination's separate local file was preserved, and both VMs and the gateway were removed. Evidence is in `~/.local/state/hcom/openshell-art-pull-oruzrb6c/delivery.json`.

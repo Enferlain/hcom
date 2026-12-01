@@ -14,6 +14,7 @@ workspace = "default"
 driver = "vm"
 image = "registry.example/coding@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 policy = "/etc/hcom/openshell-coding.yaml"
+runtime = "/etc/hcom/openshell-runtime.json"
 providers = ["zai"]
 guest_tool = "claude"
 guest_args = []
@@ -23,7 +24,7 @@ provision_timeout_secs = 180
 guest_env = { LANG = "C.UTF-8", TZ = "UTC" }
 ```
 
-Preview the selection before provisioning is available.
+Preview the selection without provisioning.
 
 ```sh
 hcom claude --hcom-sandbox coding --headless --dir /path/to/repo
@@ -31,9 +32,34 @@ hcom claude --hcom-sandbox coding --headless --dir /path/to/repo
 
 The first supported launch shape is headless Claude Code on a Linux host.
 Use `--hcom-sandbox-source HEAD` or a full commit ID to select committed
-input, and `--hcom-sandbox-team <id>` to name an existing team. Snapshot
-creation, team authorization and provisioning are separate implementation
-steps. At this stage, `--go` reports that provisioning is unavailable.
+input, and `--hcom-sandbox-team <id>` to reuse an authorized team. Add
+`--go` to provision. Add `--json` for one handle or error per worker.
+A terminal launch without a local hcom identity can create an empty team
+and receives a private controller capability file. Launch prompts and
+joins to an existing team require a registered local hcom identity.
+
+```sh
+hcom 2 claude --name requester --hcom-sandbox coding --headless --dir /path/to/repo \
+  --hcom-prompt "Run the focused checks" --go --json
+```
+
+The runtime JSON contains `profile` and `qualification` objects. Use
+the runtime adapter's measured capability record. The profile includes the
+absolute CLI, gateway and driver executables, the gateway endpoint,
+workspace, configuration root, state root, and gateway configuration file.
+The qualification contains the version and digest fingerprint and measured
+stdin allowance. The executable, gateway and workspace must match the launch
+profile. The selected image must provide `/usr/local/bin/hcom` with the
+same bridge protocol as the host, Git on the guest PATH, Claude Code,
+a writable `/sandbox`, and the usual guest PTY devices.
+
+Each batch retains its source bundle, policy SHA-256, runtime and source
+provenance, and per-attempt diagnostics in `$HCOM_DIR/sandbox-runs`. The
+request is durable before guest execution. A successful handle requires
+authenticated enrollment and guest hcom's Claude PTY readiness. If an
+attempt fails after provisioning, use its retained sandbox ID and stage
+to diagnose it. A failed attempt can coexist with successful handles in
+the same batch.
 
 The VM fields set per-worker ceilings for the qualified gateway allocation.
 The provisioning deadline is per worker and must be between 1 and 1800

@@ -56,6 +56,12 @@ pub(super) const SCHEMA: &str = "
         local_created_at REAL NOT NULL,
         peers TEXT NOT NULL
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS sandbox_guest_preparation (
+        singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+        local_name TEXT NOT NULL,
+        local_created_at REAL NOT NULL,
+        started_at INTEGER CHECK (started_at > 0)
+    ) STRICT;
     CREATE TABLE IF NOT EXISTS sandbox_directory_key (
         singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
         secret BLOB NOT NULL CHECK (length(secret) = 32)
@@ -212,6 +218,25 @@ pub enum Location {
     OpenShell(Worker),
 }
 
+#[cfg(target_os = "linux")]
+impl Store<'_> {
+    pub(super) fn check_launch_access(&self, team: &str, access: Access<'_>) -> Result<()> {
+        self.write(|tx| authorize(tx, team, access, false).map(|_| ()))
+    }
+}
+
+pub(super) fn validate_worker_alias(alias: &str) -> Result<()> {
+    ensure!(
+        alias.len() <= 24 && crate::identity::is_valid_base_name(alias),
+        "sandbox alias must be a lowercase base instance name of at most 24 bytes"
+    );
+    ensure!(
+        ![crate::shared::SENDER, "mention", "mentions", "name"].contains(&alias),
+        "sandbox alias is reserved by hcom message routing"
+    );
+    Ok(())
+}
+
 impl Store<'_> {
     pub fn create_team(&self, requester: Option<&HostIdentity>) -> Result<Team> {
         self.write(|tx| {
@@ -260,14 +285,7 @@ impl Store<'_> {
         tool: Tool,
         placement: Placement<'_>,
     ) -> Result<Worker> {
-        ensure!(
-            alias.len() <= 24 && crate::identity::is_valid_base_name(alias),
-            "sandbox alias must be a lowercase base instance name of at most 24 bytes"
-        );
-        ensure!(
-            ![crate::shared::SENDER, "mention", "mentions", "name"].contains(&alias),
-            "sandbox alias is reserved by hcom message routing"
-        );
+        validate_worker_alias(alias)?;
         validate_identifier(placement.gateway)?;
         validate_identifier(placement.workspace)?;
         self.write(|tx| {
@@ -633,6 +651,33 @@ pub(crate) fn host_recipient_generation(
         name,
         created_at,
     ))
+}
+
+/// A managed guest reserves its name before it can receive the first
+/// bridge assignment. Keep the reservation and PTY launch clocks distinct.
+pub(crate) struct GuestPreparation {
+    pub name: String,
+    pub created_at: f64,
+    pub started_at: Option<i64>,
+}
+
+pub(crate) fn guest_preparation(conn: &Connection) -> Result<Option<GuestPreparation>> {
+    let present: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'sandbox_guest_preparation')",
+        [], |row| row.get(0),
+    )?;
+    if !present {
+        return Ok(None);
+    }
+    Ok(conn.query_row(
+        "SELECT local_name, local_created_at, started_at FROM sandbox_guest_preparation WHERE singleton = 1",
+        [],
+        |row| Ok(GuestPreparation {
+            name: row.get(0)?,
+            created_at: row.get(1)?,
+            started_at: row.get(2)?,
+        }),
+    ).optional()?)
 }
 
 fn has_directory(conn: &Connection) -> Result<bool> {

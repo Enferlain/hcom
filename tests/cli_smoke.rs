@@ -2765,7 +2765,7 @@ guest_env = { LANG = "C.UTF-8", TZ = "Etc/UTC" }
     }
     let (code, _, err) = h.run(["claude", "--hcom-sandbox", "coding", "--headless", "--go"]);
     assert_ne!(code, 0);
-    assert!(err.contains("provisioning is not implemented"), "{err}");
+    assert!(err.contains("requires a qualified runtime file"), "{err}");
     for (args, expected) in [
         (
             vec!["claude", "--hcom-sandbox", "coding"],

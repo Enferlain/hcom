@@ -30,6 +30,7 @@ pub(crate) struct LaunchProfile {
     pub source: SourcePolicy,
     pub vm: VmLimits,
     pub provision_timeout_secs: u64,
+    pub runtime: Option<PathBuf>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -91,8 +92,13 @@ impl LaunchProfile {
 
     fn validate(&self) -> Result<()> {
         ensure!(
-            self.openshell.is_absolute() && self.policy.is_absolute(),
-            "sandbox executable and policy require absolute paths"
+            self.openshell.is_absolute()
+                && self.policy.is_absolute()
+                && self
+                    .runtime
+                    .as_ref()
+                    .is_none_or(|runtime| runtime.is_absolute()),
+            "sandbox executable, policy and runtime file require absolute paths"
         );
         validate_arg_label(&self.gateway).context("invalid sandbox gateway")?;
         validate_routable_name(&self.workspace).context("invalid sandbox workspace")?;
@@ -148,6 +154,12 @@ impl LaunchProfile {
 }
 
 pub(crate) fn check_host_role(db: &Path) -> Result<()> {
+    #[cfg(target_os = "linux")]
+    ensure!(
+        !db.with_file_name(super::guest_launch::GUEST_ROLE_FILE)
+            .try_exists()?,
+        "nested sandbox launches are not supported"
+    );
     match db.metadata() {
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(()),
         result => {
