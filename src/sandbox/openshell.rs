@@ -349,7 +349,7 @@ impl Profile {
     }
 }
 
-fn validate_arg_label(label: &str) -> Result<()> {
+pub(super) fn validate_arg_label(label: &str) -> Result<()> {
     validate_identifier(label)?;
     ensure!(
         label.as_bytes()[0].is_ascii_alphanumeric(),
@@ -358,7 +358,7 @@ fn validate_arg_label(label: &str) -> Result<()> {
     Ok(())
 }
 
-fn validate_routable_name(name: &str) -> Result<()> {
+pub(super) fn validate_routable_name(name: &str) -> Result<()> {
     let is_alnum = |byte: &u8| byte.is_ascii_lowercase() || byte.is_ascii_digit();
     let bytes = name.as_bytes();
     ensure!(

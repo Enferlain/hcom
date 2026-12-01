@@ -8,8 +8,9 @@ use std::{
 };
 
 use anyhow::{Context, Result, ensure};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
+use super::openshell::{validate_arg_label, validate_routable_name};
 use super::protocol::{validate_identifier, validate_transfer_id};
 
 #[derive(Debug, Deserialize)]
@@ -24,6 +25,24 @@ pub(crate) struct LaunchProfile {
     pub providers: Vec<String>,
     pub guest_tool: String,
     pub guest_args: Vec<String>,
+    #[serde(default)]
+    pub guest_env: BTreeMap<String, String>,
+    pub source: SourcePolicy,
+    pub vm: VmLimits,
+    pub provision_timeout_secs: u64,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct VmLimits {
+    pub vcpus: u8,
+    pub mem_mib: u32,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum SourcePolicy {
+    CommittedOnly,
 }
 
 #[derive(Deserialize)]
@@ -34,7 +53,7 @@ struct ProfileFile {
 
 impl LaunchProfile {
     pub(crate) fn load(path: &Path, name: &str) -> Result<Self> {
-        validate_identifier(name).context("invalid sandbox profile name")?;
+        validate_arg_label(name).context("invalid sandbox profile name")?;
         let mut options = OpenOptions::new();
         options.read(true);
         #[cfg(unix)]
@@ -75,8 +94,8 @@ impl LaunchProfile {
             self.openshell.is_absolute() && self.policy.is_absolute(),
             "sandbox executable and policy require absolute paths"
         );
-        validate_identifier(&self.gateway).context("invalid sandbox gateway")?;
-        validate_identifier(&self.workspace).context("invalid sandbox workspace")?;
+        validate_arg_label(&self.gateway).context("invalid sandbox gateway")?;
+        validate_routable_name(&self.workspace).context("invalid sandbox workspace")?;
         ensure!(
             self.driver == "vm",
             "sandbox launch requires the OpenShell VM driver"
@@ -86,7 +105,10 @@ impl LaunchProfile {
             .split_once("@sha256:")
             .context("sandbox image requires a SHA-256 digest")?;
         ensure!(
-            !image.is_empty()
+            image
+                .as_bytes()
+                .first()
+                .is_some_and(u8::is_ascii_alphanumeric)
                 && image
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || b"/._:-".contains(&b)),
@@ -95,11 +117,31 @@ impl LaunchProfile {
         validate_transfer_id(digest).context("invalid sandbox image digest")?;
         validate_identifier(&self.guest_tool).context("invalid sandbox guest tool")?;
         for provider in &self.providers {
-            validate_identifier(provider).context("invalid sandbox provider reference")?;
+            validate_arg_label(provider).context("invalid sandbox provider reference")?;
         }
         ensure!(
             self.guest_args.iter().all(|arg| !arg.contains('\0')),
             "invalid sandbox guest argument"
+        );
+        for (key, value) in &self.guest_env {
+            ensure!(
+                matches!(key.as_str(), "LANG" | "LC_ALL" | "TZ")
+                    && (1..=64).contains(&value.len())
+                    && value
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"/_+.-".contains(&b))
+                    && !value.starts_with('/')
+                    && !value.split('/').any(|part| matches!(part, "." | ".." | "")),
+                "invalid sandbox guest environment; only locale and timezone settings are supported"
+            );
+        }
+        ensure!(
+            self.vm.vcpus > 0 && self.vm.mem_mib > 0,
+            "sandbox VM limits must be positive"
+        );
+        ensure!(
+            (1..=1800).contains(&self.provision_timeout_secs),
+            "sandbox provisioning timeout must be between 1 and 1800 seconds"
         );
         Ok(())
     }

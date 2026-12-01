@@ -382,13 +382,19 @@ fn select_sandbox(flags: &HcomLaunchFlags, tool: &str, count: usize, go: bool) -
             json!({ "preview": true, "location": "openshell", "profile": name,
             "gateway": profile.gateway, "workspace": profile.workspace, "image": profile.image,
             "count": count, "source_dir": flags.dir, "source_commit": flags.sandbox_source,
+            "source_policy": profile.source, "vm": profile.vm,
+            "provision_timeout_secs": profile.provision_timeout_secs,
             "team": flags.sandbox_team, "tag": flags.tag, "batch_id": flags.batch_id,
             "has_initial_prompt": flags.initial_prompt.is_some(), "has_system_prompt": flags.system_prompt.is_some() })
         );
     } else {
         println!(
-            "OpenShell profile {name} for {count} worker(s) on gateway {} in workspace {}",
-            profile.gateway, profile.workspace
+            "OpenShell profile {name} for {count} worker(s) on gateway {} in workspace {} (up to {} vCPUs and {} MiB per worker, {}s provisioning deadline)",
+            profile.gateway,
+            profile.workspace,
+            profile.vm.vcpus,
+            profile.vm.mem_mib,
+            profile.provision_timeout_secs
         );
     }
     Ok(0)
@@ -545,10 +551,12 @@ pub(crate) fn json_run_here(flags: &HcomLaunchFlags) -> Result<Option<bool>> {
 
 /// hcom launch flags that take the next token as their value, matching the
 /// arms of `extract_launch_flags` (a test keeps the two in step).
-const LAUNCH_VALUE_FLAGS: &[&str] = &[
+const SANDBOX_VALUE_FLAGS: &[&str] = &[
     "--hcom-sandbox",
     "--hcom-sandbox-source",
     "--hcom-sandbox-team",
+];
+const LAUNCH_VALUE_FLAGS: &[&str] = &[
     "--tag",
     "--terminal",
     "--device",
@@ -572,7 +580,11 @@ pub(crate) fn without_json_flag(args: &[String]) -> Vec<String> {
             out.extend_from_slice(&args[i..]);
             break;
         }
-        if LAUNCH_VALUE_FLAGS.contains(&arg) && i + 1 < args.len() {
+        let next = args.get(i + 1);
+        if (LAUNCH_VALUE_FLAGS.contains(&arg) && next.is_some())
+            || (SANDBOX_VALUE_FLAGS.contains(&arg)
+                && next.is_some_and(|value| !value.starts_with('-')))
+        {
             out.extend_from_slice(&args[i..i + 2]);
             i += 2;
             continue;
@@ -701,7 +713,7 @@ pub(crate) fn extract_launch_flags(args: &[String]) -> (HcomLaunchFlags, Vec<Str
         if let Some(destination) = destination {
             let value = inline.or_else(|| {
                 let value = args.get(i + 1)?;
-                if value == "--" {
+                if value.starts_with('-') {
                     return None;
                 }
                 i += 1;
@@ -1347,13 +1359,20 @@ mod tests {
             ])),
             s(&["--tag", "x", "--model", "m", "--", "--json"])
         );
-        // Every value flag swallows a following `--json` as its value, in the
-        // parser and in the stripper alike.
+        // Existing value flags accept flag-like values. Sandbox options use
+        // identifiers, so they leave the following option available to parse.
         for flag in LAUNCH_VALUE_FLAGS {
             let args = s(&[flag, "--json"]);
             let (flags, _) = extract_launch_flags(&args);
             assert!(!flags.json, "{flag} should take --json as its value");
             assert_eq!(without_json_flag(&args), args, "{flag}");
+        }
+        for flag in SANDBOX_VALUE_FLAGS {
+            let args = s(&[flag, "--", "--json"]);
+            assert_eq!(without_json_flag(&args), args, "{flag}");
+            let args = s(&[flag, "--json"]);
+            assert!(extract_launch_flags(&args).0.json);
+            assert_eq!(without_json_flag(&args), s(&[flag]));
         }
     }
 

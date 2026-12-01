@@ -2724,6 +2724,10 @@ policy = "/does-not-exist/policy"
 providers = ["zai"]
 guest_tool = "claude"
 guest_args = []
+source = "committed-only"
+vm = { vcpus = 2, mem_mib = 4096 }
+provision_timeout_secs = 180
+guest_env = { LANG = "C.UTF-8", TZ = "Etc/UTC" }
 "#;
     let profile = h.hcom_dir.join("sandbox-profiles.toml");
     std::fs::write(&profile, config).unwrap();
@@ -2732,6 +2736,14 @@ guest_args = []
     let out: serde_json::Value = serde_json::from_str(&out).unwrap();
     assert_eq!(out["location"], "openshell");
     assert_eq!(out["gateway"], "fixture");
+    assert_eq!(out["source_policy"], "committed-only");
+    assert_eq!(out["vm"]["mem_mib"], 4096);
+    assert_eq!(out["provision_timeout_secs"], 180);
+    assert!(out.get("guest_env").is_none());
+    let (code, out, err) = h.run(["claude", "--hcom-sandbox", "coding", "--headless"]);
+    assert_eq!(code, 0, "{err}");
+    assert!(out.contains("2 vCPUs and 4096 MiB"), "{out}");
+    assert!(out.contains("180s provisioning deadline"), "{out}");
     let (code, out, err) = h.run([
         "2",
         "claude",
@@ -2811,6 +2823,35 @@ guest_args = []
     assert_ne!(code, 0);
     assert!(err.contains("invalid sandbox-profiles.toml"), "{err}");
     assert!(!err.contains("fixture-secret"));
+    for (from, to, expected) in [
+        (
+            "TZ = \"Etc/UTC\"",
+            "ANTHROPIC_AUTH_TOKEN = \"fixture-secret\"",
+            "guest environment",
+        ),
+        ("vcpus = 2", "vcpus = 0", "VM limits"),
+        ("mem_mib = 4096", "mem_mib = 0", "VM limits"),
+        (
+            "mem_mib = 4096",
+            "mem_mib = 4096, unknown = 1",
+            "invalid sandbox-profiles.toml",
+        ),
+        ("fixture\"", "--help\"", "invalid sandbox gateway"),
+        ("default\"", "Default\"", "invalid sandbox workspace"),
+        ("[\"zai\"]", "[\"--help\"]", "invalid sandbox provider"),
+        ("Etc/UTC", "../UTC", "guest environment"),
+        (
+            "provision_timeout_secs = 180",
+            "provision_timeout_secs = 1801",
+            "provisioning timeout",
+        ),
+    ] {
+        std::fs::write(&profile, config.replace(from, to)).unwrap();
+        let (code, _, err) = h.run(["claude", "--hcom-sandbox", "coding", "--headless"]);
+        assert_ne!(code, 0);
+        assert!(err.contains(expected), "{err}");
+        assert!(!err.contains("fixture-secret"));
+    }
     std::fs::write(&profile, config).unwrap();
     assert_eq!(h.run(["sandbox", "controller", "stop"]).0, 0);
     let db = rusqlite::Connection::open(h.hcom_dir.join("hcom.db")).unwrap();
