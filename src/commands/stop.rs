@@ -246,6 +246,29 @@ pub fn cmd_stop(db: &HcomDb, args: &StopArgs, ctx: Option<&CommandContext>) -> i
         let mut notes = Vec::new();
 
         for inst in &instances_to_stop {
+            if crate::sandbox::observation::is_projection(inst) {
+                match crate::sandbox::lifecycle::stop_worker(db, &inst.name) {
+                    Ok(outcome) => {
+                        let suffix = if outcome.pending_requests.is_empty() {
+                            String::new()
+                        } else {
+                            format!(
+                                " ({} pending request(s) now missing result)",
+                                outcome.pending_requests.len()
+                            )
+                        };
+                        stopped_names.push(format!(
+                            "{} (openshell {}){suffix}",
+                            outcome.worker, outcome.sandbox_id
+                        ));
+                    }
+                    Err(e) => {
+                        eprintln!("Error stopping OpenShell worker '{}': {e:#}", inst.name);
+                        return 1;
+                    }
+                }
+                continue;
+            }
             if is_remote_instance(inst) {
                 println!("Skipping remote instance: {}", get_full_name(inst));
                 continue;
@@ -321,6 +344,30 @@ pub fn cmd_stop(db: &HcomDb, args: &StopArgs, ctx: Option<&CommandContext>) -> i
             return 1;
         }
     };
+
+    if crate::sandbox::observation::is_projection(&position) {
+        match crate::sandbox::lifecycle::stop_worker(db, &instance_name) {
+            Ok(outcome) => {
+                let pending_note = if outcome.pending_requests.is_empty() {
+                    String::new()
+                } else {
+                    format!(
+                        " ({} pending request(s) now missing result)",
+                        outcome.pending_requests.len()
+                    )
+                };
+                println!(
+                    "Stopped OpenShell worker '{}' (sandbox {} in {}/{}){pending_note}",
+                    outcome.worker, outcome.sandbox_id, outcome.gateway, outcome.workspace
+                );
+                return 0;
+            }
+            Err(e) => {
+                eprintln!("Error: {e:#}");
+                return 1;
+            }
+        }
+    }
 
     // Remote instances are mirrors only. Stopping them remotely would strand the
     // agent from hcom without giving a useful way to recover/control it remotely.

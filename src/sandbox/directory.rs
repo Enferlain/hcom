@@ -67,6 +67,9 @@ pub(super) const SCHEMA: &str = "
         secret BLOB NOT NULL CHECK (length(secret) = 32)
     ) STRICT;
     INSERT OR IGNORE INTO sandbox_directory_key VALUES (1, randomblob(32));
+    CREATE TABLE IF NOT EXISTS sandbox_cleanup_fences (
+        generation TEXT PRIMARY KEY NOT NULL REFERENCES sandbox_workers(generation)
+    ) STRICT;
 ";
 
 /// Captured from the resolved local hcom identity, then rechecked in every
@@ -350,32 +353,7 @@ impl Store<'_> {
                 !super::results::requires_retention(tx, &route)?,
                 "sandbox has a request with unresolved required artifacts"
             );
-            let changed = tx.execute(
-                "UPDATE sandbox_workers SET retired = 1 WHERE binding = ? AND retired = 0",
-                [route],
-            )?;
-            ensure!(changed == 1, "sandbox worker generation is not active");
-            tx.execute(
-                "DELETE FROM sandbox_controller_routes WHERE generation = ?",
-                [&binding.worker.generation],
-            )?;
-            #[cfg(unix)]
-            tx.execute(
-                "DELETE FROM sandbox_artifact_grants WHERE destination = ?",
-                [&binding.worker.generation],
-            )?;
-            tx.execute(
-                "UPDATE sandbox_controller_work SET state = 'terminal' WHERE run_key = ?",
-                [&binding.worker.generation],
-            )?;
-            tx.execute(
-                "DELETE FROM instances WHERE name = ? AND origin_device_id = ?",
-                params![
-                    binding.worker.worker,
-                    projection_id(&binding.worker.generation)
-                ],
-            )?;
-            Ok(())
+            retire_worker_row(tx, binding)
         })
     }
 
@@ -416,6 +394,40 @@ impl Store<'_> {
         }
         Ok(Some(worker))
     }
+}
+
+pub(super) fn retire_worker_row(tx: &rusqlite::Transaction<'_>, binding: &Binding) -> Result<()> {
+    let route = serde_json::to_string(binding)?;
+    let changed = tx.execute(
+        "UPDATE sandbox_workers SET retired = 1 WHERE binding = ? AND retired = 0",
+        [route],
+    )?;
+    ensure!(changed == 1, "sandbox worker generation is not active");
+    tx.execute(
+        "DELETE FROM sandbox_cleanup_fences WHERE generation = ?",
+        [&binding.worker.generation],
+    )?;
+    tx.execute(
+        "DELETE FROM sandbox_controller_routes WHERE generation = ?",
+        [&binding.worker.generation],
+    )?;
+    #[cfg(unix)]
+    tx.execute(
+        "DELETE FROM sandbox_artifact_grants WHERE destination = ?",
+        [&binding.worker.generation],
+    )?;
+    tx.execute(
+        "UPDATE sandbox_controller_work SET state = 'terminal' WHERE run_key = ?",
+        [&binding.worker.generation],
+    )?;
+    tx.execute(
+        "DELETE FROM instances WHERE name = ? AND origin_device_id = ?",
+        params![
+            binding.worker.worker,
+            projection_id(&binding.worker.generation)
+        ],
+    )?;
+    Ok(())
 }
 
 fn add_host(conn: &Connection, team: &str, host: &HostIdentity) -> Result<()> {
@@ -762,12 +774,14 @@ pub(super) fn check_route(conn: &Connection, binding: &str) -> Result<()> {
             "SELECT EXISTS(SELECT 1 FROM sandbox_workers
                        WHERE name = json_extract(?1, '$.worker.worker')
                           OR generation = json_extract(?1, '$.worker.generation')),
-                EXISTS(SELECT 1 FROM sandbox_workers WHERE binding = ?1 AND retired = 0)",
+                EXISTS(SELECT 1 FROM sandbox_workers w WHERE w.binding = ?1 AND w.retired = 0
+                       AND NOT EXISTS(SELECT 1 FROM sandbox_cleanup_fences f
+                                      WHERE f.generation = w.generation))",
         )?
         .query_row([binding], |row| Ok((row.get(0)?, row.get(1)?)))?;
     ensure!(
         !known || current,
-        "sandbox worker generation is retired or does not match enrollment"
+        "sandbox worker generation is retired, deleting, or does not match enrollment"
     );
     Ok(())
 }

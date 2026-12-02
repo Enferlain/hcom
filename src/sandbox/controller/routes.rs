@@ -66,8 +66,19 @@ fn worker_status(conn: &Connection, name: &str) -> Result<serde_json::Value> {
     Ok(result)
 }
 
-fn load_status_route(conn: &Connection, name: &str) -> Result<(Worker, BridgePlan)> {
-    let worker = current_worker(conn, name)?.context("no owned OpenShell worker with that name")?;
+pub(in crate::sandbox) fn load_status_route(
+    conn: &Connection,
+    name: &str,
+) -> Result<(Worker, BridgePlan)> {
+    let worker = match current_worker(conn, name)? {
+        Some(worker) => worker,
+        None => {
+            if crate::sandbox::directory::known_worker_name(conn, name)? {
+                anyhow::bail!("OpenShell worker '{name}' is already retired");
+            }
+            anyhow::bail!("no owned OpenShell worker with that name");
+        }
+    };
     let plan: Option<String> = conn
         .query_row(
             "SELECT plan FROM sandbox_controller_routes WHERE generation = ?",
@@ -75,10 +86,17 @@ fn load_status_route(conn: &Connection, name: &str) -> Result<(Worker, BridgePla
             |row| row.get(0),
         )
         .optional()?;
-    let plan: BridgePlan = serde_json::from_str(
-        &plan.context("no captured OpenShell route for this launch; see the retained attempt")?,
-    )
-    .context("invalid stored sandbox execution plan")?;
+    let Some(plan) = plan else {
+        anyhow::bail!(
+            "no captured OpenShell route for partially provisioned worker '{name}' (gateway={}, workspace={}, sandbox_id={}, generation={}); see the retained attempt",
+            worker.gateway,
+            worker.workspace,
+            worker.binding.sandbox,
+            worker.binding.worker.generation
+        );
+    };
+    let plan: BridgePlan =
+        serde_json::from_str(&plan).context("invalid stored sandbox execution plan")?;
     plan.check(&worker)?;
     Ok((worker, plan))
 }

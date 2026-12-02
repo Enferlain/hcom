@@ -842,6 +842,24 @@ fn kill_single(
         }
     };
 
+    if crate::sandbox::observation::is_projection(&inst) {
+        let outcome = crate::sandbox::lifecycle::stop_worker(db, &name)?;
+        let pending_note = if outcome.pending_requests.is_empty() {
+            String::new()
+        } else {
+            format!(
+                " ({} pending request(s) now missing result)",
+                outcome.pending_requests.len()
+            )
+        };
+        report.say(format!(
+            "Stopped OpenShell worker '{}' (sandbox {} in {}/{}){pending_note}",
+            outcome.worker, outcome.sandbox_id, outcome.gateway, outcome.workspace
+        ));
+        report.record(KillOutcome::new(&outcome.worker, "openshell", "stopped"));
+        return Ok(0);
+    }
+
     if inst.origin_device_id.is_some() {
         if let Some((base_name, device_short_id)) =
             crate::relay::control::split_device_suffix(&name)

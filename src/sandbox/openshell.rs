@@ -7,9 +7,10 @@ use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::AtomicBool;
-use std::time::Duration;
+use std::thread;
+use std::time::{Duration, Instant};
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -88,6 +89,29 @@ struct SandboxRoute {
 #[derive(Debug, thiserror::Error)]
 #[error("OpenShell sandbox name no longer resolves to the owned ID and workspace")]
 pub(super) struct PlacementMismatch;
+
+#[derive(Debug, thiserror::Error)]
+#[error(
+    "OpenShell sandbox deletion timed out while {sandbox_id} in {gateway}/{workspace} remained in phase {phase}; captured IDs retained"
+)]
+pub(super) struct DeleteTimeout {
+    pub phase: String,
+    pub sandbox_id: String,
+    pub gateway: String,
+    pub workspace: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum OwnedState {
+    Present {
+        phase: String,
+    },
+    Replaced {
+        actual_id: String,
+        actual_workspace: String,
+    },
+    Absent,
+}
 
 impl Adapter {
     pub fn preflight(profile: Profile, qualification: &Qualification) -> Result<Self> {
@@ -203,6 +227,271 @@ impl Adapter {
         );
         validate_identifier(&route.phase).context("invalid OpenShell sandbox phase")?;
         Ok(route.phase)
+    }
+
+    pub(super) fn probe_owned_state(
+        &self,
+        name: &str,
+        gateway: &str,
+        workspace: &str,
+        expected_id: &str,
+        stop: Option<&AtomicBool>,
+    ) -> Result<OwnedState> {
+        validate_routable_name(name)?;
+        validate_identifier(expected_id)?;
+        ensure!(
+            gateway == self.profile.gateway && workspace == self.profile.workspace,
+            "OpenShell adapter does not match the owned gateway and workspace"
+        );
+        self.check_cli_stamp()?;
+        let mut command = self.profile.command();
+        command.args(["sandbox", "get", "--output", "json", name]);
+        if let Ok(response) =
+            probe::output(command, "owned sandbox lookup", ROUTE_LOOKUP_TIMEOUT, stop)
+        {
+            let route: SandboxRoute = serde_json::from_str(&response)
+                .context("invalid OpenShell sandbox lookup response")?;
+            if route.id == expected_id && route.name == name && route.workspace == workspace {
+                validate_identifier(&route.phase).context("invalid OpenShell sandbox phase")?;
+                return Ok(OwnedState::Present { phase: route.phase });
+            }
+            return Ok(OwnedState::Replaced {
+                actual_id: route.id,
+                actual_workspace: route.workspace,
+            });
+        }
+        // Confirm gateway reachability and verify the captured ID is absent
+        // rather than treating a transient transport error as absence.
+        let mut list = self.profile.command();
+        list.args(["sandbox", "list", "--output", "json"]);
+        let response = probe::output(
+            list,
+            "owned sandbox absence check",
+            ROUTE_LOOKUP_TIMEOUT,
+            stop,
+        )?;
+        let parsed: serde_json::Value =
+            serde_json::from_str(&response).context("invalid OpenShell sandbox list response")?;
+        let sandboxes = parsed
+            .get("sandboxes")
+            .and_then(serde_json::Value::as_array)
+            .context("OpenShell sandbox list returned no sandboxes array")?;
+        for entry in sandboxes {
+            let id = entry
+                .get("id")
+                .or_else(|| entry.get("metadata").and_then(|m| m.get("id")))
+                .and_then(serde_json::Value::as_str);
+            if id == Some(expected_id) {
+                let phase = entry
+                    .get("phase")
+                    .or_else(|| entry.get("status").and_then(|s| s.get("phase")))
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("Unknown");
+                validate_identifier(phase).context("invalid OpenShell sandbox phase")?;
+                return Ok(OwnedState::Present {
+                    phase: phase.to_owned(),
+                });
+            }
+        }
+        Ok(OwnedState::Absent)
+    }
+
+    pub(super) fn verify_fenced_lifecycle_capability(&self, subcommand: &str) -> Result<()> {
+        self.check_cli_stamp()?;
+        let mut command = self.profile.base_command();
+        command.args(["sandbox", subcommand, "--help"]);
+        let help = probe::output(
+            command,
+            "fenced lifecycle capability",
+            ROUTE_LOOKUP_TIMEOUT,
+            None,
+        )?;
+        let supported = help.lines().any(|line| {
+            let mut columns = line.split_whitespace();
+            let Some(first) = columns.next() else {
+                return false;
+            };
+            first == "--expected-sandbox-id"
+                || (first.starts_with('-')
+                    && first.ends_with(',')
+                    && columns.next() == Some("--expected-sandbox-id"))
+        });
+        ensure!(
+            supported,
+            "OpenShell sandbox {subcommand} lacks required option --expected-sandbox-id"
+        );
+        Ok(())
+    }
+
+    /// Stop an owned sandbox atomically using `--expected-sandbox-id` and wait
+    /// until the gateway confirms the captured ID reached `Stopped`.
+    pub(super) fn stop_owned_with_poll(
+        &self,
+        name: &str,
+        worker: &Worker,
+        timeout: Duration,
+        poll: Duration,
+    ) -> Result<String> {
+        validate_routable_name(name)?;
+        validate_identifier(&worker.binding.sandbox)?;
+        ensure!(
+            worker.gateway == self.profile.gateway && worker.workspace == self.profile.workspace,
+            "OpenShell adapter does not match the owned gateway and workspace"
+        );
+        self.verify_fenced_lifecycle_capability("stop")?;
+        let deadline = Instant::now() + timeout;
+        let mut command = self.profile.command();
+        command.args([
+            "sandbox",
+            "stop",
+            "--expected-sandbox-id",
+            &worker.binding.sandbox,
+            name,
+        ]);
+        probe::output(command, "fenced sandbox stop", timeout, None)?;
+        loop {
+            match self.probe_owned_state(
+                name,
+                &worker.gateway,
+                &worker.workspace,
+                &worker.binding.sandbox,
+                None,
+            )? {
+                OwnedState::Present { phase } if phase == "Stopped" => return Ok(phase),
+                OwnedState::Present { phase } => {
+                    if Instant::now() >= deadline {
+                        bail!(
+                            "owned OpenShell sandbox {} did not reach Stopped before timeout (last phase: {phase})",
+                            worker.binding.sandbox
+                        );
+                    }
+                }
+                OwnedState::Replaced { .. } => return Err(PlacementMismatch.into()),
+                OwnedState::Absent => {
+                    bail!(
+                        "owned OpenShell sandbox {} disappeared during stop",
+                        worker.binding.sandbox
+                    );
+                }
+            }
+            thread::sleep(poll);
+        }
+    }
+
+    /// Start an owned sandbox atomically using `--expected-sandbox-id` and wait
+    /// until the gateway confirms the captured ID reached `Ready`.
+    pub(super) fn start_owned_with_poll(
+        &self,
+        name: &str,
+        worker: &Worker,
+        timeout: Duration,
+        poll: Duration,
+    ) -> Result<String> {
+        validate_routable_name(name)?;
+        validate_identifier(&worker.binding.sandbox)?;
+        ensure!(
+            worker.gateway == self.profile.gateway && worker.workspace == self.profile.workspace,
+            "OpenShell adapter does not match the owned gateway and workspace"
+        );
+        self.verify_fenced_lifecycle_capability("start")?;
+        let deadline = Instant::now() + timeout;
+        let mut command = self.profile.command();
+        command.args([
+            "sandbox",
+            "start",
+            "--expected-sandbox-id",
+            &worker.binding.sandbox,
+            name,
+        ]);
+        probe::output(command, "fenced sandbox start", timeout, None)?;
+        loop {
+            match self.probe_owned_state(
+                name,
+                &worker.gateway,
+                &worker.workspace,
+                &worker.binding.sandbox,
+                None,
+            )? {
+                OwnedState::Present { phase } if phase == "Ready" => return Ok(phase),
+                OwnedState::Present { phase } => {
+                    if Instant::now() >= deadline {
+                        bail!(
+                            "owned OpenShell sandbox {} did not reach Ready before timeout (last phase: {phase})",
+                            worker.binding.sandbox
+                        );
+                    }
+                }
+                OwnedState::Replaced { .. } => return Err(PlacementMismatch.into()),
+                OwnedState::Absent => {
+                    bail!(
+                        "owned OpenShell sandbox {} disappeared during start",
+                        worker.binding.sandbox
+                    );
+                }
+            }
+            thread::sleep(poll);
+        }
+    }
+
+    /// Delete an owned sandbox atomically using `--expected-sandbox-id` and poll
+    /// until the gateway confirms the captured ID is absent (never treating
+    /// `Deleting` as absent).
+    pub(super) fn delete_owned_with_poll(
+        &self,
+        name: &str,
+        gateway: &str,
+        workspace: &str,
+        expected_id: &str,
+        timeout: Duration,
+        poll: Duration,
+    ) -> Result<()> {
+        validate_routable_name(name)?;
+        validate_identifier(expected_id)?;
+        ensure!(
+            gateway == self.profile.gateway && workspace == self.profile.workspace,
+            "OpenShell adapter does not match the owned gateway and workspace"
+        );
+        self.verify_fenced_lifecycle_capability("delete")?;
+        let deadline = Instant::now() + timeout;
+        match self.probe_owned_state(name, gateway, workspace, expected_id, None)? {
+            OwnedState::Absent => return Ok(()),
+            OwnedState::Replaced { .. } => return Err(PlacementMismatch.into()),
+            OwnedState::Present { .. } => {}
+        }
+        let mut command = self.profile.command();
+        command.args([
+            "sandbox",
+            "delete",
+            "--expected-sandbox-id",
+            expected_id,
+            name,
+        ]);
+        if let Err(error) = probe::output(command, "fenced sandbox delete", timeout, None) {
+            if matches!(
+                self.probe_owned_state(name, gateway, workspace, expected_id, None),
+                Ok(OwnedState::Absent)
+            ) {
+                return Ok(());
+            }
+            return Err(error);
+        }
+        loop {
+            match self.probe_owned_state(name, gateway, workspace, expected_id, None)? {
+                OwnedState::Absent | OwnedState::Replaced { .. } => return Ok(()),
+                OwnedState::Present { phase } => {
+                    if Instant::now() >= deadline {
+                        return Err(DeleteTimeout {
+                            phase,
+                            sandbox_id: expected_id.to_owned(),
+                            gateway: gateway.to_owned(),
+                            workspace: workspace.to_owned(),
+                        }
+                        .into());
+                    }
+                }
+            }
+            thread::sleep(poll);
+        }
     }
 
     /// The lifecycle layer resolves and confirms the owned sandbox ID before

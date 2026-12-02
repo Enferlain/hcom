@@ -71,6 +71,29 @@ attempt record. If the gateway is unavailable, the output keeps the
 host and bridge observations with a null gateway phase and a diagnostic.
 A different sandbox ID or workspace fails the lookup.
 
+## Stop, reconnect, and clean up a worker
+
+Mutating lifecycle commands require an OpenShell CLI supporting atomic
+`--expected-sandbox-id` fencing (qualified on OpenShell 0.1.11):
+
+- `hcom stop <canonical-worker>`, `hcom kill <canonical-worker>`, and
+  `hcom sandbox stop <canonical-worker>` stop the owned sandbox by captured
+  gateway, workspace, sandbox ID, and worker generation without signalling
+  any host PID. Pending requests without an accepted final report become
+  visibly unresolved (`missing`).
+- `hcom r <canonical-worker>` and `hcom sandbox start <canonical-worker>`
+  reconnect to an already-running guest worker without spawning a duplicate
+  process, or explicitly reject unsupported guest session restoration and
+  fork (`hcom f`).
+- `hcom sandbox cleanup <canonical-worker> [--timeout <secs>]` deletes the
+  owned sandbox by captured ID and polls until confirmed absent (`Deleting`
+  is never treated as absent; timeouts retain captured IDs). Normal cleanup
+  is blocked if pending requests, unresolved required artifacts, or pending
+  outbox traffic remain; accepted reports and verified Git artifacts survive
+  in `hcom.db`. Pass `--discard` to force destructive cleanup and report the
+  exact unresolved work lost. For partially provisioned attempts without a
+  registered route, use `hcom sandbox cleanup --attempt <attempt.json> --runtime <runtime.json>`.
+
 ## Observe a worker
 
 Use the canonical worker name from the launch handle. `hcom list` shows

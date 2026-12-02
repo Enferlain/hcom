@@ -471,6 +471,30 @@ expected sandbox ID at mutation admission, or a separately qualified
 equivalent. The local hcom status command can verify the returned ID
 without mutating the resource.
 
+OpenShell v0.1.11 (`2b03ec2d` plus the ported VM generation fix and atomic
+`expected_sandbox_id` fencing on `StopSandbox`, `StartSandbox`, and
+`DeleteSandbox`) adds `--expected-sandbox-id <ID>` to `sandbox stop`,
+`sandbox start`, and `sandbox delete`. `src/sandbox/openshell.rs` probes
+for `--expected-sandbox-id` before any lifecycle mutation and polls
+`sandbox get`/`sandbox list` until the captured ID reaches `Stopped`,
+`Ready`, or confirmed absence (never treating `Deleting` as absent).
+`src/sandbox/lifecycle.rs` routes `hcom stop`, `hcom kill`, `hcom r`/`f`,
+and `hcom sandbox stop|start|cleanup` through captured gateway, workspace,
+sandbox ID, and worker generation with PID isolation, explicit rejection of
+unsupported guest restoration, unresolved-data retention gates, and
+explicit `--discard` loss reporting.
+
+A live OpenShell 0.1.11 KVM qualification verified `hcom sandbox status`,
+fenced `hcom stop` (marking a pending request missing), fenced `hcom r`
+(restarting the VM then rejecting unsupported guest session restoration
+without launching a second worker), PID-isolated `hcom kill --json`
+(`kind: "openshell"`, `pid: null`), blocked normal `hcom sandbox cleanup`
+on unresolved data, `hcom sandbox cleanup --discard` with confirmed absence
+and exact loss reporting, and same-name replacement protection where stale
+`id_A` failed `stop`, `r`, and `cleanup --discard` leaving `id_B` untouched
+and `Ready`. Evidence is in `~/.local/state/hcom/h61-63-v0111-wulcbc5s/evidence/lifecycle-61-63.json`
+(with `scratch/` pruned after the run).
+
 A disposable VM with a detached Claude PTY and a loopback inference
 fixture verified that `hcom sandbox status` reports gateway `Ready` and
 bridge connected separately. Disabling the controller left the guest

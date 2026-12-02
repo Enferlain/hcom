@@ -15,6 +15,8 @@ pub(crate) use lifecycle::USAGE;
 pub use lifecycle::{
     Forwarding, ensure_after_launch, forwarding_after_commit, run_command, run_worker,
 };
+#[cfg(unix)]
+pub(super) use routes::load_status_route;
 #[cfg(target_os = "linux")]
 pub(super) use routes::read_guest_view;
 #[cfg(unix)]

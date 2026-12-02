@@ -137,6 +137,21 @@ pub fn do_resume(
     let db = HcomDb::open()?;
     let name = crate::identity::resolve_display_name_or_stopped(&db, name)
         .unwrap_or_else(|| name.to_string());
+    if crate::sandbox::observation::is_sandbox(&db, &name)? {
+        if fork {
+            bail!("Forking an OpenShell sandbox worker is unsupported");
+        }
+        let outcome = crate::sandbox::lifecycle::resume_worker(&db, &name, extra_args)?;
+        println!(
+            "Reconnected OpenShell worker '{}' (sandbox {} in {}/{}, phase={})",
+            outcome.worker,
+            outcome.sandbox_id,
+            outcome.gateway,
+            outcome.workspace,
+            outcome.gateway_phase
+        );
+        return Ok(0);
+    }
     let hcom_config = load_hcom_config();
     let ctx = crate::shared::HcomContext::from_os();
 

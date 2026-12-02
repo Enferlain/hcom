@@ -54,6 +54,7 @@ pub(crate) fn run(args: &[String]) -> Result<()> {
         [op] if op == "seal" => seal_manifest(),
         [op] if op == "launch" => launch(),
         [op, view, nonce] if op == "observe" => observe(view, nonce),
+        [op, nonce] if op == "probe" => probe_worker(nonce),
         _ => bail!("invalid sandbox guest provision operation"),
     }
 }
@@ -381,4 +382,118 @@ fn file_tail(path: &Path) -> Result<String> {
         &data[..]
     };
     Ok(String::from_utf8_lossy(data).into_owned())
+}
+
+#[derive(Deserialize, Serialize)]
+pub(super) struct ProbeResult {
+    pub alive: bool,
+    pub status: String,
+    pub status_context: String,
+}
+
+fn signed_probe(
+    nonce: &str,
+    binding: &super::protocol::Binding,
+    response: &[u8],
+) -> Result<Vec<u8>> {
+    let mut message = b"hcom sandbox probe v1\0".to_vec();
+    message.extend_from_slice(nonce.as_bytes());
+    serde_json::to_writer(&mut message, binding)?;
+    message.push(0);
+    message.extend_from_slice(response);
+    Ok(message)
+}
+
+pub(super) fn decode_probe(
+    bytes: &[u8],
+    key: &[u8; 32],
+    nonce: &str,
+    binding: &super::protocol::Binding,
+) -> Result<ProbeResult> {
+    let (tag, body) = bytes
+        .split_at_checked(32)
+        .ok_or_else(|| anyhow::anyhow!("missing sandbox probe proof"))?;
+    ensure!(body.len() <= 4096, "sandbox probe exceeds its output limit");
+    let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, key);
+    ring::hmac::verify(&key, &signed_probe(nonce, binding, body)?, tag)
+        .map_err(|_| anyhow::anyhow!("sandbox probe did not authenticate the owned worker"))?;
+    Ok(serde_json::from_slice(body)?)
+}
+
+fn probe_worker(nonce: &str) -> Result<()> {
+    use rusqlite::OptionalExtension;
+    use std::io::Write;
+
+    let parsed = uuid::Uuid::parse_str(nonce)?;
+    ensure!(
+        parsed.simple().to_string() == nonce,
+        "invalid sandbox probe nonce"
+    );
+    let manifest = read_manifest(MANIFEST)?;
+    ensure!(
+        manifest.database == crate::paths::db_path(),
+        "sandbox manifest does not match guest state path"
+    );
+    let key = manifest
+        .startup_key
+        .context("sandbox probe requires a managed guest")?;
+    let worker = manifest
+        .local_worker
+        .context("missing local guest worker")?;
+    let conn = rusqlite::Connection::open_with_flags(
+        manifest.database,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )?;
+    conn.busy_timeout(Duration::from_secs(2))?;
+    let tx = conn.unchecked_transaction()?;
+    let incarnation: String = tx.query_row(
+        "SELECT incarnation FROM sandbox_identity WHERE singleton = 1",
+        [],
+        |row| row.get(0),
+    )?;
+    ensure!(
+        incarnation == manifest.binding.worker.incarnation,
+        "guest incarnation changed"
+    );
+    let row: Option<(String, String, Option<i64>)> = tx
+        .query_row(
+            "SELECT status, status_context, pid FROM instances
+             WHERE name = ?1 AND created_at = ?2",
+            rusqlite::params![worker.name, worker.created_at],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .optional()?;
+    let (status, status_context, pid) =
+        row.unwrap_or_else(|| ("absent".into(), String::new(), None));
+    let inject_port: Option<u16> = tx
+        .query_row(
+            "SELECT port FROM notify_endpoints WHERE instance = ? AND kind = 'inject'",
+            [&worker.name],
+            |row| row.get(0),
+        )
+        .optional()?;
+    let pid_alive = pid
+        .and_then(|p| u32::try_from(p).ok())
+        .is_some_and(crate::sys::process::is_alive);
+    let pty_reachable = inject_port.is_some_and(|port| {
+        std::net::TcpStream::connect_timeout(
+            &std::net::SocketAddr::from(([127, 0, 0, 1], port)),
+            Duration::from_millis(500),
+        )
+        .is_ok()
+    });
+    let alive = matches!(status.as_str(), "active" | "listening" | "blocked")
+        && !status_context.starts_with("exit:")
+        && (pid_alive || pty_reachable);
+    let body = serde_json::to_vec(&ProbeResult {
+        alive,
+        status,
+        status_context,
+    })?;
+    let hmac_key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, &key);
+    let auth = ring::hmac::sign(&hmac_key, &signed_probe(nonce, &manifest.binding, &body)?);
+    let mut out = std::io::stdout().lock();
+    out.write_all(auth.as_ref())?;
+    out.write_all(&body)?;
+    Ok(())
 }

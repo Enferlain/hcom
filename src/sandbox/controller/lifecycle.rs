@@ -17,7 +17,7 @@ const POLL: Duration = Duration::from_millis(50);
 const TICK: Duration = Duration::from_millis(250);
 const IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 #[cfg(unix)]
-pub(crate) const USAGE: &str = "Usage: hcom sandbox controller <start|recover|stop|status>\n       hcom sandbox status <canonical-worker>\n       hcom sandbox view <canonical-worker> <logs|transcript|terminal|terminal-clean|terminal-json>\n       hcom sandbox receipt <event-id>\n       hcom sandbox artifact collect <report-event> <absolute-base-bundle>\n       hcom sandbox artifact collect <report-event> <bytes> <sha256> <absolute-base-bundle> <base-oid> <result-oid>\n       hcom sandbox artifact record-validation <transfer-id> <check-json> [--name <host>]\n       hcom sandbox artifact <request|request-status|refetch|stage> <transfer-id> [--name <guest>]";
+pub(crate) const USAGE: &str = "Usage: hcom sandbox controller <start|recover|stop|status>\n       hcom sandbox status <canonical-worker>\n       hcom sandbox stop <canonical-worker>\n       hcom sandbox start <canonical-worker>\n       hcom sandbox cleanup <canonical-worker> [--discard] [--timeout <secs>]\n       hcom sandbox cleanup --attempt <attempt.json> --runtime <runtime.json> [--timeout <secs>]\n       hcom sandbox view <canonical-worker> <logs|transcript|terminal|terminal-clean|terminal-json>\n       hcom sandbox receipt <event-id>\n       hcom sandbox artifact collect <report-event> <absolute-base-bundle>\n       hcom sandbox artifact collect <report-event> <bytes> <sha256> <absolute-base-bundle> <base-oid> <result-oid>\n       hcom sandbox artifact record-validation <transfer-id> <check-json> [--name <host>]\n       hcom sandbox artifact <request|request-status|refetch|stage> <transfer-id> [--name <guest>]";
 #[cfg(not(unix))]
 pub(crate) const USAGE: &str = "Usage: hcom sandbox controller <start|recover|stop|status>\n       hcom sandbox view <canonical-worker> <logs|transcript|terminal|terminal-clean|terminal-json>\n       hcom sandbox receipt <event-id>\n       hcom sandbox artifact record-validation <transfer-id> <check-json> [--name <host>]";
 
@@ -284,6 +284,24 @@ pub fn run_command(args: &[String], name: Option<&str>) -> Result<()> {
     if let ["status", worker] = &args[..] {
         return super::routes::show_worker_status(worker);
     }
+    #[cfg(unix)]
+    if let ["stop", worker] = &args[..] {
+        let db = HcomDb::open()?;
+        let outcome = crate::sandbox::lifecycle::stop_worker(&db, worker)?;
+        println!("{}", serde_json::to_string(&outcome)?);
+        return Ok(());
+    }
+    #[cfg(unix)]
+    if let ["start", worker] = &args[..] {
+        let db = HcomDb::open()?;
+        let outcome = crate::sandbox::lifecycle::resume_worker(&db, worker, &[])?;
+        println!("{}", serde_json::to_string(&outcome)?);
+        return Ok(());
+    }
+    #[cfg(unix)]
+    if args.first() == Some(&"cleanup") {
+        return run_cleanup_command(&args[1..]);
+    }
     if let ["artifact", "record-validation", transfer, check] = &args[..] {
         return crate::sandbox::results::record_host_check(name, transfer, check);
     }
@@ -366,6 +384,66 @@ pub fn run_command(args: &[String], name: Option<&str>) -> Result<()> {
     }
     let snapshot: ControllerStatus = status(&db_path)?;
     println!("{}", serde_json::to_string(&snapshot)?);
+    Ok(())
+}
+
+#[cfg(unix)]
+fn run_cleanup_command(args: &[&str]) -> Result<()> {
+    let mut worker: Option<&str> = None;
+    let mut attempt: Option<&str> = None;
+    let mut runtime: Option<&str> = None;
+    let mut discard = false;
+    let mut timeout = crate::sandbox::lifecycle::DEFAULT_DELETE_TIMEOUT;
+    let mut index = 0;
+    while index < args.len() {
+        match args[index] {
+            "--discard" => {
+                discard = true;
+                index += 1;
+            }
+            "--timeout" => {
+                let raw = args
+                    .get(index + 1)
+                    .context("--timeout requires a positive number of seconds")?;
+                let secs: u64 = raw.parse().context("invalid --timeout seconds")?;
+                anyhow::ensure!(
+                    secs > 0 && secs <= 3600,
+                    "--timeout must be between 1 and 3600"
+                );
+                timeout = Duration::from_secs(secs);
+                index += 2;
+            }
+            "--attempt" => {
+                attempt = Some(args.get(index + 1).context("--attempt requires a path")?);
+                index += 2;
+            }
+            "--runtime" => {
+                runtime = Some(args.get(index + 1).context("--runtime requires a path")?);
+                index += 2;
+            }
+            other if other.starts_with('-') => bail!("{USAGE}"),
+            other => {
+                anyhow::ensure!(worker.is_none(), "{USAGE}");
+                worker = Some(other);
+                index += 1;
+            }
+        }
+    }
+    let outcome = match (worker, attempt, runtime) {
+        (Some(name), None, None) => {
+            let db = HcomDb::open()?;
+            crate::sandbox::lifecycle::cleanup_worker(&db, name, discard, timeout)?
+        }
+        (None, Some(attempt_path), Some(runtime_path)) => {
+            crate::sandbox::lifecycle::cleanup_attempt(
+                Path::new(attempt_path),
+                Path::new(runtime_path),
+                timeout,
+            )?
+        }
+        _ => bail!("{USAGE}"),
+    };
+    println!("{}", serde_json::to_string(&outcome)?);
     Ok(())
 }
 
