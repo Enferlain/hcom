@@ -504,6 +504,29 @@
         ]
       ],
       "disposition": "retain-extension"
+    },
+    {
+      "id": "sandbox-claude-idle-delivery",
+      "contracts": [
+        "openshell-claude-pty-idle-delivery"
+      ],
+      "depends_on": [
+        "sandbox-core-openshell"
+      ],
+      "last_checked_upstream": "de33e31a0cdbba4c5863f7cc050d8b79aa50bcdf",
+      "focused_tests": [
+        [
+          "cargo",
+          "test",
+          "--locked",
+          "--bin",
+          "hcom",
+          "sandbox::",
+          "--",
+          "--test-threads=1"
+        ]
+      ],
+      "disposition": "retain-extension"
     }
   ],
   "contracts": {
@@ -786,6 +809,13 @@
       ],
       "classification_at_base": "fork extension",
       "upstream_difference": "Connects sandbox state to the fork result waiter and compact progress without assigning ownership of those existing contracts to the sandbox patches."
+    },
+    "openshell-claude-pty-idle-delivery": {
+      "behavior": [
+        "Pin managed Claude guests to PTY injection so an authenticated bridge delivery wakes an idle reference worker."
+      ],
+      "classification_at_base": "fork extension",
+      "upstream_difference": "Selects the existing inject delivery mode during managed guest launch. The reference guest works without the native Claude mod."
     }
   }
 }

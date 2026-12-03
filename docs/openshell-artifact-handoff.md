@@ -2,6 +2,15 @@
 
 ## Collect and verify
 
+The guest's incremental bundle must advertise exactly one branch reference
+at the result commit. For a detached guest checkout, create an output ref
+and bundle the range from the launch base.
+
+```sh
+git update-ref refs/heads/hcom-artifact-result HEAD
+git bundle create "$request_bundle_path" "$base_commit..refs/heads/hcom-artifact-result"
+```
+
 On the host, select the accepted completed report event from the correlated
 result wait. Use a sandbox-enabled hcom build and the same host hcom state
 directory as the controller. Check the effective build with `hcom help sandbox`.

@@ -8,6 +8,8 @@ endpoints, and the provider adds only the enforced REST route for
 `api.z.ai:443` for `/usr/local/bin/claude-code`. Policy proposals require
 an operator decision. The wrapper seeds unattended Claude permissions and
 trust for the guest checkout at `/sandbox/hcom-run/checkout`.
+Managed guests use hcom PTY injection for idle delivery, which also works
+with the reference Claude Code version before native mod support.
 [Z.ai Claude Code setup](https://docs.z.ai/devpack/tool/claude)
 
 ## Prepare the guest image

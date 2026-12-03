@@ -215,6 +215,15 @@ fn launch() -> Result<()> {
             cwd: Some(CHECKOUT.into()),
             args,
             initial_prompt: prompt,
+            // Pin managed guests to the qualified PTY delivery path, including
+            // reference images that predate Claude's native delivery mod.
+            env: Some(
+                [(
+                    crate::hooks::claude_mod::DELIVERY_ENV.into(),
+                    "inject".into(),
+                )]
+                .into(),
+            ),
             background: true,
             run_here: Some(false),
             append_reply_handoff: false,

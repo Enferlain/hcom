@@ -1,0 +1,18 @@
+# OpenShell live acceptance
+
+## 8.1 Hermes request, idle delivery, and Git handoff
+
+The December 3 fixture first enrolled a real local Hermes session as an ordinary hcom identity by running `hcom start` from its terminal tool. It used a dedicated Hermes profile and hcom database. Only then did it launch the disposable Linux VM. Hermes Agent reported upstream `d29f6663`. The worker image pinned Claude Code 2.1.263 and Z.ai GLM 5.3 Flash. The CLI, gateway and VM driver were the patched OpenShell 0.1.11 evaluation binaries. The exact runtime fingerprint and a 4 MiB stdin measurement are retained alongside the fixture.
+
+- Request event 14 came from the enrolled Hermes identity and waited in the host outbox while the controller was disabled. Re-enabling the controller woke idle Claude. The receipt recorded `transport=accepted` and `agent_delivery=observed` for the captured worker generation.
+- Claude produced final event 15 for that assignment. The guest transcript reported `glm-5.3-flash`. The correlated wait reported `artifacts_pending` before collection and returned the same final event as ready after Git verification.
+- The result commit was `e457ff1821ce09298bc31de2ca35dcd4c79d6b2e`, based on fixture commit `08af975167abc6bca932ab8a92af616a9fba0e57`. Collection recorded transfer `2e908f58ec2ba2543780351f73dc43033502071c82e74ee13cdd8eaabafcc246`. The Hermes session ID stayed the same, and the host and fixture checkouts kept their HEAD, index hash and worktree status.
+- The test VMs were removed by captured ID and their driver state directories were absent before gateway shutdown.
+
+An earlier attempt reached the Claude PTY but its native idle mod never connected. Managed guest launch now pins PTY injection in the existing launcher. A second attempt proved observed idle delivery and exposed Z.ai `429 [1302]` when both agents' turns overlapped. Retrying once yielded a report, but the collector rejected the fixture's detached-`HEAD` bundle. The successful run serialized the provider turns and advertised one named branch in the incremental bundle.
+
+Local workflow evidence, runtime hashes and exact receipts are under `.patch-artifacts/openshell-section8/run.q0vONy/evidence/`. The relevant records are `workflow.json`, `request-receipt.json` and `final-report.json`.
+
+## Quality gates at the 8.1 checkpoint
+
+The post-fix Linux run passed formatting, 3,041 serial binary tests, 134 integration tests across CLI, messaging, delivery, event observation, progress and results, strict all-target Clippy and a locked build. Three binary tests were opt-in. The live result above covers the named Claude image and Z.ai route. Other guest tool profiles, non-Linux hosts and the remaining multi-worker and fault scenarios need their own evidence.
