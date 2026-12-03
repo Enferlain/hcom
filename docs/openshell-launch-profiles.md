@@ -31,7 +31,9 @@ Preview the selection without provisioning.
 hcom claude --hcom-sandbox coding --headless --dir /path/to/repo
 ```
 
-The first supported launch shape is headless Claude Code on a Linux host.
+The reference launch shape is headless Claude Code on a Linux host.
+The [OpenCode 2 candidate](openshell-opencode-zai/README.md) uses a separate
+profile and requires an initial `--hcom-prompt`.
 Use `--hcom-sandbox-source HEAD` or a full commit ID to select committed
 input, and `--hcom-sandbox-team <id>` to reuse an authorized team. Add
 `--go` to provision. Add `--json` for one handle or error per worker.
@@ -51,16 +53,16 @@ workspace, configuration root, state root, and gateway configuration file.
 The qualification contains the version and digest fingerprint and measured
 stdin allowance. The executable, gateway and workspace must match the launch
 profile. The selected image must provide `/usr/local/bin/hcom` with the
-same bridge protocol as the host, Git on the guest PATH, Claude Code,
+same bridge protocol as the host, Git and the profile's tool on the guest PATH,
 a writable `/sandbox`, and the usual guest PTY devices.
 
 Each batch retains its source bundle, policy SHA-256, runtime and source
 provenance, and per-attempt diagnostics in `$HCOM_DIR/sandbox-runs`. The
 request is durable before guest execution. A successful handle requires
-authenticated enrollment and guest hcom's Claude PTY readiness. If an
-attempt fails after provisioning, use its retained sandbox ID and stage
-to diagnose it. A failed attempt can coexist with successful handles in
-the same batch.
+authenticated enrollment, the exact guest session and its tool-specific
+delivery endpoint. If an attempt fails after provisioning, use its retained
+sandbox ID and stage to diagnose it. A failed attempt can coexist with
+successful handles in the same batch.
 
 On the host, run `hcom sandbox status <canonical-worker>` with the worker
 name from the launch handle. It reports the gateway's current phase for the

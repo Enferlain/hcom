@@ -28,6 +28,7 @@ When sandbox production code changes, extend its pinned range if the new commits
 | sandbox-core-openshell | `sandbox-durable-team-routing`, `sandbox-final-reports-and-artifacts`, `openshell-managed-vm-workers` | messaging, worker-results, native-participation, hermes-extensions |
 | sandbox-fork-integration | `sandbox-fork-result-and-progress-adapters` | sandbox-core-openshell, worker-progress, worker-results |
 | sandbox-claude-idle-delivery | `openshell-claude-pty-idle-delivery` | sandbox-core-openshell |
+| sandbox-opencode-candidate | `openshell-opencode-managed-bootstrap` | sandbox-claude-idle-delivery |
 
 Corrected retained transcript tests also pass upstream's session-scoped tracked search, while exposing four extension gaps: recorded-profile discovery under `--all`, tracked corrupt-database failure reporting, and two partial-error cases under `--all` (including a reached result limit). The local search extension covers those gaps; blank session attribution never broadens to the whole shared database.
 

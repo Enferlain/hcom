@@ -1,0 +1,30 @@
+{
+  "open_code_version": "2.2.6",
+  "openshell_version": "0.1.11",
+  "model": {
+    "provider": "acceptance-zai",
+    "id": "glm-5.3"
+  },
+  "launch": {
+    "sandbox_name": "hcom-dafdfcbac0f84b",
+    "launch_nonce": "dafdfcbac0f84b7aa79587532dcf4b89",
+    "gateway": "section83",
+    "workspace": "default",
+    "sandbox_id": "48599192-84fc-4a50-8ebb-26a9a2e439ab",
+    "worker": "opencode.98be2b22",
+    "generation": "bbd48d62-ca7b-4ff9-a115-9ad5693c2d84",
+    "request_event": 3,
+    "stage": "ready",
+    "error": null
+  },
+  "provider_failure": {
+    "source": "guest OpenCode session_message idle record",
+    "outcome": "failed",
+    "error_type": "provider.quota",
+    "http_status": 429,
+    "provider_code": "1308",
+    "message": "Usage limit reached for 5 hour. Your limit will reset at 2026-12-04 07:10:42"
+  },
+  "correlated_final": null,
+  "artifact": null
+}

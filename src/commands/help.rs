@@ -1147,7 +1147,9 @@ fn generate_tool_help(spec: &crate::integration_spec::IntegrationSpec) -> String
         "    {:<29}{}",
         "--device <name>", "Launch on a remote relay device"
     ));
-    if spec.tool == crate::tool::Tool::Claude && cfg!(target_os = "linux") {
+    if cfg!(target_os = "linux")
+        && crate::sandbox::launch_profile::GuestTool::from_tool(spec.tool).is_ok()
+    {
         for (flag, desc) in [
             (
                 "--hcom-sandbox <profile>",

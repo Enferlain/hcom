@@ -26,9 +26,11 @@ The first run saw a directory snapshot attached before the second worker registe
 
 The [canonical 8.2 workflow](openshell-live-evidence/evidence82/workflow.json) retains both delivery receipts, the A-to-B staging receipt, cleanup results, and the harness preservation assertions. The [retained evidence](openshell-live-evidence/evidence82/) also includes the correlated ledger entries and the original base and result bundles so the diff can be checked independently. The [failed-attempt records](openshell-live-evidence/failed/) retain the earlier fixture snapshots and diagnostics.
 
-## 8.3 Executable preflight
+## 8.3 Executable preflight and candidate launch
 
-Codex CLI 0.163.0, OMP 18.12.6 and OpenCode 2.2.6 ran their version commands in a provider-free OpenShell VM. A separate local OCI smoke check started the packaged Hermes executable from `d29f6663` with networking disabled. Managed profile preview still rejects all four tool selections before launch. The managed launch, live inference, delivery and artifact checks for those tools are pending.
+Codex CLI 0.163.0, OMP 18.12.6 and OpenCode 2.2.6 ran their version commands in a provider-free OpenShell VM. A separate local OCI smoke check started the packaged Hermes executable from `d29f6663` with networking disabled. These executable checks establish preflight only. Codex, OMP and Hermes still need managed profiles and live qualification.
+
+OpenCode 2.2.6 returned the expected GLM 5.3 response in a standalone VM provider probe. The [managed OpenCode candidate](openshell-opencode-zai/README.md) reached session and plugin readiness with a durable initial assignment. An earlier no-prompt attempt timed out without a session. Another attempt selected OpenCode's default model after the VM discarded the image environment config. Installing the secret-free config in the guest home selected GLM 5.3. Z.ai then returned `429 [1308]` for its five-hour usage limit. Idle delivery, exact final correlation and Git handoff are still pending for OpenCode. All captured VM IDs and driver state directories were absent after cleanup. [OpenCode records](openshell-live-evidence/evidence83-opencode/)
 
 Evidence is under `.patch-artifacts/openshell-section8/run.q0vONy/evidence83/`, including `vm-binaries.log` and `hermes-version.log`.
 

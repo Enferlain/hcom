@@ -1,0 +1,68 @@
+{
+  "no_initial_assignment": {
+    "handle": {
+      "sandbox_name": "hcom-71ba7dff7b5948",
+      "launch_nonce": "71ba7dff7b5948d29db657a93e638e76",
+      "gateway": "section83",
+      "workspace": "default",
+      "sandbox_id": "b26d7954-ad64-40ff-8a0c-2d8728ca3ef8",
+      "worker": "opencode.c210f873",
+      "generation": "c74896d4-8e6a-4cba-89b8-7a6d61549e99",
+      "request_event": null,
+      "stage": "guest PTY readiness",
+      "error": "OpenShell guest-pty probe timed out"
+    },
+    "local_status": "ready_observed",
+    "session_bound": false,
+    "notify_kinds": [
+      "inject",
+      "pty"
+    ],
+    "cleanup": [
+      {
+        "stage": "cleanup",
+        "sandbox_id": "859ea350-510c-47f0-a74b-57db470efc41",
+        "state_removed": true
+      },
+      {
+        "stage": "cleanup",
+        "sandbox_id": "b26d7954-ad64-40ff-8a0c-2d8728ca3ef8",
+        "state_removed": true
+      }
+    ]
+  },
+  "image_environment_only": {
+    "handle": {
+      "sandbox_name": "hcom-8b8e66edb21244",
+      "launch_nonce": "8b8e66edb212448997e6c1104e2da23f",
+      "gateway": "section83",
+      "workspace": "default",
+      "sandbox_id": "cd107a70-0b4e-4450-814a-5ccd8fea9168",
+      "worker": "opencode.84ce66aa",
+      "generation": "12e313c6-2b11-4362-9b47-ff41f26d5c7f",
+      "request_event": 3,
+      "stage": "ready",
+      "error": null
+    },
+    "profile_env_in_sandbox_exec": false,
+    "observed_model": {
+      "provider": "opencode",
+      "id": "big-pickle"
+    },
+    "idle_outcome": "failed",
+    "tokens_input": 0,
+    "tokens_output": 0,
+    "cleanup": [
+      {
+        "stage": "cleanup",
+        "sandbox_id": "467166b8-2f6c-4a61-9dce-dd9a12bd6ba5",
+        "state_removed": true
+      },
+      {
+        "stage": "cleanup",
+        "sandbox_id": "cd107a70-0b4e-4450-814a-5ccd8fea9168",
+        "state_removed": true
+      }
+    ]
+  }
+}

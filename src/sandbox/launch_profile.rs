@@ -10,6 +10,8 @@ use std::{
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 
+use crate::tool::Tool;
+
 use super::openshell::{validate_arg_label, validate_routable_name};
 use super::protocol::{validate_identifier, validate_transfer_id};
 
@@ -23,7 +25,7 @@ pub(crate) struct LaunchProfile {
     pub image: String,
     pub policy: PathBuf,
     pub providers: Vec<String>,
-    pub guest_tool: String,
+    pub guest_tool: GuestTool,
     pub guest_args: Vec<String>,
     #[serde(default)]
     pub guest_env: BTreeMap<String, String>,
@@ -31,6 +33,62 @@ pub(crate) struct LaunchProfile {
     pub vm: VmLimits,
     pub provision_timeout_secs: u64,
     pub runtime: Option<PathBuf>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum GuestTool {
+    #[default]
+    Claude,
+    OpenCode,
+}
+
+impl GuestTool {
+    pub(crate) fn from_tool(tool: Tool) -> Result<Self> {
+        match tool {
+            Tool::Claude => Ok(Self::Claude),
+            Tool::OpenCode => Ok(Self::OpenCode),
+            _ => anyhow::bail!("sandbox launch currently supports Claude Code and OpenCode only"),
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(super) fn is_claude(&self) -> bool {
+        *self == Self::Claude
+    }
+
+    pub(crate) fn tool(self) -> Tool {
+        match self {
+            Self::Claude => Tool::Claude,
+            Self::OpenCode => Tool::OpenCode,
+        }
+    }
+
+    pub(crate) fn validate_launch(
+        self,
+        args: &[String],
+        system_prompt: Option<&str>,
+    ) -> Result<()> {
+        let tool = self.tool().into();
+        ensure!(
+            !crate::commands::launch::is_background_from_args(&tool, args),
+            "sandbox launch requires the Claude PTY; --print is unsupported"
+        );
+        ensure!(
+            self == Self::Claude || system_prompt.is_none(),
+            "OpenCode sandbox launch does not support --hcom-system-prompt"
+        );
+        ensure!(
+            self != Self::OpenCode
+                || !args
+                    .iter()
+                    .any(|arg| arg == "--server" || arg.starts_with("--server=")),
+            "--server is not supported with managed OpenCode"
+        );
+        let errors = crate::launcher::validate_tool_args(&tool, args);
+        ensure!(errors.is_empty(), "{}", errors.join("\n"));
+        Ok(())
+    }
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -122,12 +180,8 @@ impl LaunchProfile {
         );
         validate_transfer_id(digest).context("invalid sandbox image digest")?;
         ensure!(
-            self.guest_tool == "claude",
-            "sandbox profile must select the Claude guest tool"
-        );
-        ensure!(
             self.providers.len() <= 1,
-            "Claude sandbox profiles support one Z.ai provider binding"
+            "sandbox profiles support at most one provider binding"
         );
         for provider in &self.providers {
             validate_arg_label(provider).context("invalid sandbox provider reference")?;

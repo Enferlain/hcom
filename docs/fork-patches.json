@@ -527,6 +527,37 @@
         ]
       ],
       "disposition": "retain-extension"
+    },
+    {
+      "id": "sandbox-opencode-candidate",
+      "contracts": [
+        "openshell-opencode-managed-bootstrap"
+      ],
+      "depends_on": [
+        "sandbox-claude-idle-delivery"
+      ],
+      "last_checked_upstream": "de33e31a0cdbba4c5863f7cc050d8b79aa50bcdf",
+      "focused_tests": [
+        [
+          "cargo",
+          "test",
+          "--locked",
+          "--test",
+          "cli_smoke",
+          "sandbox_launch_selects_profile_before_host_preflight"
+        ],
+        [
+          "cargo",
+          "test",
+          "--locked",
+          "--bin",
+          "hcom",
+          "sandbox::",
+          "--",
+          "--test-threads=1"
+        ]
+      ],
+      "disposition": "retain-extension"
     }
   ],
   "contracts": {
@@ -816,6 +847,15 @@
       ],
       "classification_at_base": "fork extension",
       "upstream_difference": "Selects the existing inject delivery mode during managed guest launch. The reference guest works without the native Claude mod."
+    },
+    "openshell-opencode-managed-bootstrap": {
+      "behavior": [
+        "Bind the selected OpenCode profile to the requested tool and its exact Z.ai provider rule.",
+        "Require an explicit initial assignment for the managed OpenCode 2 candidate and wait for its session and native plugin endpoint.",
+        "Preserve the Claude guest task encoding for existing reference images."
+      ],
+      "classification_at_base": "fork extension",
+      "upstream_difference": "Adds an opt-in OpenCode profile to the managed OpenShell bootstrap. Live result and artifact qualification are tracked in section 8.3."
     }
   }
 }

@@ -2766,6 +2766,47 @@ guest_env = { LANG = "C.UTF-8", TZ = "Etc/UTC" }
     let (code, _, err) = h.run(["claude", "--hcom-sandbox", "coding", "--headless", "--go"]);
     assert_ne!(code, 0);
     assert!(err.contains("requires a qualified runtime file"), "{err}");
+    let (code, _, err) = h.run(["opencode", "--hcom-sandbox", "coding", "--headless"]);
+    assert_ne!(code, 0);
+    assert!(
+        err.contains("selects claude, but the launch requested opencode"),
+        "{err}"
+    );
+    std::fs::write(
+        &profile,
+        config.replace("guest_tool = \"claude\"", "guest_tool = \"opencode\""),
+    )
+    .unwrap();
+    let (code, _, err) = h.run(["opencode", "--hcom-sandbox", "coding", "--headless", "--go"]);
+    assert_ne!(code, 0);
+    assert!(err.contains("requires --hcom-prompt"), "{err}");
+    let (code, _, err) = h.run([
+        "opencode",
+        "--hcom-sandbox",
+        "coding",
+        "--headless",
+        "--hcom-prompt",
+        "Fixture",
+        "--server=http://localhost:3333",
+        "--go",
+    ]);
+    assert_ne!(code, 0);
+    assert!(err.contains("--server is not supported"), "{err}");
+    let (code, out, err) = h.run([
+        "opencode",
+        "--hcom-sandbox",
+        "coding",
+        "--headless",
+        "--hcom-prompt",
+        "Fixture",
+        "--json",
+    ]);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&out).unwrap()["location"],
+        "openshell"
+    );
+    std::fs::write(&profile, config).unwrap();
     for (args, expected) in [
         (
             vec!["claude", "--hcom-sandbox", "coding"],
@@ -2773,7 +2814,7 @@ guest_env = { LANG = "C.UTF-8", TZ = "Etc/UTC" }
         ),
         (
             vec!["agy", "--hcom-sandbox", "coding", "--headless"],
-            "Claude Code only",
+            "Claude Code and OpenCode only",
         ),
         (
             vec![

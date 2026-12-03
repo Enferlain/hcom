@@ -1,0 +1,29 @@
+{
+  "enabled_providers": [
+    "acceptance-zai"
+  ],
+  "provider": {
+    "acceptance-zai": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Acceptance Z.ai",
+      "options": {
+        "baseURL": "https://api.z.ai/api/coding/paas/v4",
+        "apiKey": "{env:ZAI_API_KEY}"
+      },
+      "models": {
+        "glm-5.3": {
+          "name": "GLM 5.3",
+          "limit": {
+            "context": 200000,
+            "output": 4096
+          }
+        }
+      }
+    }
+  },
+  "model": "acceptance-zai/glm-5.3",
+  "small_model": "acceptance-zai/glm-5.3",
+  "permission": "allow",
+  "share": "disabled",
+  "autoupdate": false
+}

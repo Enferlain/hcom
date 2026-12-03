@@ -3,7 +3,11 @@ use std::{path::Path, time::Instant};
 use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
 
-use crate::sandbox::{guest_launch, launch_profile::LaunchProfile, provision::remaining};
+use crate::sandbox::{
+    guest_launch,
+    launch_profile::{GuestTool, LaunchProfile},
+    provision::remaining,
+};
 
 use super::{Adapter, ROUTE_LOOKUP_TIMEOUT, probe, validate_routable_name};
 
@@ -135,14 +139,14 @@ impl Adapter {
         &self,
         route: &Created,
         nonce: &str,
-        zai: bool,
+        provider_tool: Option<GuestTool>,
     ) -> Result<()> {
         let confirmed = self.owned_ready(route, nonce)?;
         super::provider::check_network_policy(
             confirmed
                 .policy
                 .context("OpenShell did not report the effective policy")?,
-            zai,
+            provider_tool,
         )
     }
 

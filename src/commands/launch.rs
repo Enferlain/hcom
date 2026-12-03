@@ -340,7 +340,7 @@ fn select_sandbox(
     global_flags: &GlobalFlags,
     tool_args: Vec<String>,
 ) -> Result<i32> {
-    use crate::sandbox::launch_profile::LaunchProfile;
+    use crate::sandbox::launch_profile::{GuestTool, LaunchProfile};
     let name = flags.sandbox.as_deref().ok_or_else(|| {
         anyhow::anyhow!("--hcom-sandbox-source and --hcom-sandbox-team require --hcom-sandbox")
     })?;
@@ -353,10 +353,7 @@ fn select_sandbox(
         flags.run_here != Some(true) && flags.terminal.is_none() && flags.device.is_none(),
         "sandbox launch does not support --run-here, --terminal, or --device"
     );
-    anyhow::ensure!(
-        matches!(tool.as_str(), "claude" | "claude-pty"),
-        "sandbox launch currently supports Claude Code only"
-    );
+    let guest_tool = GuestTool::from_tool(tool.tool())?;
     if let Some(source) = &flags.sandbox_source {
         anyhow::ensure!(
             source == "HEAD"
@@ -376,9 +373,21 @@ fn select_sandbox(
         name,
     )?;
     anyhow::ensure!(
-        !args_contain_any(&tool_args, &["-p", "--print"])
-            && !args_contain_any(&profile.guest_args, &["-p", "--print"]),
-        "sandbox launch requires the Claude PTY; --print is unsupported"
+        guest_tool == profile.guest_tool,
+        "sandbox profile {name} selects {}, but the launch requested {}",
+        profile.guest_tool.tool().as_str(),
+        tool.base_tool()
+    );
+    let mut guest_args = profile.guest_args.clone();
+    guest_args.extend(tool_args.iter().cloned());
+    guest_tool.validate_launch(&guest_args, flags.system_prompt.as_deref())?;
+    anyhow::ensure!(
+        guest_tool != GuestTool::OpenCode
+            || flags
+                .initial_prompt
+                .as_deref()
+                .is_some_and(|text| !text.trim().is_empty()),
+        "OpenCode sandbox launch requires --hcom-prompt to create its session"
     );
     if global_flags.go {
         #[cfg(target_os = "linux")]

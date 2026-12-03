@@ -1,0 +1,21 @@
+[
+  {
+    "test": "gateway-ready"
+  },
+  {
+    "test": "provider-probe",
+    "expected_reply": true,
+    "model": "glm-5.3",
+    "exit_status": 0,
+    "version": "2.2.6"
+  },
+  {
+    "test": "cleanup",
+    "sandbox_id": "e28f6476-c17b-4eb5-a191-bb1dbd34f08a",
+    "state_removed": true
+  },
+  {
+    "test": "gateway-stopped",
+    "returncode": 0
+  }
+]

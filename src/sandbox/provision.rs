@@ -18,7 +18,6 @@ use crate::{
     db::HcomDb,
     messages::{MessageEnvelope, MessageIntent},
     shared::SenderIdentity,
-    tool::Tool,
 };
 
 use super::{
@@ -132,16 +131,17 @@ pub(crate) fn launch(profile: LaunchProfile, request: Request<'_>) -> Result<Bat
     );
     let adapter = Adapter::preflight(runtime.profile.clone(), &runtime.qualification)?;
     adapter.verify_launch_capabilities()?;
-    adapter.verify_launch_provider(&profile.providers)?;
+    adapter.verify_launch_provider(&profile.providers, profile.guest_tool)?;
     let mut args = profile.guest_args.clone();
     args.extend(request.tool_args.iter().cloned());
     let task = Task {
+        guest_tool: profile.guest_tool,
         args,
         system_prompt: request.system_prompt.clone(),
         timeout_seconds: profile.provision_timeout_secs,
     };
     guest_launch::validate_task(&task)?;
-    let alias = request.alias.unwrap_or("claude");
+    let alias = request.alias.unwrap_or(profile.guest_tool.tool().as_str());
     super::directory::validate_worker_alias(alias)?;
     let db = HcomDb::open()?;
     let launch_context = crate::shared::HcomContext::from_os();
@@ -322,8 +322,11 @@ fn provision_worker(
     attempt.sandbox_id = Some(route.id.clone());
     attempt.stage = "effective network policy";
     replace_attempt(p.worker_dir, attempt)?;
-    p.adapter
-        .verify_launch_policy(&route, p.nonce, !p.profile.providers.is_empty())?;
+    p.adapter.verify_launch_policy(
+        &route,
+        p.nonce,
+        (!p.profile.providers.is_empty()).then_some(p.profile.guest_tool),
+    )?;
     attempt.stage = "guest identity";
     replace_attempt(p.worker_dir, attempt)?;
     let exec = |operation: &str, args: &[&str]| {
@@ -353,7 +356,7 @@ fn provision_worker(
         p.team,
         p.access,
         p.alias,
-        Tool::Claude,
+        p.profile.guest_tool.tool(),
         Placement {
             gateway: &p.profile.gateway,
             workspace: &route.workspace,
@@ -446,7 +449,7 @@ fn provision_worker(
         serde_json::from_slice(&exec("guest-pty", &[guest_launch::COMMAND, "launch"])?)?;
     ensure!(
         result["ready"] == true,
-        "guest Claude PTY did not report readiness"
+        "guest worker PTY did not report readiness"
     );
     attempt.stage = "ready";
     Ok(())

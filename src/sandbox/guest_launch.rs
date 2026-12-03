@@ -1,4 +1,4 @@
-//! Prepare a private guest identity before opening the bridge or running Claude.
+//! Prepare a private guest identity before opening the bridge or launching a worker.
 
 use std::{
     path::Path,
@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     bridge::{LocalWorker, initial_prompt, read_manifest},
+    launch_profile::GuestTool,
     provision::read_json,
     store::Store,
 };
@@ -39,6 +40,9 @@ pub(super) struct Identity {
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Task {
+    // Preserve the original task wire format for existing Claude images.
+    #[serde(default, skip_serializing_if = "GuestTool::is_claude")]
+    pub guest_tool: GuestTool,
     pub args: Vec<String>,
     pub system_prompt: Option<String>,
     pub timeout_seconds: u64,
@@ -117,12 +121,8 @@ pub(super) fn validate_task(task: &Task) -> Result<()> {
         serde_json::to_vec(task)?.len() <= 128 * 1024,
         "sandbox guest arguments exceed 128 KiB"
     );
-    let tool = launcher::LaunchTool::from_str("claude")?;
-    ensure!(
-        !crate::commands::launch::is_background_from_args(&tool, &task.args),
-        "sandbox launch requires the Claude PTY; --print is unsupported"
-    );
-    Ok(())
+    task.guest_tool
+        .validate_launch(&task.args, task.system_prompt.as_deref())
 }
 
 fn launch() -> Result<()> {
@@ -198,8 +198,8 @@ fn launch() -> Result<()> {
         updated == 1,
         "prepared sandbox guest placeholder is unavailable"
     );
-    // Launch through hcom's ordinary detached Claude PTY backend. The only
-    // launch arguments are the approved profile and explicit invocation.
+    // Launch through the ordinary detached backend with the approved profile
+    // arguments and explicit invocation.
     let mut args = task.args;
     if let Some(system_prompt) = task.system_prompt {
         crate::hooks::runtime::insert_before_separator(
@@ -207,23 +207,27 @@ fn launch() -> Result<()> {
             ["--append-system-prompt".into(), system_prompt],
         );
     }
+    let launch_tool = match task.guest_tool {
+        GuestTool::Claude => launcher::LaunchTool::CLAUDE_PTY,
+        GuestTool::OpenCode => task.guest_tool.tool().into(),
+    };
+    // Preserve PTY delivery for reference images predating Claude's native mod.
+    let env = (task.guest_tool == GuestTool::Claude).then(|| {
+        [(
+            crate::hooks::claude_mod::DELIVERY_ENV.into(),
+            "inject".into(),
+        )]
+        .into()
+    });
     let started = launcher::launch(
         &db,
         LaunchParams {
-            tool: "claude-pty".into(),
+            tool: launch_tool.as_str().into(),
             name: Some(worker.name.clone()),
             cwd: Some(CHECKOUT.into()),
             args,
             initial_prompt: prompt,
-            // Pin managed guests to the qualified PTY delivery path, including
-            // reference images that predate Claude's native delivery mod.
-            env: Some(
-                [(
-                    crate::hooks::claude_mod::DELIVERY_ENV.into(),
-                    "inject".into(),
-                )]
-                .into(),
-            ),
+            env,
             background: true,
             run_here: Some(false),
             append_reply_handoff: false,
@@ -232,11 +236,15 @@ fn launch() -> Result<()> {
     )?;
     ensure!(
         started.launched == 1 && started.failed == 0,
-        "guest Claude PTY launch failed"
+        "guest worker PTY launch failed"
     );
     // A worker can already be processing its assigned prompt before the
     // normal empty-prompt readiness event. Require the exact session binding
     // and delivery endpoint, which are independent of provider latency.
+    let delivery_kind = match task.guest_tool {
+        GuestTool::Claude => "inject",
+        GuestTool::OpenCode => "plugin",
+    };
     loop {
         let row = db
             .get_instance_full(&worker.name)?
@@ -247,17 +255,18 @@ fn launch() -> Result<()> {
         );
         ensure!(
             row.status_context != "launch_failed" && !row.status_context.starts_with("exit:"),
-            "guest Claude PTY exited before readiness"
+            "guest worker PTY exited before readiness"
         );
-        if row.session_id.is_some()
+        if row.tool == task.guest_tool.tool().as_str()
+            && row.session_id.is_some()
             && matches!(row.status.as_str(), "active" | "listening")
-            && db.has_notify_endpoint(&worker.name)
+            && db.has_notify_endpoint_kind(&worker.name, delivery_kind)
         {
             break;
         }
         ensure!(
             Instant::now() < deadline,
-            "guest Claude PTY did not bind a session and delivery endpoint"
+            "guest worker PTY did not bind a session and delivery endpoint"
         );
         thread::sleep(Duration::from_millis(100));
     }
@@ -505,4 +514,27 @@ fn probe_worker(nonce: &str) -> Result<()> {
     out.write_all(auth.as_ref())?;
     out.write_all(&body)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn guest_task_preserves_legacy_claude_wire_format() {
+        let legacy = serde_json::json!({
+            "args": [], "system_prompt": null, "timeout_seconds": 180
+        });
+        let mut task: Task = serde_json::from_value(legacy.clone()).unwrap();
+        assert_eq!(task.guest_tool, GuestTool::Claude);
+        assert_eq!(serde_json::to_value(&task).unwrap(), legacy);
+
+        task.guest_tool = GuestTool::OpenCode;
+        let encoded = serde_json::to_value(&task).unwrap();
+        assert_eq!(encoded["guest_tool"], "opencode");
+        assert_eq!(
+            serde_json::from_value::<Task>(encoded).unwrap().guest_tool,
+            GuestTool::OpenCode
+        );
+    }
 }

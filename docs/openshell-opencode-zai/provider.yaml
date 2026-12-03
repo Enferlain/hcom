@@ -1,0 +1,19 @@
+id: zai-opencode
+display_name: Z.ai GLM through OpenCode
+category: agent
+inference_capable: true
+credentials:
+  - name: ZAI_API_KEY
+    description: Z.ai Coding Plan API token
+    env_vars: [ZAI_API_KEY]
+    required: true
+    auth_style: bearer
+    header_name: Authorization
+endpoints:
+  - host: api.z.ai
+    port: 443
+    protocol: rest
+    access: read-write
+    enforcement: enforce
+binaries:
+  - /usr/local/bin/opencode

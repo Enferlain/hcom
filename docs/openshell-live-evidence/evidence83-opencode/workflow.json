@@ -1,0 +1,23 @@
+[
+  {
+    "stage": "runtime-stdin",
+    "bytes": 4194304
+  },
+  {
+    "stage": "cleanup",
+    "sandbox_id": "ee9c9ec0-1b24-46c6-8aee-599f1a798876",
+    "state_removed": true
+  },
+  {
+    "stage": "opencode-ready",
+    "worker": "opencode.98be2b22",
+    "sandbox_id": "48599192-84fc-4a50-8ebb-26a9a2e439ab",
+    "generation": "bbd48d62-ca7b-4ff9-a115-9ad5693c2d84",
+    "image": "localhost/hcom-section83-opencode@sha256:a137d526b0dcf9954034669c0b35230f25b3381b7851c2dc032ac0b60850c5a1"
+  },
+  {
+    "stage": "cleanup",
+    "sandbox_id": "48599192-84fc-4a50-8ebb-26a9a2e439ab",
+    "state_removed": true
+  }
+]
