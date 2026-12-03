@@ -203,7 +203,8 @@ impl Store<'_> {
                  ON CONFLICT(route) DO UPDATE
                  SET epoch = excluded.epoch, last_seen = excluded.last_seen,
                      monotonic_seen = excluded.monotonic_seen, connection_state = 0,
-                     activity = COALESCE(excluded.activity, activity),
+                     activity = CASE WHEN excluded.epoch = sandbox_bridge_activity.epoch
+                         THEN COALESCE(excluded.activity, activity) ELSE excluded.activity END,
                      last_sequence = excluded.last_sequence
                  WHERE excluded.epoch >= sandbox_bridge_activity.epoch",
                 params![

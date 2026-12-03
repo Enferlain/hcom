@@ -26,3 +26,34 @@ pub fn parse_first_json_line(stdout: &str) -> Value {
         .unwrap_or_else(|| panic!("expected JSON line in output:\n{stdout}"));
     serde_json::from_str(line).unwrap_or_else(|e| panic!("invalid JSON line '{line}': {e}"))
 }
+
+#[cfg(target_os = "linux")]
+pub fn seed_sandbox_worker(h: &Hcom) -> (&'static str, String) {
+    let (code, _, stderr) = h.run(["sandbox", "controller", "stop"]);
+    assert_eq!(code, 0, "stderr={stderr}");
+    let conn = db(h);
+    let name = "worker.realm";
+    conn.execute(
+        "INSERT INTO sandbox_teams VALUES ('team', 'realm', NULL, NULL, 'token')",
+        [],
+    )
+    .unwrap();
+    // The ledger uses the production binding serialization as its route key.
+    let incarnation = uuid::Uuid::new_v4();
+    let binding = format!(
+        r#"{{"team":"team","sandbox":"vm","worker":{{"worker":"{name}","generation":"generation","incarnation":"{incarnation}"}}}}"#
+    );
+    conn.execute(
+        "INSERT INTO sandbox_workers
+         VALUES ('generation', 'team', 'worker', ?1, ?2, 'gateway', 'workspace', 0)",
+        rusqlite::params![name, binding],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO instances(name, created_at, status, origin_device_id)
+         VALUES (?1, 1, 'active', 'openshell:generation')",
+        [name],
+    )
+    .unwrap();
+    (name, binding)
+}

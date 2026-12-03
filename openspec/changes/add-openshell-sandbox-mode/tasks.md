@@ -54,7 +54,7 @@ These are implementation and qualification tasks, not work completed by the plan
 
 ## 7. Downstream adapters and upstream application
 
-- [ ] 7.1 Add a separately identifiable adapter for sandbox-aware `events --result-from` and compact progress; verify strict final-result matching for sandbox bindings and unchanged ordinary-worker result waits with `worker_results` and `worker_progress` tests.
+- [x] 7.1 Add a separately identifiable adapter for sandbox-aware `events --result-from` and compact progress; verify strict final-result matching for sandbox bindings and unchanged ordinary-worker result waits with `worker_results` and `worker_progress` tests.
 - [ ] 7.2 Update `docs/fork-patches.json`, `docs/fork-patches.md`, and relevant checks for the new optional sandbox contracts, narrowly replacing the current no-isolation scope for this feature; verify `python3 scripts/fork-check.py --verify-series` and record actual core/OpenShell/fork-adapter dependencies. Do not modify earlier contract ownership.
 - [ ] 7.3 Apply the core/OpenShell portion to an isolated source snapshot of recorded upstream `de33e31a0cdbba4c5863f7cc050d8b79aa50bcdf` using this repository's Git objects; build and run its sandbox and ordinary launch/message checks without the fork progress/results/approval patches. Record required extra hooks or conflicts honestly; independent stacking is preferred, not a reason to weaken the contracts or import older hcom plans.
 

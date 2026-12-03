@@ -72,6 +72,60 @@ pub(super) fn placement(conn: &rusqlite::Connection, worker: &Worker) -> Result<
     })
 }
 
+pub(crate) struct ActivitySnapshot {
+    pub run_state: Option<String>,
+    pub activity: Option<String>,
+}
+
+/// Read run state and current authenticated bridge activity for one binding.
+pub(crate) fn activity_snapshot(
+    db: &HcomDb,
+    expected: &Worker,
+) -> Result<Option<ActivitySnapshot>> {
+    use rusqlite::OptionalExtension;
+
+    let view = db.conn().unchecked_transaction()?;
+    let origin = &expected.binding.worker;
+    let Some(current) = directory::current_worker(&view, &origin.worker)? else {
+        return Ok(None);
+    };
+    if &current != expected {
+        return Ok(None);
+    }
+    let projection: Option<String> = view
+        .query_row(
+            "SELECT origin_device_id FROM instances WHERE name = ?1",
+            [&origin.worker],
+            |row| row.get::<_, Option<String>>(0),
+        )
+        .optional()?
+        .flatten();
+    ensure!(
+        projection.as_deref() == Some(&format!("{PROJECTION_PREFIX}{}", origin.generation)),
+        "sandbox projection no longer matches its owned generation"
+    );
+    let run_state = view
+        .query_row(
+            "SELECT state FROM sandbox_controller_work WHERE run_key = ?1",
+            [&origin.generation],
+            |row| row.get(0),
+        )
+        .optional()?;
+    let placement = placement(&view, &current)?;
+    let activity = if placement.connection() == "connected" {
+        placement.bridge["last_activity"]
+            .as_str()
+            .map(str::to_owned)
+    } else {
+        None
+    };
+    view.commit()?;
+    Ok(Some(ActivitySnapshot {
+        run_state,
+        activity,
+    }))
+}
+
 /// Check active ownership first. Also recognize stale projections so a missing
 /// route or retired generation cannot cause a host file or port fallback.
 pub(crate) fn is_sandbox(db: &HcomDb, name: &str) -> Result<bool> {
@@ -253,6 +307,15 @@ mod tests {
         old.record_bridge_observation(binding, 1, None, false, Some(Activity::Active))
             .unwrap();
         let new = store.attach_bridge(binding, 2).unwrap();
+        new.record_bridge_observation(binding, 2, None, false, None)
+            .unwrap();
+        assert!(
+            activity_snapshot(&db, &worker)
+                .unwrap()
+                .unwrap()
+                .activity
+                .is_none()
+        );
         new.record_bridge_observation(binding, 2, None, false, Some(Activity::Listening))
             .unwrap();
         assert!(

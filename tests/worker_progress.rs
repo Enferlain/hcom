@@ -260,3 +260,44 @@ fn compact_progress_stream_schema_and_deduplication() {
         "file activity record expected: {stdout}"
     );
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn compact_sandbox_stream_uses_the_owned_snapshot_instead_of_local_events() {
+    let h = Hcom::new();
+    let (name, _) = event_fixture::seed_sandbox_worker(&h);
+    let conn = db(&h);
+    conn.execute(
+        "INSERT INTO sandbox_controller_work(run_key, state, artifact_pending)
+         VALUES ('generation', 'stopped', 0)",
+        [],
+    )
+    .unwrap();
+    drop(conn);
+    seed_test_event(
+        &h,
+        "status",
+        name,
+        json!({"status": "active", "context": "tool:Edit", "detail": "private.txt"}),
+    );
+    let (code, stdout, stderr) = h.run([
+        "events",
+        "stream",
+        "--follow",
+        name,
+        "--compact",
+        "--after-id",
+        "0",
+        "--timeout",
+        "1",
+    ]);
+    assert_eq!(code, 0, "stderr={stderr}");
+    assert_eq!(stdout.lines().count(), 1, "{stdout}");
+    let record = event_fixture::parse_first_json_line(&stdout);
+    assert_eq!(record["generation"], "generation");
+    assert_eq!(record["cursor"], 0);
+    assert_eq!(
+        record["activity"],
+        json!({"type": "phase", "phase": "stopped"})
+    );
+}

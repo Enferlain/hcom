@@ -121,6 +121,19 @@ Output is capped at 64 KiB, and terminal control characters are escaped.
 Unavailable resources report an error. Views leave controller forwarding
 state untouched.
 
+In the fork, use `hcom events stream --follow <worker> --compact --after-id <cursor>`
+to observe the captured worker generation. It emits live phase snapshots and,
+with `--heartbeat <seconds>`, quiet heartbeats while the phase is known.
+Provisioning and stop come from the host run record. Running activity requires
+a current authenticated bridge observation. Snapshots retain the supplied
+cursor and carry no file, command, or message payload. Use the ordinary event interface to replay durable events from a saved cursor.
+
+Use `hcom events --wait <seconds> --after-id <cursor> --thread <thread> --result-from <worker>`
+to await the durable final report. Capture the cursor before sending the
+request and use the exact worker name. The cursor and thread must identify
+one assignment. Required artifacts must be available before the wait succeeds.
+Artifact state changes are picked up on the next bounded poll.
+
 The VM fields set per-worker ceilings for the qualified gateway allocation.
 The provisioning deadline is per worker and must be between 1 and 1800
 seconds. The optional guest environment accepts `LANG`, `LC_ALL`, and `TZ`.

@@ -59,6 +59,7 @@ struct EventsStreamOptions<'a> {
     instance_name: Option<&'a str>,
     generation_follow: Option<WorkerGenerationFollow>,
     compact: Option<CompactStreamConfig>,
+    sandbox_follow: Option<sandbox_adapter::CompactFollow>,
 }
 
 fn write_and_flush_record_to<W: Write>(writer: &mut W, line: &str) -> std::io::Result<()> {
@@ -99,6 +100,7 @@ fn events_stream_to<W: Write>(
         instance_name,
         mut generation_follow,
         compact,
+        mut sandbox_follow,
     } = options;
 
     if let Some(follow) = generation_follow.as_ref() {
@@ -160,6 +162,7 @@ fn events_stream_to<W: Write>(
             // stdout remains a closed progress union: report reset through
             // stderr and the nonzero exit instead of inventing an activity.
             if compact_classifier.is_none()
+                && sandbox_follow.is_none()
                 && let Err(error) = write_and_flush_record_to(writer, "{\"db_reset\":true}")
             {
                 if error.kind() == std::io::ErrorKind::BrokenPipe {
@@ -173,34 +176,70 @@ fn events_stream_to<W: Write>(
             return 1;
         }
 
-        match listener.drain_new_events(filter_query) {
-            Ok(events) => {
-                for event in events {
-                    if interrupted.load(Ordering::Relaxed) {
-                        return 0;
-                    }
-                    let disposition = generation_follow
-                        .as_mut()
-                        .map_or(GenerationEventDisposition::Observe, |follow| {
-                            follow.classify(&event)
-                        });
-                    if disposition == GenerationEventDisposition::Ignore {
-                        continue;
-                    }
-                    if disposition == GenerationEventDisposition::Terminate {
-                        eprintln!(
-                            "Warning: followed worker generation cannot be safely correlated at \
+        if let Some(follow) = sandbox_follow.as_mut() {
+            let (record, stopped) = match follow.poll(db) {
+                Ok(sample) => sample,
+                Err(error) => {
+                    eprintln!("Error: failed to read sandbox progress: {error:#}");
+                    return 2;
+                }
+            };
+            if let Some(record) = record
+                && let Err(error) = write_compact_record_to(writer, &record)
+            {
+                if error.kind() == std::io::ErrorKind::BrokenPipe {
+                    return 0;
+                }
+                eprintln!("Error: Failed writing to stdout: {error}");
+                return 1;
+            }
+            if stopped {
+                return 0;
+            }
+        } else {
+            match listener.drain_new_events(filter_query) {
+                Ok(events) => {
+                    for event in events {
+                        if interrupted.load(Ordering::Relaxed) {
+                            return 0;
+                        }
+                        let disposition = generation_follow
+                            .as_mut()
+                            .map_or(GenerationEventDisposition::Observe, |follow| {
+                                follow.classify(&event)
+                            });
+                        if disposition == GenerationEventDisposition::Ignore {
+                            continue;
+                        }
+                        if disposition == GenerationEventDisposition::Terminate {
+                            eprintln!(
+                                "Warning: followed worker generation cannot be safely correlated at \
                              event {}; ending the stream",
-                            event
-                                .get("id")
-                                .and_then(Value::as_i64)
-                                .map_or_else(|| "unknown".to_string(), |id| id.to_string())
-                        );
-                        return 0;
-                    }
-                    if let Some(classifier) = compact_classifier.as_mut() {
-                        for record in classifier.observe(&event) {
-                            if let Err(err) = write_compact_record_to(writer, &record) {
+                                event
+                                    .get("id")
+                                    .and_then(Value::as_i64)
+                                    .map_or_else(|| "unknown".to_string(), |id| id.to_string())
+                            );
+                            return 0;
+                        }
+                        if let Some(classifier) = compact_classifier.as_mut() {
+                            for record in classifier.observe(&event) {
+                                if let Err(err) = write_compact_record_to(writer, &record) {
+                                    if err.kind() == std::io::ErrorKind::BrokenPipe {
+                                        return 0;
+                                    }
+                                    eprintln!("Error: Failed writing to stdout: {err}");
+                                    return 1;
+                                }
+                            }
+                        } else {
+                            let output = if full_output {
+                                event
+                            } else {
+                                streamline_event(&event, filters)
+                            };
+                            let line = serde_json::to_string(&output).unwrap_or_default();
+                            if let Err(err) = write_and_flush_record_to(writer, &line) {
                                 if err.kind() == std::io::ErrorKind::BrokenPipe {
                                     return 0;
                                 }
@@ -208,29 +247,15 @@ fn events_stream_to<W: Write>(
                                 return 1;
                             }
                         }
-                    } else {
-                        let output = if full_output {
-                            event
-                        } else {
-                            streamline_event(&event, filters)
-                        };
-                        let line = serde_json::to_string(&output).unwrap_or_default();
-                        if let Err(err) = write_and_flush_record_to(writer, &line) {
-                            if err.kind() == std::io::ErrorKind::BrokenPipe {
-                                return 0;
-                            }
-                            eprintln!("Error: Failed writing to stdout: {err}");
-                            return 1;
+                        if disposition == GenerationEventDisposition::ObserveAndStop {
+                            return 0;
                         }
                     }
-                    if disposition == GenerationEventDisposition::ObserveAndStop {
-                        return 0;
-                    }
                 }
-            }
-            Err(e) => {
-                eprintln!("Error in SQL WHERE clause: {e}");
-                return 2;
+                Err(e) => {
+                    eprintln!("Error in SQL WHERE clause: {e}");
+                    return 2;
+                }
             }
         }
 
@@ -294,6 +319,7 @@ pub(super) fn cmd_events_stream(
 
     let mut generation_follow = None;
     let mut compact = None;
+    let mut sandbox_follow = None;
     if let Some(worker) = args.follow.as_deref() {
         if !filters.is_empty() {
             eprintln!("Error: --follow cannot be combined with event filters");
@@ -302,23 +328,44 @@ pub(super) fn cmd_events_stream(
         let after_id = args
             .after_id
             .expect("--follow requires --after-id (enforced by the parser)");
-        match discover_worker_generation(db, "--follow", worker, after_id) {
-            Ok(generation) => {
-                generation_follow = Some(WorkerGenerationFollow {
-                    generation,
-                    stopped: false,
-                });
-            }
-            Err(error) => {
-                eprintln!("Error: {error}");
-                return 1;
-            }
-        }
         if args.compact {
-            compact = Some(CompactStreamConfig {
+            let config = CompactStreamConfig {
                 heartbeat: args.heartbeat.map(Duration::from_secs),
                 clock: Arc::new(Instant::now),
-            });
+            };
+            match sandbox_adapter::CompactFollow::attach(db, worker, after_id, config.clone()) {
+                Ok(follow) => sandbox_follow = follow,
+                Err(error) => {
+                    eprintln!("Error: {error:#}");
+                    return 1;
+                }
+            }
+            if sandbox_follow.is_none() {
+                compact = Some(config);
+            }
+        }
+        if sandbox_follow.is_none() {
+            match discover_worker_generation(db, "--follow", worker, after_id) {
+                Ok(generation) => {
+                    if args.compact
+                        && let Err(error) = sandbox_adapter::require_ordinary_compact_worker(
+                            db,
+                            &generation.exact_worker,
+                        )
+                    {
+                        eprintln!("Error: {error:#}");
+                        return 1;
+                    }
+                    generation_follow = Some(WorkerGenerationFollow {
+                        generation,
+                        stopped: false,
+                    });
+                }
+                Err(error) => {
+                    eprintln!("Error: {error}");
+                    return 1;
+                }
+            }
         }
     }
 
@@ -353,6 +400,7 @@ pub(super) fn cmd_events_stream(
             instance_name,
             generation_follow,
             compact,
+            sandbox_follow,
         },
     )
 }
@@ -390,6 +438,7 @@ mod tests {
                 filters: &filters,
                 instance_name: None,
                 generation_follow: None,
+                sandbox_follow: None,
                 compact: None,
             },
         );
@@ -416,6 +465,7 @@ mod tests {
                     },
                     stopped: false,
                 }),
+                sandbox_follow: None,
                 compact: Some(CompactStreamConfig {
                     heartbeat: None,
                     clock: Arc::new(Instant::now),
@@ -475,6 +525,7 @@ mod tests {
                 filters: &filters,
                 instance_name: None,
                 generation_follow: None,
+                sandbox_follow: None,
                 compact: None,
             },
         );
@@ -750,6 +801,7 @@ mod tests {
                 filters: &HashMap::new(),
                 instance_name: None,
                 generation_follow: None,
+                sandbox_follow: None,
                 compact: None,
             },
         );
@@ -776,6 +828,7 @@ mod tests {
                 filters: &HashMap::new(),
                 instance_name: None,
                 generation_follow: None,
+                sandbox_follow: None,
                 compact: None,
             },
         );
@@ -838,6 +891,7 @@ mod tests {
                     generation,
                     stopped: false,
                 }),
+                sandbox_follow: None,
                 compact: None,
             },
         );
@@ -915,6 +969,7 @@ mod tests {
                     generation,
                     stopped: false,
                 }),
+                sandbox_follow: None,
                 compact: None,
             },
         );
@@ -1010,6 +1065,7 @@ mod tests {
                 filters: &filters,
                 instance_name: Some("listener"),
                 generation_follow: None,
+                sandbox_follow: None,
                 compact: None,
             },
         );

@@ -773,3 +773,84 @@ fn result_wait_hard_stop_unsupported_provider_exits_unavailable() {
             .contains("provider 'hermes' does not support")
     );
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn sandbox_result_from_reads_the_exact_ledger_report() {
+    let h = Hcom::new();
+    let (name, binding) = event_fixture::seed_sandbox_worker(&h);
+    let worker: serde_json::Value = serde_json::from_str(&binding).unwrap();
+    let origin = &worker["worker"];
+    let incarnation = uuid::Uuid::new_v4();
+    let request = format!(
+        r#"{{"origin":{{"worker":"owner","generation":"owner-generation","incarnation":"{incarnation}"}},"sequence":1}}"#
+    );
+    let cursor = "0";
+    let thread = "sandbox-work";
+    let request_event = seed_test_event(&h, "message", "owner", json!({"thread": thread}));
+    let conn = db(&h);
+    conn.execute(
+        "INSERT INTO sandbox_result_requests (request, route, requester, requester_generation, thread, request_event)
+         VALUES (?1, ?2, 'owner', 'owner-generation', ?3, ?4)",
+        rusqlite::params![request, binding, thread, request_event],
+    )
+    .unwrap();
+    seed_test_event(
+        &h,
+        "message",
+        name,
+        json!({"intent": "inform", "thread": thread, "text": "ordinary progress"}),
+    );
+    let wait = [
+        "events",
+        "--wait",
+        "0",
+        "--after-id",
+        cursor,
+        "--thread",
+        thread,
+        "--result-from",
+        name,
+    ];
+    let (code, stdout, stderr) = h.run(wait);
+    assert_eq!(code, 1, "stderr={stderr}");
+    assert_eq!(parse_first_json_line(&stdout)["outcome"], "deadline");
+
+    let id = json!({"origin": origin, "sequence": 2});
+    let final_event = seed_test_event(
+        &h,
+        "message",
+        name,
+        json!({"thread": thread, "text": "final result", "_sandbox": {"id": id, "result": "completed"}}),
+    );
+    let mut wrong_id = id.clone();
+    wrong_id["origin"]["generation"] = json!("another-generation");
+    conn.execute(
+        "UPDATE sandbox_result_requests SET final_id = ?1, final_event = ?2",
+        rusqlite::params![wrong_id.to_string(), final_event],
+    )
+    .unwrap();
+    let (code, stdout, stderr) = h.run(wait);
+    assert_eq!(code, 1);
+    assert!(stdout.is_empty(), "{stdout}");
+    assert!(
+        stderr.contains("disagrees with its reservation"),
+        "{stderr}"
+    );
+
+    conn.execute(
+        "UPDATE sandbox_result_requests SET final_id = ?1",
+        [id.to_string()],
+    )
+    .unwrap();
+    let (code, stdout, stderr) = h.run(wait);
+    assert_eq!(code, 0, "stderr={stderr}");
+    let report = parse_first_json_line(&stdout);
+    assert_eq!(report["id"], final_event);
+    assert_eq!(report["data"]["message"], "final result");
+    assert_eq!(report["data"]["_sandbox"]["id"], id);
+    assert_eq!(
+        report["data"]["_sandbox"]["artifacts"]["state"],
+        "not_required"
+    );
+}

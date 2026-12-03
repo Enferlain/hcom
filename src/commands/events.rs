@@ -15,6 +15,7 @@ mod generation;
 mod listener;
 mod observation;
 mod result;
+mod sandbox_adapter;
 mod wait;
 use generation::*;
 use listener::*;
@@ -1185,7 +1186,7 @@ pub fn cmd_events(db: &HcomDb, args: &EventsArgs, ctx: Option<&CommandContext>) 
     let requester = ctx
         .and_then(|c| c.identity.as_ref())
         .filter(|id| matches!(id.kind, crate::shared::SenderKind::Instance));
-    match result::sandbox_result_wait(db, args, &filters, requester) {
+    match sandbox_adapter::result_wait(db, args, &filters, requester) {
         Ok(Some(exit)) => return exit,
         Ok(None) => {}
         Err(error) => {

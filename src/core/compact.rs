@@ -134,6 +134,7 @@ impl CompactFilePath {
 }
 
 /// Runtime configuration for the compact projection on one stream.
+#[derive(Clone)]
 pub(crate) struct CompactStreamConfig {
     /// Optional quiet-heartbeat interval; `None` disables heartbeats.
     pub(crate) heartbeat: Option<Duration>,
@@ -201,6 +202,26 @@ impl CompactClassifier {
             at: (self.clock)(),
         });
         true
+    }
+
+    /// Update a live phase snapshot without advancing the event cursor.
+    pub(crate) fn observe_snapshot(
+        &mut self,
+        cursor: i64,
+        ts: &str,
+        phase: Option<LifecyclePhase>,
+    ) -> Option<CompactRecord> {
+        if self.last_phase == phase {
+            return None;
+        }
+        self.last_phase = phase;
+        self.last_activity = phase.map(|_| ActivityStamp {
+            ts: ts.to_string(),
+            cursor,
+            at: (self.clock)(),
+        });
+        self.last_heartbeat = None;
+        phase.map(|phase| self.record(cursor, ts, ProgressActivity::Phase { phase }))
     }
 
     /// Project one accepted generation event into zero or more compact
