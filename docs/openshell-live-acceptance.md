@@ -13,6 +13,25 @@ An earlier attempt reached the Claude PTY but its native idle mod never connecte
 
 Local workflow evidence, runtime hashes and exact receipts are under `.patch-artifacts/openshell-section8/run.q0vONy/evidence/`. The relevant records are `workflow.json`, `request-receipt.json` and `final-report.json`.
 
+## 8.2 Two-worker isolation and Git handoff
+
+The same local Hermes session enrolled in a fresh fixture database and launched two Claude Code VMs on one team. The final run used stripped copies of the patched OpenShell 0.1.11 binaries with freshly recorded hashes and a measured 4 MiB stdin allowance.
+
+- Each VM wrote a different marker at matching checkout, Claude profile and hcom state paths. Each read only its own values. The test driver sent the targeted question and correlated reply through the guest identities, and the scoped broadcast reached the peer guest and the enrolled Hermes identity.
+- Hermes assigned work to idle Claude workers A and B. Both delivery receipts reported `observed`. A's progress event preceded its exact final. Request 7 resolved to final 9 and request 10 resolved to final 11.
+- A's completed report advanced from `artifacts_pending` to ready after host collection. B requested and staged transfer `e126e83b6adba0064c4d68c32ca4cdb8868afe470d33dfe17beb9df6ced38485`. The staged repository had result commit `aa2fc37cf404093aab68049067b4bde74ec48bfc`. Its diff from the recorded base contained only `shared-result.txt`, and B's private markers still had its original values.
+- The Hermes session ID, host checkout and fixture checkout were preserved. Both captured worker VM IDs and their driver state directories were absent at cleanup.
+
+The first run saw a directory snapshot attached before the second worker registered. Two prior runs timed out refreshing both bridge routes with the full debug runtime binaries. The final run refreshed both directories on controller restart with the stripped binaries and a longer bound.
+
+Evidence is under `.patch-artifacts/openshell-section8/run.q0vONy/evidence82/`. The final `workflow.json` contains the separate deliveries, artifact receipt and cleanup results. Earlier workflow snapshots retain the failed attempts.
+
+## 8.3 Executable preflight
+
+Codex CLI 0.163.0, OMP 18.12.6 and OpenCode 2.2.6 ran their version commands in a provider-free OpenShell VM. A separate local OCI smoke check started the packaged Hermes executable from `d29f6663` with networking disabled. Managed profile preview still rejects all four tool selections before launch. The managed launch, live inference, delivery and artifact checks for those tools are pending.
+
+Evidence is under `.patch-artifacts/openshell-section8/run.q0vONy/evidence83/`, including `vm-binaries.log` and `hermes-version.log`.
+
 ## Quality gates at the 8.1 checkpoint
 
 The post-fix Linux run passed formatting, 3,041 serial binary tests, 134 integration tests across CLI, messaging, delivery, event observation, progress and results, strict all-target Clippy and a locked build. Three binary tests were opt-in. The live result above covers the named Claude image and Z.ai route. Other guest tool profiles, non-Linux hosts and the remaining multi-worker and fault scenarios need their own evidence.
