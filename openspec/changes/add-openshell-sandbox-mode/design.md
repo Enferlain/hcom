@@ -537,7 +537,7 @@ Proposed ownership (exact filenames can be refined without changing the contract
 | Location resolver and peer projection | Classify transport, exclude sandbox state from MQTT cleanup/export, route host-only management |
 | Fork-only progress/result adapter | Integrate compact observation and `--result-from` without making them core prerequisites |
 
-The [fork patch manifest](../../../docs/fork-patches.json) records the landed `sandbox-core-openshell` range and the separate `sandbox-fork-integration` commit. The [maintenance guide](../../../docs/fork-patches.md#openshell-patch-dependencies) describes the core, runtime and fork dependencies, including the early fork result-wait hunks inside the combined range. Task 7.3 validates the core and its required shared hooks against the recorded pristine upstream base. Record any extra hooks with their exact contracts.
+The [fork patch manifest](../../../docs/fork-patches.json) records the landed `sandbox-core-openshell` range and the separate `sandbox-fork-integration` commit. The [maintenance guide](../../../docs/fork-patches.md#openshell-patch-dependencies) describes the core, runtime and fork dependencies, including the early fork result-wait hunks inside the combined range. The [upstream replay record](../../../docs/openshell-upstream-replay.md) covers the adaptations and checks on the pristine base.
 
 The manifest limits worker isolation to this opt-in OpenShell mode and keeps the original patch ownership. Historical isolation code remains outside this series. Prefer independent application where it preserves communication, containment, and result handling.
 
