@@ -1,0 +1,16 @@
+{"test": "gateway-ready", "pid": 284826}
+runtime-stdin
+cleanup
+hermes-bound
+two-workers-ready
+sibling-isolation
+peer-directories-refreshed
+peer-and-broadcast
+Injected 462 chars + enter to muse
+assignment
+Injected 525 chars + enter to muse
+assignment
+two-worker-handoff-ready
+cleanup
+cleanup
+{"test": "gateway-stopped", "returncode": 0}

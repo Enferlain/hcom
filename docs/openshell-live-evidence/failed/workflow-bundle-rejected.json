@@ -1,0 +1,45 @@
+[
+  {
+    "stage": "runtime-stdin",
+    "bytes": 4194304
+  },
+  {
+    "stage": "cleanup",
+    "sandbox_id": "be112827-e186-4470-b380-1d9f72a6b8bb",
+    "state_removed": true
+  },
+  {
+    "stage": "hermes-bound",
+    "name": "hermes81",
+    "created_at": 1796282614.1336458,
+    "session_bound": true
+  },
+  {
+    "stage": "claude-ready",
+    "worker": "claude.25fe8db5",
+    "sandbox_id": "5c9b919c-e31c-4f9f-a638-0fb103b59c97",
+    "generation": "2a6d7969-74e5-4002-bf41-6aeada4ec2df",
+    "image": "localhost/hcom-section81@sha256:68935b22b6f33d3b0e8add867dd7b97560b044c0c593ae35bab84cd7eb8f64c2"
+  },
+  {
+    "stage": "claude-idle",
+    "placement": {
+      "bridge": {
+        "connection": "connected",
+        "epoch": 4,
+        "last_activity": "listening",
+        "last_seen": 1796283308
+      },
+      "gateway": "section81",
+      "generation": "2a6d7969-74e5-4002-bf41-6aeada4ec2df",
+      "sandbox_id": "5c9b919c-e31c-4f9f-a638-0fb103b59c97",
+      "worker": "claude.25fe8db5",
+      "workspace": "default"
+    }
+  },
+  {
+    "stage": "cleanup",
+    "sandbox_id": "5c9b919c-e31c-4f9f-a638-0fb103b59c97",
+    "state_removed": true
+  }
+]

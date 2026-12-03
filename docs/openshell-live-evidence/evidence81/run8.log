@@ -1,0 +1,10 @@
+{"test": "gateway-ready", "pid": 3494711}
+runtime-stdin
+cleanup
+hermes-bound
+claude-ready
+claude-idle
+hermes-queued
+workflow-ready
+cleanup
+{"test": "gateway-stopped", "returncode": 0}

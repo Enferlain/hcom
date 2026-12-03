@@ -1,0 +1,16 @@
+{"test": "gateway-ready", "pid": 3729610}
+runtime-stdin
+cleanup
+hermes-bound
+two-workers-ready
+sibling-isolation
+cleanup
+cleanup
+{"test": "gateway-stopped", "returncode": 0}
+Traceback (most recent call last):
+  File "/home/imi/Projects/hcom/.patch-artifacts/openshell-section8/run.q0vONy/run82.py", line 202, in <module>
+    until("fresh peer directories", lambda: peer_directory_contains(a,b) and peer_directory_contains(b,a), 75)
+    ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/imi/Projects/hcom/.patch-artifacts/openshell-section8/run.q0vONy/run82.py", line 78, in until
+    raise RuntimeError(f"deadline waiting for {label}")
+RuntimeError: deadline waiting for fresh peer directories

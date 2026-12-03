@@ -1,0 +1,45 @@
+{
+  "historical_before_after_snapshots": null,
+  "harness_assertions": {
+    "same_hermes_session": true,
+    "checkouts_preserved": true,
+    "checkout_fields_compared": [
+      "head",
+      "index_sha256",
+      "status"
+    ],
+    "checkout_roles_compared": [
+      "host",
+      "fixture"
+    ]
+  },
+  "fixture_source_head_from_run_artifact": "08af975167abc6bca932ab8a92af616a9fba0e57",
+  "fixture_checkout_at_evidence_preservation": {
+    "head": "08af975167abc6bca932ab8a92af616a9fba0e57",
+    "status": "",
+    "index_sha256": "5f6dac7cd7e2f3ec68f585d56c119e81bbca223690a0668832feb071bc04118c"
+  },
+  "corroborating_hermes_record": {
+    "source": "hermes-profile/state.db messages",
+    "records": [
+      {
+        "id": 7,
+        "role": "tool",
+        "session_id": "local-ce4fe1822f56e302bff72a5ba1d1fe29d8b3d790477760b3df1a1eab4b730bd7",
+        "timestamp": 1796282614.2113178
+      },
+      {
+        "id": 18,
+        "role": "assistant",
+        "session_id": "local-ce4fe1822f56e302bff72a5ba1d1fe29d8b3d790477760b3df1a1eab4b730bd7",
+        "timestamp": 1796283633.8334517
+      },
+      {
+        "id": 20,
+        "role": "assistant",
+        "session_id": "local-ce4fe1822f56e302bff72a5ba1d1fe29d8b3d790477760b3df1a1eab4b730bd7",
+        "timestamp": 1796283636.3899243
+      }
+    ]
+  }
+}

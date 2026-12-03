@@ -1,0 +1,65 @@
+[
+  {
+    "stage": "runtime-stdin",
+    "bytes": 4194304
+  },
+  {
+    "stage": "cleanup",
+    "sandbox_id": "5a32e5cb-ee9b-4995-95df-4ac0ce64b2f8",
+    "state_removed": true
+  },
+  {
+    "stage": "hermes-bound",
+    "name": "hermes82",
+    "created_at": 1796284437.8318348,
+    "session_bound": true
+  },
+  {
+    "stage": "two-workers-ready",
+    "handles": [
+      {
+        "sandbox_name": "hcom-98664530c54945",
+        "launch_nonce": "98664530c5494556968f7a3e7d852950",
+        "gateway": "section82",
+        "workspace": "default",
+        "sandbox_id": "ed854c1a-df22-40ff-abf9-99ffd2a4c330",
+        "worker": "claude.d98bf3c8",
+        "generation": "ca9bb9fe-09f8-4f60-b02b-c7e902c85b96",
+        "request_event": null,
+        "stage": "ready",
+        "error": null
+      },
+      {
+        "sandbox_name": "hcom-24f265f96bee4a",
+        "launch_nonce": "24f265f96bee4a059d8212179ec0ff88",
+        "gateway": "section82",
+        "workspace": "default",
+        "sandbox_id": "6261954f-7378-4e4c-95f0-8d20c1b0c8e3",
+        "worker": "claude_2.d98bf3c8",
+        "generation": "c9528d70-28c4-421a-a43b-8db3afdf85f6",
+        "request_event": null,
+        "stage": "ready",
+        "error": null
+      }
+    ]
+  },
+  {
+    "stage": "sibling-isolation",
+    "paths": [
+      "/sandbox/hcom-run/checkout/private-marker",
+      "/sandbox/claude-config/private-marker",
+      "/sandbox/hcom-run/state/private-marker"
+    ],
+    "private_values_verified": true
+  },
+  {
+    "stage": "cleanup",
+    "sandbox_id": "ed854c1a-df22-40ff-abf9-99ffd2a4c330",
+    "state_removed": true
+  },
+  {
+    "stage": "cleanup",
+    "sandbox_id": "6261954f-7378-4e4c-95f0-8d20c1b0c8e3",
+    "state_removed": true
+  }
+]

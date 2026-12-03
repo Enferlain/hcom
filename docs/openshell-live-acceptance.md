@@ -11,7 +11,7 @@ The December 3 fixture first enrolled a real local Hermes session as an ordinary
 
 An earlier attempt reached the Claude PTY but its native idle mod never connected. Managed guest launch now pins PTY injection in the existing launcher. A second attempt proved observed idle delivery and exposed Z.ai `429 [1302]` when both agents' turns overlapped. Retrying once yielded a report, but the collector rejected the fixture's detached-`HEAD` bundle. The successful run serialized the provider turns and advertised one named branch in the incremental bundle.
 
-Local workflow evidence, runtime hashes and exact receipts are under `.patch-artifacts/openshell-section8/run.q0vONy/evidence/`. The relevant records are `workflow.json`, `request-receipt.json` and `final-report.json`.
+The [retained 8.1 evidence](openshell-live-evidence/evidence81/) includes the workflow, delivery receipt, original final-event ledger entry, ready report, and verified Git bundles. The ledger retains the worker-reported artifact descriptor before verification. The successful harness asserted the exact `artifacts_pending` outcome before collection, but did not save that wait response. The [preservation record](openshell-live-evidence/evidence81/preservation.json) retains the Hermes transcript session IDs and fixture observations with their provenance. The exact before-and-after checkout snapshots were compared in memory and were not saved.
 
 ## 8.2 Two-worker isolation and Git handoff
 
@@ -24,7 +24,7 @@ The same local Hermes session enrolled in a fresh fixture database and launched 
 
 The first run saw a directory snapshot attached before the second worker registered. Two prior runs timed out refreshing both bridge routes with the full debug runtime binaries. The final run refreshed both directories on controller restart with the stripped binaries and a longer bound.
 
-Evidence is under `.patch-artifacts/openshell-section8/run.q0vONy/evidence82/`. The final `workflow.json` contains the separate deliveries, artifact receipt and cleanup results. Earlier workflow snapshots retain the failed attempts.
+The [canonical 8.2 workflow](openshell-live-evidence/evidence82/workflow.json) retains both delivery receipts, the A-to-B staging receipt, cleanup results, and the harness preservation assertions. The [retained evidence](openshell-live-evidence/evidence82/) also includes the correlated ledger entries and the original base and result bundles so the diff can be checked independently. The [failed-attempt records](openshell-live-evidence/failed/) retain the earlier fixture snapshots and diagnostics.
 
 ## 8.3 Executable preflight
 

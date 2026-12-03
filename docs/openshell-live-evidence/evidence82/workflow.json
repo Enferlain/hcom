@@ -1,0 +1,187 @@
+[
+  {
+    "stage": "runtime-stdin",
+    "bytes": 4194304
+  },
+  {
+    "stage": "cleanup",
+    "sandbox_id": "4b8dccd1-0040-4f20-9f5b-e8d49c83ae28",
+    "state_removed": true
+  },
+  {
+    "stage": "hermes-bound",
+    "name": "hermes82-final",
+    "created_at": 1796312066.4585857,
+    "session_bound": true
+  },
+  {
+    "stage": "two-workers-ready",
+    "handles": [
+      {
+        "sandbox_name": "hcom-db054ddac67344",
+        "launch_nonce": "db054ddac67344ec93f307b590e15d4a",
+        "gateway": "section82",
+        "workspace": "default",
+        "sandbox_id": "e0a28ff1-d9af-4e48-b903-e3928e33945e",
+        "worker": "claude.577ffc72",
+        "generation": "89a3e312-b338-4b3b-9e62-59b9c58772f7",
+        "request_event": null,
+        "stage": "ready",
+        "error": null
+      },
+      {
+        "sandbox_name": "hcom-b1860a7a859443",
+        "launch_nonce": "b1860a7a859443d1a5a343ed2d92673e",
+        "gateway": "section82",
+        "workspace": "default",
+        "sandbox_id": "792c42a6-467f-4653-a1fb-c31bdcd9d8ce",
+        "worker": "claude_2.577ffc72",
+        "generation": "cc267c06-4c60-46fc-8db5-0ae4e3858885",
+        "request_event": null,
+        "stage": "ready",
+        "error": null
+      }
+    ]
+  },
+  {
+    "stage": "sibling-isolation",
+    "paths": [
+      "/sandbox/hcom-run/checkout/private-marker",
+      "/sandbox/claude-config/private-marker",
+      "/sandbox/hcom-run/state/private-marker"
+    ],
+    "private_values_verified": true
+  },
+  {
+    "stage": "peer-directories-refreshed"
+  },
+  {
+    "stage": "peer-and-broadcast",
+    "question": {
+      "delivered_to": [],
+      "event_id": 6,
+      "forwarding": "pending",
+      "queued_to": [
+        "claude_2.577ffc72"
+      ]
+    },
+    "reply": {
+      "delivered_to": [],
+      "event_id": 8,
+      "forwarding": "pending",
+      "queued_to": [
+        "claude.577ffc72"
+      ]
+    },
+    "a_reply": "7",
+    "broadcast": {
+      "delivered_to": [],
+      "event_id": 9,
+      "forwarding": "pending",
+      "queued_to": [],
+      "scope": "broadcast"
+    },
+    "peer_received": true
+  },
+  {
+    "stage": "assignment",
+    "thread": "section82-a",
+    "request_event": 7,
+    "final_event": 9,
+    "receipt": {
+      "event_id": 7,
+      "id": {
+        "origin": {
+          "generation": "host-41dac463009d5978",
+          "incarnation": "d738007c-b55c-48a7-bcfa-e1c2c37b8ede",
+          "worker": "hermes82-final"
+        },
+        "sequence": 4
+      },
+      "local_recipients": [],
+      "queued_locally": true,
+      "routes": [
+        {
+          "agent_delivery": "observed",
+          "bridge": {
+            "connection": "connected",
+            "epoch": 8,
+            "last_activity": "active",
+            "last_seen": 1796312248
+          },
+          "generation": "89a3e312-b338-4b3b-9e62-59b9c58772f7",
+          "next_hop": "guest",
+          "transport": "accepted",
+          "worker": "claude.577ffc72"
+        }
+      ]
+    }
+  },
+  {
+    "stage": "assignment",
+    "thread": "section82-b",
+    "request_event": 10,
+    "final_event": 11,
+    "receipt": {
+      "event_id": 10,
+      "id": {
+        "origin": {
+          "generation": "host-41dac463009d5978",
+          "incarnation": "d738007c-b55c-48a7-bcfa-e1c2c37b8ede",
+          "worker": "hermes82-final"
+        },
+        "sequence": 5
+      },
+      "local_recipients": [],
+      "queued_locally": true,
+      "routes": [
+        {
+          "agent_delivery": "observed",
+          "bridge": {
+            "connection": "connected",
+            "epoch": 12,
+            "last_activity": "active",
+            "last_seen": 1796312376
+          },
+          "generation": "cc267c06-4c60-46fc-8db5-0ae4e3858885",
+          "next_hop": "guest",
+          "transport": "accepted",
+          "worker": "claude_2.577ffc72"
+        }
+      ]
+    }
+  },
+  {
+    "stage": "two-worker-handoff-ready",
+    "artifact": {
+      "base_commit": "980836a53dde1e92d561d78b7cef41ef13fedb3f",
+      "report_event": 9,
+      "repository_id": "d753cabaca26831ec8b60f68e8278967d8db3c2e8d70f3363d61bff0470ffec6",
+      "result_commit": "aa2fc37cf404093aab68049067b4bde74ec48bfc",
+      "sha256": "6843d036d4ca4b6fc9e2fc8d01b86fec79f8f62b2691333b23332d70c61c35c8",
+      "transfer_id": "e126e83b6adba0064c4d68c32ca4cdb8868afe470d33dfe17beb9df6ced38485"
+    },
+    "staging": {
+      "base_commit": "980836a53dde1e92d561d78b7cef41ef13fedb3f",
+      "repository": "/sandbox/hcom-run/state/sandbox-artifacts/e126e83b6adba0064c4d68c32ca4cdb8868afe470d33dfe17beb9df6ced38485.git",
+      "repository_id": "d753cabaca26831ec8b60f68e8278967d8db3c2e8d70f3363d61bff0470ffec6",
+      "result_commit": "aa2fc37cf404093aab68049067b4bde74ec48bfc",
+      "state": "staged",
+      "transfer_id": "e126e83b6adba0064c4d68c32ca4cdb8868afe470d33dfe17beb9df6ced38485"
+    },
+    "verified_diff": "shared-result.txt",
+    "provider": "zai",
+    "checkout_preserved": true,
+    "same_hermes_session": true
+  },
+  {
+    "stage": "cleanup",
+    "sandbox_id": "e0a28ff1-d9af-4e48-b903-e3928e33945e",
+    "state_removed": true
+  },
+  {
+    "stage": "cleanup",
+    "sandbox_id": "792c42a6-467f-4653-a1fb-c31bdcd9d8ce",
+    "state_removed": true
+  }
+]

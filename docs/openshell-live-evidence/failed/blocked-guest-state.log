@@ -1,0 +1,1 @@
+[('kali', 'blocked', 'launch_blocked', 'Claude mod never connected (Claude Code older than 2.1.287, allowManagedModsOnly, or mods switched off by Anthropic); messages stay queued until a prompt is typed in Claude; to use inject delivery: hcom config claude_delivery inject, then hcom kill kali and hcom r kali')]

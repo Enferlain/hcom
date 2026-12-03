@@ -1,0 +1,30 @@
+{
+  "historical_before_after_snapshots": null,
+  "harness_assertions": {
+    "same_hermes_session": true,
+    "checkouts_preserved": true,
+    "checkout_fields_compared": [
+      "head",
+      "index_sha256",
+      "status"
+    ],
+    "checkout_roles_compared": [
+      "host",
+      "fixture"
+    ]
+  },
+  "fixture_source_head_from_run_artifact": "980836a53dde1e92d561d78b7cef41ef13fedb3f",
+  "fixture_checkout_at_evidence_preservation": {
+    "head": "980836a53dde1e92d561d78b7cef41ef13fedb3f",
+    "status": "",
+    "index_sha256": "84d63f82a3d12b2415cfffc6fe72b593cd7e3427c16639d70512940adb1a9110"
+  },
+  "corroborating_hermes_record": {
+    "source": "host-hcom82-final/hcom.db instances",
+    "records": {
+      "name": "hermes82-final",
+      "session_id": "local-ce4fe1822f56e302bff72a5ba1d1fe29d8b3d790477760b3df1a1eab4b730bd7",
+      "created_at": 1796312066.4585857
+    }
+  }
+}

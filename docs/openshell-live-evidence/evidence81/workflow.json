@@ -1,0 +1,67 @@
+[
+  {
+    "stage": "runtime-stdin",
+    "bytes": 4194304
+  },
+  {
+    "stage": "cleanup",
+    "sandbox_id": "d5aafc06-711b-488e-a844-b5f26fdda8cb",
+    "state_removed": true
+  },
+  {
+    "stage": "hermes-bound",
+    "name": "hermes81",
+    "created_at": 1796282614.1336458,
+    "session_bound": true
+  },
+  {
+    "stage": "claude-ready",
+    "worker": "claude.5e349f77",
+    "sandbox_id": "e279868a-a5a9-4f16-ba89-d46d19d91959",
+    "generation": "8f979b79-e345-487d-9ad6-fa39b4565f89",
+    "image": "localhost/hcom-section81@sha256:68935b22b6f33d3b0e8add867dd7b97560b044c0c593ae35bab84cd7eb8f64c2"
+  },
+  {
+    "stage": "claude-idle",
+    "placement": {
+      "bridge": {
+        "connection": "connected",
+        "epoch": 6,
+        "last_activity": "listening",
+        "last_seen": 1796283628
+      },
+      "gateway": "section81",
+      "generation": "8f979b79-e345-487d-9ad6-fa39b4565f89",
+      "sandbox_id": "e279868a-a5a9-4f16-ba89-d46d19d91959",
+      "worker": "claude.5e349f77",
+      "workspace": "default"
+    }
+  },
+  {
+    "stage": "hermes-queued",
+    "request_event": 14
+  },
+  {
+    "stage": "workflow-ready",
+    "request_event": 14,
+    "final_event": 15,
+    "models": [
+      "glm-5.3-flash"
+    ],
+    "artifact": {
+      "base_commit": "08af975167abc6bca932ab8a92af616a9fba0e57",
+      "report_event": 15,
+      "repository_id": "f5d7e13f220caf6e66acf2e088acbc7ca58918102bc1791aceaf018e5ce76c58",
+      "result_commit": "e457ff1821ce09298bc31de2ca35dcd4c79d6b2e",
+      "sha256": "40b2d985840ddbbbe7d05f4fd631f9f4b6ff4b191a40b2c5e7667e850857c71a",
+      "transfer_id": "2e908f58ec2ba2543780351f73dc43033502071c82e74ee13cdd8eaabafcc246"
+    },
+    "same_hermes_session": true,
+    "checkouts_preserved": true
+  },
+  {
+    "stage": "cleanup",
+    "sandbox_id": "e279868a-a5a9-4f16-ba89-d46d19d91959",
+    "state_removed": true
+  }
+]

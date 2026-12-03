@@ -1,0 +1,61 @@
+[
+  {
+    "id": 14,
+    "timestamp": "2026-12-03T07:40:33.926667+00:00",
+    "type": "message",
+    "instance": "hermes81",
+    "data": {
+      "from": "hermes81",
+      "thread": "section81-final",
+      "intent": "request",
+      "_sandbox": {
+        "artifacts_required": true,
+        "assigned_result": true,
+        "conversation": "fd4db259d95a48fbb700d82f597c7d3e",
+        "id": {
+          "origin": {
+            "generation": "host-41dac4463d888da7",
+            "incarnation": "0cfa204d-03de-4275-91c9-ea02d8eedd08",
+            "worker": "hermes81"
+          },
+          "sequence": 3
+        },
+        "team": "5e349f77d12b4b649b2a70f7571bf406"
+      }
+    }
+  },
+  {
+    "id": 15,
+    "timestamp": "2026-12-03T07:41:40.870750+00:00",
+    "type": "message",
+    "instance": "claude.5e349f77",
+    "data": {
+      "from": "claude.5e349f77",
+      "thread": "section81-final",
+      "intent": "inform",
+      "reply_to_local": 14,
+      "_sandbox": {
+        "id": {
+          "origin": {
+            "generation": "8f979b79-e345-487d-9ad6-fa39b4565f89",
+            "incarnation": "622df723-0525-44b9-8374-5393d95fb5e1",
+            "worker": "claude.5e349f77"
+          },
+          "sequence": 1
+        },
+        "recipient_created_at": 1796282614.1336458,
+        "reported_artifact": {
+          "descriptor": {
+            "base_commit": "08af975167abc6bca932ab8a92af616a9fba0e57",
+            "bytes": 498,
+            "result_commit": "e457ff1821ce09298bc31de2ca35dcd4c79d6b2e",
+            "sha256": "40b2d985840ddbbbe7d05f4fd631f9f4b6ff4b191a40b2c5e7667e850857c71a"
+          },
+          "source": "worker_reported"
+        },
+        "result": "completed",
+        "team": "5e349f77d12b4b649b2a70f7571bf406"
+      }
+    }
+  }
+]
