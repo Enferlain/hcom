@@ -537,9 +537,9 @@ Proposed ownership (exact filenames can be refined without changing the contract
 | Location resolver and peer projection | Classify transport, exclude sandbox state from MQTT cleanup/export, route host-only management |
 | Fork-only progress/result adapter | Integrate compact observation and `--result-from` without making them core prerequisites |
 
-Keep commits separable as `sandbox-core`, `sandbox-openshell`, and `sandbox-fork-integration`, with explicit dependency trailers and focused checks. These are proposed patch IDs; they do not update the manifest in this planning pass. Validate the core plus required shared hooks against the recorded pristine upstream base in a temporary source snapshot, using Git objects from this repository. Do not consult other hcom plans. If this needs extra shared changes, record their exact contracts rather than hiding dependencies or forcing a broad abstraction solely to reduce conflicts.
+The [fork patch manifest](../../../docs/fork-patches.json) records the landed `sandbox-core-openshell` range and the separate `sandbox-fork-integration` commit. The [maintenance guide](../../../docs/fork-patches.md#openshell-patch-dependencies) describes the core, runtime and fork dependencies, including the early fork result-wait hunks inside the combined range. Task 7.3 validates the core and its required shared hooks against the recorded pristine upstream base. Record any extra hooks with their exact contracts.
 
-The existing manifest's "No isolation implementation" statement describes the current retained series. Implementation must narrowly amend that scope for this authorized new mode, preserving the prohibition on importing historical isolation code. Keep previous patch ownership intact. An independently applicable small series is a preference, not a condition that overrides correct communication, containment, or result handling.
+The manifest limits worker isolation to this opt-in OpenShell mode and keeps the original patch ownership. Historical isolation code remains outside this series. Prefer independent application where it preserves communication, containment, and result handling.
 
 ## Risks / Trade-offs
 

@@ -1,6 +1,6 @@
 # hcom checkout and installation
 
-Verified on 2026-11-20. `~/Projects/hcom` is the active source checkout and holds the common Git directory.
+The checkout and installation snapshot below was verified on 2026-11-20. `~/Projects/hcom` is the active source checkout and holds the common Git directory.
 
 | Purpose | Ref | Verified commit |
 | --- | --- | --- |
@@ -19,9 +19,9 @@ git diff --stat upstream/main...HEAD
 python3 scripts/fork-check.py --verify-series
 ```
 
-The [patch manifest](fork-patches.json) records the 11 applied patches, their dependencies, and the contracts supplied by upstream. The [maintenance guide](fork-patches.md) gives the replay procedure for a new upstream revision. The [series validation record](fork-validation.md) describes the October qualification and its test scope.
+The [patch manifest](fork-patches.json) records the original 11 patches and the two OpenShell entries, their dependencies, and the contracts supplied by upstream. The [maintenance guide](fork-patches.md) gives the replay procedure for a new upstream revision. The [series validation record](fork-validation.md) describes the October qualification and its test scope.
 
-The maintained source uses upstream's Hermes launch, plugin/backend and gateway integration, with downstream additions for ordinary session participation and transcript search. It also contains the observation helper and skill updates through `4630fbd`. The [OpenShell sandbox change](../openspec/changes/add-openshell-sandbox-mode/proposal.md) is a proposal. The legacy isolated-workspace implementation, standalone Hermes bridge/dashboard, older rebuild, and abandoned integration remain reference material outside the applied series.
+The maintained source uses upstream's Hermes launch, plugin/backend and gateway integration, with downstream additions for ordinary session participation and transcript search. It also contains the observation helper and skill updates through `4630fbd` and the opt-in [OpenShell sandbox implementation](fork-patches.md#openshell-patch-dependencies). The [OpenSpec change](../openspec/changes/add-openshell-sandbox-mode/tasks.md) records remaining qualification work. The legacy isolated-workspace implementation, standalone Hermes bridge/dashboard, older rebuild, and abandoned integration remain reference material outside the applied series.
 
 ## Installed command
 

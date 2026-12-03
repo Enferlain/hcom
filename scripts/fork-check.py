@@ -31,6 +31,14 @@ def main():
             contracts.add(contract)
         if not patch["focused_tests"]:
             raise ValueError(f"no focused checks: {patch_id}")
+        if "commit_range" in patch:
+            endpoints = patch["commit_range"]
+            if not isinstance(endpoints, list) or len(endpoints) != 2 or not all(
+                isinstance(oid, str) and len(oid) == 40
+                and all(char in "0123456789abcdef" for char in oid)
+                for oid in endpoints
+            ):
+                raise ValueError(f"invalid commit range: {patch_id}")
         for command in patch["focused_tests"] + patch.get("additional_checks", []):
             if not command or command[:2] not in (["cargo", "test"], ["python3", "-I"]):
                 raise ValueError(f"invalid focused test command: {patch_id}")
@@ -44,28 +52,57 @@ def main():
             check=True,
         )
         log = subprocess.check_output(
-            ["git", "log", "--reverse", "--format=%H%x00%B%x00", f"{manifest['upstream_base']}..HEAD"],
+            ["git", "log", "--reverse", "--format=%H%x00%P%x00%B%x00",
+             f"{manifest['upstream_base']}..HEAD"],
             cwd=ROOT,
             text=True,
         ).split("\0")
-        commits = {}
-        order = []
-        for index in range(0, len(log) - 1, 2):
-            commit, body = log[index].strip(), log[index + 1]
+        history = []
+        positions = {}
+        trailers = {}
+        for index in range(0, len(log) - 1, 3):
+            commit = log[index].strip()
+            parents = log[index + 1].split()
+            body = log[index + 2]
+            positions[commit] = len(history)
+            history.append((commit, parents))
             for line in body.splitlines():
                 if line.startswith("Fork-Patch: "):
                     patch_id = line.removeprefix("Fork-Patch: ").strip()
-                    if patch_id not in seen or patch_id in commits:
+                    if patch_id not in seen or patch_id in trailers:
                         raise ValueError(f"unknown or repeated patch trailer: {patch_id}")
-                    commits[patch_id] = commit
-                    order.append(patch_id)
-        missing = seen - commits.keys()
-        if missing:
-            raise ValueError(f"missing feature commits: {', '.join(sorted(missing))}")
-        if order != [patch["id"] for patch in patches]:
-            raise ValueError("feature commit order differs from the manifest")
+                    trailers[patch_id] = positions[commit]
+
+        previous_end = -1
+        series = []
         for patch in patches:
-            print(f"{commits[patch['id']]} {patch['id']}")
+            patch_id = patch["id"]
+            if "commit_range" in patch:
+                if patch_id in trailers:
+                    raise ValueError(f"patch has both a trailer and a commit range: {patch_id}")
+                first, last = patch["commit_range"]
+                if first not in positions or last not in positions:
+                    raise ValueError(f"patch range endpoint is outside the series: {patch_id}")
+                start, end = positions[first], positions[last]
+                if end < start or any(
+                    len(parents) != 1
+                    or (index > start and parents[0] != history[index - 1][0])
+                    for index, (_, parents) in enumerate(history[start:end + 1], start)
+                ):
+                    raise ValueError(f"patch range is not a linear commit sequence: {patch_id}")
+                if any(start <= position <= end for position in trailers.values()):
+                    raise ValueError(f"patch range includes a feature trailer: {patch_id}")
+            else:
+                if patch_id not in trailers:
+                    raise ValueError(f"missing feature commit: {patch_id}")
+                start = end = trailers[patch_id]
+            if start <= previous_end:
+                raise ValueError(f"patches overlap or are out of manifest order: {patch_id}")
+            previous_end = end
+            series.extend((commit, patch_id) for commit, _ in history[start:end + 1])
+
+        for commit, patch_id in series:
+            print(f"{commit} {patch_id}")
 
     if args.test:
         selected = patches if args.test == "all" else [p for p in patches if p["id"] == args.test]

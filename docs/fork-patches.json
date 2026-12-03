@@ -2,7 +2,7 @@
   "format_version": 1,
   "upstream_base": "de33e31a0cdbba4c5863f7cc050d8b79aa50bcdf",
   "reference_fork": "c34bb9f9f1eeb8aee2ef658cb40cf1e7cca3fb3d",
-  "policy": "Upstream owns shared capabilities; retain missing behavior using small integration points. No isolation implementation. Preserve upstream membership persistence and Hermes provider/plugin/parser.",
+  "policy": "Upstream owns shared capabilities. Retain missing behavior using small integration points. Worker isolation is limited to the opt-in OpenShell mode. Historical isolation implementations remain outside the series. Preserve upstream membership persistence and Hermes provider/plugin/parser.",
   "upstream_owned": {
     "contracts": [
       "hermes-core-provider",
@@ -411,6 +411,99 @@
         ]
       ],
       "disposition": "retain-extension"
+    },
+    {
+      "id": "sandbox-core-openshell",
+      "contracts": [
+        "sandbox-durable-team-routing",
+        "sandbox-final-reports-and-artifacts",
+        "openshell-managed-vm-workers"
+      ],
+      "depends_on": [
+        "messaging",
+        "worker-results",
+        "native-participation",
+        "hermes-extensions"
+      ],
+      "last_checked_upstream": "de33e31a0cdbba4c5863f7cc050d8b79aa50bcdf",
+      "commit_range": [
+        "fe8f4e25103e46cfb77b8c88561aa5013588bdda",
+        "6c532e5ef1b352a4ac7d90e93ddb87d29b0df2c3"
+      ],
+      "focused_tests": [
+        [
+          "cargo",
+          "test",
+          "--locked",
+          "--bin",
+          "hcom",
+          "sandbox::",
+          "--",
+          "--test-threads=1"
+        ],
+        [
+          "cargo",
+          "test",
+          "--locked",
+          "--test",
+          "cli_smoke",
+          "sandbox_",
+          "--",
+          "--test-threads=1"
+        ],
+        [
+          "cargo",
+          "test",
+          "--locked",
+          "--test",
+          "message_contracts",
+          "--test",
+          "send_delivery",
+          "--",
+          "--test-threads=1"
+        ]
+      ],
+      "disposition": "retain-extension"
+    },
+    {
+      "id": "sandbox-fork-integration",
+      "contracts": [
+        "sandbox-fork-result-and-progress-adapters"
+      ],
+      "depends_on": [
+        "sandbox-core-openshell",
+        "worker-progress",
+        "worker-results"
+      ],
+      "last_checked_upstream": "de33e31a0cdbba4c5863f7cc050d8b79aa50bcdf",
+      "commit_range": [
+        "1f40e5c6bfa329fc0e4374039afdc519a456e2ef",
+        "1f40e5c6bfa329fc0e4374039afdc519a456e2ef"
+      ],
+      "focused_tests": [
+        [
+          "cargo",
+          "test",
+          "--locked",
+          "--test",
+          "worker_results",
+          "--test",
+          "worker_progress",
+          "--",
+          "--test-threads=1"
+        ],
+        [
+          "cargo",
+          "test",
+          "--locked",
+          "--bin",
+          "hcom",
+          "sandbox_adapter",
+          "--",
+          "--test-threads=1"
+        ]
+      ],
+      "disposition": "retain-extension"
     }
   ],
   "contracts": {
@@ -661,6 +754,38 @@
       ],
       "classification_at_base": "fork extension",
       "upstream_difference": "Fork recognizes complete active survey and performs bounded Skip-only dismissal/typed fallback preserving blocker ownership. No corresponding upstream survey controller."
+    },
+    "sandbox-durable-team-routing": {
+      "behavior": [
+        "Keep the OpenShell directory and queues opt-in, generation-bound, and separate from the trusted relay.",
+        "Route scoped messages through durable bounded queues, with idempotent replay and explicit delivery receipts."
+      ],
+      "classification_at_base": "fork extension",
+      "upstream_difference": "Adds optional sandbox bindings, scoped conversation grants, and an authenticated bridge into the existing inbox."
+    },
+    "sandbox-final-reports-and-artifacts": {
+      "behavior": [
+        "Reserve final-report capacity for the exact request and worker generation.",
+        "Record durable outcomes and verify required Git artifacts before handoff, with separate host validation provenance."
+      ],
+      "classification_at_base": "fork extension",
+      "upstream_difference": "Adds a sandbox result ledger and authorized Git handoff over the bridge."
+    },
+    "openshell-managed-vm-workers": {
+      "behavior": [
+        "Preview explicit profiles and qualify the selected Linux VM runtime before provisioning a detached guest process from committed inputs.",
+        "Capture placement for authenticated views and ID-fenced lifecycle operations while retaining unresolved work."
+      ],
+      "classification_at_base": "fork extension",
+      "upstream_difference": "Adds a CLI-backed OpenShell VM adapter and detached host controller for opt-in worker launch."
+    },
+    "sandbox-fork-result-and-progress-adapters": {
+      "behavior": [
+        "Resolve sandbox result waits from exact durable assignments and verified artifact state.",
+        "Report compact live phases for the captured binding with current authenticated activity and the supplied cursor anchor."
+      ],
+      "classification_at_base": "fork extension",
+      "upstream_difference": "Connects sandbox state to the fork result waiter and compact progress without assigning ownership of those existing contracts to the sandbox patches."
     }
   }
 }
