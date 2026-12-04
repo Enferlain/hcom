@@ -340,7 +340,7 @@ fn select_sandbox(
     global_flags: &GlobalFlags,
     tool_args: Vec<String>,
 ) -> Result<i32> {
-    use crate::sandbox::launch_profile::{GuestTool, LaunchProfile};
+    use crate::sandbox::{guest_tool::GuestTool, launch_profile::LaunchProfile};
     let name = flags.sandbox.as_deref().ok_or_else(|| {
         anyhow::anyhow!("--hcom-sandbox-source and --hcom-sandbox-team require --hcom-sandbox")
     })?;
@@ -381,14 +381,7 @@ fn select_sandbox(
     let mut guest_args = profile.guest_args.clone();
     guest_args.extend(tool_args.iter().cloned());
     guest_tool.validate_launch(&guest_args, flags.system_prompt.as_deref())?;
-    anyhow::ensure!(
-        guest_tool != GuestTool::OpenCode
-            || flags
-                .initial_prompt
-                .as_deref()
-                .is_some_and(|text| !text.trim().is_empty()),
-        "OpenCode sandbox launch requires --hcom-prompt to create its session"
-    );
+    guest_tool.validate_startup(flags.initial_prompt.as_deref())?;
     if global_flags.go {
         #[cfg(target_os = "linux")]
         {

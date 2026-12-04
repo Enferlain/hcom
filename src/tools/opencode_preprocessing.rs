@@ -103,7 +103,7 @@ fn validate_model_arg(model: &str) -> Result<()> {
 
 /// hcom's plugin comes from this launch's env (per-run), which only a server
 /// hcom starts itself can see, so `--server <url>` would run without hooks.
-fn reject_foreign_server(args: &[String]) -> Result<()> {
+pub(crate) fn reject_foreign_server(args: &[String]) -> Result<()> {
     if args
         .iter()
         .any(|arg| arg == "--server" || arg.starts_with("--server="))

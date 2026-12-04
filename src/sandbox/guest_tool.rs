@@ -1,0 +1,202 @@
+//! Tool-specific behavior for managed sandbox sessions.
+
+use anyhow::{Result, ensure};
+use serde::{Deserialize, Serialize};
+
+#[cfg(target_os = "linux")]
+use crate::launcher::{LaunchParams, LaunchTool};
+use crate::tool::Tool;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum GuestTool {
+    #[default]
+    Claude,
+    OpenCode,
+}
+
+impl GuestTool {
+    pub(crate) fn from_tool(tool: Tool) -> Result<Self> {
+        match tool {
+            Tool::Claude => Ok(Self::Claude),
+            Tool::OpenCode => Ok(Self::OpenCode),
+            _ => anyhow::bail!("sandbox launch currently supports Claude Code and OpenCode only"),
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(super) fn is_claude(&self) -> bool {
+        *self == Self::Claude
+    }
+
+    pub(crate) fn tool(self) -> Tool {
+        match self {
+            Self::Claude => Tool::Claude,
+            Self::OpenCode => Tool::OpenCode,
+        }
+    }
+
+    pub(crate) fn validate_launch(
+        self,
+        args: &[String],
+        system_prompt: Option<&str>,
+    ) -> Result<()> {
+        let tool = self.tool().into();
+        match self {
+            Self::Claude => ensure!(
+                !crate::commands::launch::is_background_from_args(&tool, args),
+                "sandbox launch requires the Claude PTY; --print is unsupported"
+            ),
+            Self::OpenCode => {
+                ensure!(
+                    system_prompt.is_none(),
+                    "OpenCode sandbox launch does not support --hcom-system-prompt"
+                );
+                crate::tools::opencode_preprocessing::reject_foreign_server(args)?;
+            }
+        }
+        let errors = crate::launcher::validate_tool_args(&tool, args);
+        ensure!(errors.is_empty(), "{}", errors.join("\n"));
+        Ok(())
+    }
+
+    pub(crate) fn validate_startup(self, initial_prompt: Option<&str>) -> Result<()> {
+        // OpenCode 2 creates the session and plugin endpoint on its first prompt.
+        ensure!(
+            self != Self::OpenCode || initial_prompt.is_some_and(|text| !text.trim().is_empty()),
+            "OpenCode sandbox launch requires --hcom-prompt to create its session"
+        );
+        Ok(())
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(super) fn configure_launch(
+        self,
+        mut params: LaunchParams,
+        system_prompt: Option<String>,
+    ) -> LaunchParams {
+        let tool = match self {
+            Self::Claude => {
+                if let Some(prompt) = system_prompt {
+                    crate::hooks::runtime::insert_before_separator(
+                        &mut params.args,
+                        ["--append-system-prompt".into(), prompt],
+                    );
+                }
+                // Pin delivery for reference images predating Claude's native mod.
+                params.env.get_or_insert_with(Default::default).insert(
+                    crate::hooks::claude_mod::DELIVERY_ENV.into(),
+                    "inject".into(),
+                );
+                LaunchTool::CLAUDE_PTY
+            }
+            Self::OpenCode => Tool::OpenCode.into(),
+        };
+        params.tool = tool.as_str().into();
+        params
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(super) fn delivery_endpoint(self) -> &'static str {
+        match self {
+            Self::Claude => "inject",
+            Self::OpenCode => "plugin",
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+pub(super) fn transcript_path(
+    tool: &str,
+    transcript: Option<String>,
+    session: Option<String>,
+) -> Result<std::path::PathBuf> {
+    use anyhow::Context;
+    use std::path::Path;
+
+    ensure!(
+        tool == Tool::Claude.as_str(),
+        "transcript view is unavailable for this guest tool"
+    );
+    let path = transcript
+        .filter(|path| !path.is_empty())
+        .context("guest worker transcript is unavailable")?;
+    let session = session.context("guest worker has no session")?;
+    let path = Path::new(&path).canonicalize()?;
+    ensure!(
+        (path.starts_with("/sandbox") || path.starts_with("/home/sandbox/.claude"))
+            && path.components().any(|part| part.as_os_str() == "projects")
+            && path.file_name().and_then(|name| name.to_str()) == Some(&format!("{session}.jsonl")),
+        "guest transcript is outside its session path"
+    );
+    Ok(path)
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn managed_launch_rejects_tool_arguments_that_prevent_session_binding() {
+        let print = ["--print".into()];
+        let server = ["--server=http://localhost:3333".into()];
+        let cases = [
+            (
+                GuestTool::Claude,
+                print.as_slice(),
+                None,
+                "--print is unsupported",
+            ),
+            (
+                GuestTool::OpenCode,
+                server.as_slice(),
+                Some("system prompt"),
+                "does not support --hcom-system-prompt",
+            ),
+            (
+                GuestTool::OpenCode,
+                server.as_slice(),
+                None,
+                "--server is not supported",
+            ),
+        ];
+        for (tool, args, system_prompt, expected) in cases {
+            let error = tool.validate_launch(args, system_prompt).unwrap_err();
+            assert!(error.to_string().contains(expected), "{error}");
+        }
+    }
+
+    #[test]
+    fn managed_launch_keeps_each_tools_startup_and_delivery_contract() {
+        let claude = GuestTool::Claude.configure_launch(
+            LaunchParams {
+                args: vec!["--".into(), "fixture".into()],
+                ..Default::default()
+            },
+            Some("system prompt".into()),
+        );
+        assert_eq!(claude.tool, "claude-pty");
+        assert_eq!(
+            claude.args,
+            ["--append-system-prompt", "system prompt", "--", "fixture"]
+        );
+        assert_eq!(
+            claude.env.unwrap()[crate::hooks::claude_mod::DELIVERY_ENV],
+            GuestTool::Claude.delivery_endpoint()
+        );
+        assert!(GuestTool::Claude.validate_startup(None).is_ok());
+
+        let opencode = GuestTool::OpenCode.configure_launch(
+            LaunchParams {
+                args: vec!["--model".into(), "operator/model".into()],
+                ..Default::default()
+            },
+            None,
+        );
+        assert_eq!(opencode.tool, "opencode");
+        assert_eq!(opencode.args, ["--model", "operator/model"]);
+        assert!(opencode.env.is_none());
+        assert_eq!(GuestTool::OpenCode.delivery_endpoint(), "plugin");
+        assert!(GuestTool::OpenCode.validate_startup(Some(" ")).is_err());
+    }
+}

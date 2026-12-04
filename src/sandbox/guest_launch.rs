@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     bridge::{LocalWorker, initial_prompt, read_manifest},
-    launch_profile::GuestTool,
+    guest_tool::{self, GuestTool},
     provision::read_json,
     store::Store,
 };
@@ -198,42 +198,20 @@ fn launch() -> Result<()> {
         updated == 1,
         "prepared sandbox guest placeholder is unavailable"
     );
-    // Launch through the ordinary detached backend with the approved profile
-    // arguments and explicit invocation.
-    let mut args = task.args;
-    if let Some(system_prompt) = task.system_prompt {
-        crate::hooks::runtime::insert_before_separator(
-            &mut args,
-            ["--append-system-prompt".into(), system_prompt],
-        );
-    }
-    let launch_tool = match task.guest_tool {
-        GuestTool::Claude => launcher::LaunchTool::CLAUDE_PTY,
-        GuestTool::OpenCode => task.guest_tool.tool().into(),
-    };
-    // Preserve PTY delivery for reference images predating Claude's native mod.
-    let env = (task.guest_tool == GuestTool::Claude).then(|| {
-        [(
-            crate::hooks::claude_mod::DELIVERY_ENV.into(),
-            "inject".into(),
-        )]
-        .into()
-    });
-    let started = launcher::launch(
-        &db,
+    let params = task.guest_tool.configure_launch(
         LaunchParams {
-            tool: launch_tool.as_str().into(),
             name: Some(worker.name.clone()),
             cwd: Some(CHECKOUT.into()),
-            args,
+            args: task.args,
             initial_prompt: prompt,
-            env,
             background: true,
             run_here: Some(false),
             append_reply_handoff: false,
             ..Default::default()
         },
-    )?;
+        task.system_prompt,
+    );
+    let started = launcher::launch(&db, params)?;
     ensure!(
         started.launched == 1 && started.failed == 0,
         "guest worker PTY launch failed"
@@ -241,10 +219,7 @@ fn launch() -> Result<()> {
     // A worker can already be processing its assigned prompt before the
     // normal empty-prompt readiness event. Require the exact session binding
     // and delivery endpoint, which are independent of provider latency.
-    let delivery_kind = match task.guest_tool {
-        GuestTool::Claude => "inject",
-        GuestTool::OpenCode => "plugin",
-    };
+    let delivery_kind = task.guest_tool.delivery_endpoint();
     loop {
         let row = db
             .get_instance_full(&worker.name)?
@@ -334,26 +309,9 @@ fn observe(view: &str, nonce: &str) -> Result<()> {
             );
             file_tail(&path)?
         }
-        View::Transcript => {
-            ensure!(
-                tool == "claude",
-                "transcript view is unavailable for this guest tool"
-            );
-            let path = transcript
-                .filter(|path| !path.is_empty())
-                .context("guest worker transcript is unavailable")?;
-            let session = session.context("guest worker has no session")?;
-            let path = Path::new(&path).canonicalize()?;
-            ensure!(
-                (path.starts_with("/sandbox") || path.starts_with("/home/sandbox/.claude"))
-                    && path.components().any(|part| part.as_os_str() == "projects")
-                    && path.file_name().and_then(|name| name.to_str())
-                        == Some(&format!("{session}.jsonl")),
-                "guest transcript is outside its session path"
-            );
-            file_tail(&path)?
-        }
+        View::Transcript => file_tail(&guest_tool::transcript_path(&tool, transcript, session)?)?,
         View::Terminal { json, clean } => {
+            // Every managed guest screen is read through its PTY runner.
             let port = tx
                 .query_row(
                     "SELECT port FROM notify_endpoints WHERE instance = ? AND kind = 'inject'",

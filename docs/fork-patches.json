@@ -618,6 +618,37 @@
         ]
       ],
       "disposition": "retain-extension"
+    },
+    {
+      "id": "sandbox-guest-tool-rules",
+      "contracts": [
+        "openshell-managed-guest-tool-rules"
+      ],
+      "depends_on": [
+        "sandbox-profile-provider-route"
+      ],
+      "last_checked_upstream": "de33e31a0cdbba4c5863f7cc050d8b79aa50bcdf",
+      "focused_tests": [
+        [
+          "cargo",
+          "test",
+          "--locked",
+          "--bin",
+          "hcom",
+          "sandbox::guest_",
+          "--",
+          "--test-threads=1"
+        ],
+        [
+          "cargo",
+          "test",
+          "--locked",
+          "--test",
+          "cli_smoke",
+          "sandbox_launch_selects_profile_before_host_preflight"
+        ]
+      ],
+      "disposition": "retain-extension"
     }
   ],
   "contracts": {
@@ -932,6 +963,14 @@
       ],
       "classification_at_base": "fork extension",
       "upstream_difference": "Adds named OpenShell VM profiles with explicit, independently checked provider routes."
+    },
+    "openshell-managed-guest-tool-rules": {
+      "behavior": [
+        "Centralize tool-specific validation, launch setup, readiness endpoints and transcript paths for managed guests.",
+        "Preserve the shared VM lifecycle and the original Claude task encoding."
+      ],
+      "classification_at_base": "fork extension",
+      "upstream_difference": "Keeps tool-specific behavior behind the managed guest launch interface."
     }
   }
 }

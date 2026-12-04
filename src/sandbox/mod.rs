@@ -15,6 +15,7 @@ pub mod controller;
 pub(crate) mod conversation;
 pub mod directory;
 pub(crate) mod guest_send;
+pub(crate) mod guest_tool;
 pub(crate) mod launch_profile;
 pub(crate) mod lifecycle;
 pub(crate) mod observation;

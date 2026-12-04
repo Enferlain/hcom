@@ -31,6 +31,7 @@ When sandbox production code changes, extend its pinned range if the new commits
 | sandbox-opencode-candidate | `openshell-opencode-managed-bootstrap` | sandbox-claude-idle-delivery |
 | sandbox-opencode-delivery-evidence | `openshell-opencode-admitted-delivery` | sandbox-opencode-candidate |
 | sandbox-profile-provider-route | `openshell-profile-selected-provider-route` | sandbox-opencode-candidate |
+| sandbox-guest-tool-rules | `openshell-managed-guest-tool-rules` | sandbox-profile-provider-route |
 
 Corrected retained transcript tests also pass upstream's session-scoped tracked search, while exposing four extension gaps: recorded-profile discovery under `--all`, tracked corrupt-database failure reporting, and two partial-error cases under `--all` (including a reached result limit). The local search extension covers those gaps; blank session attribution never broadens to the whole shared database.
 

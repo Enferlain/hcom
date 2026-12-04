@@ -57,6 +57,11 @@ completed GLM 5.3 inference, observed idle delivery, and verified Git
 handoff. The captured VMs were absent after cleanup.
 [Renamed provider replay](openshell-live-evidence/evidence83-opencode/renamed-provider-replay.json)
 
+A rebuilt guest image replayed the same OpenCode workflow after the tool
+startup and readiness rules moved into `src/sandbox/guest_tool.rs`. The
+replay observed idle delivery and verified the Git result before removing
+both fixture VMs. [Guest tool replay](openshell-live-evidence/evidence83-opencode/guest-tool-replay.json)
+
 Evidence is under `.patch-artifacts/openshell-section8/run.q0vONy/evidence83/`, including `vm-binaries.log` and `hermes-version.log`.
 
 ## Quality gates at the 8.1 checkpoint

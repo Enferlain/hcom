@@ -100,6 +100,12 @@ The reference tool uses Claude Code's existing live PTY mode for headless launch
 
 ### CLI qualification
 
+The managed guest tool module owns CLI-specific argument validation, startup
+requirements, launch environment, readiness endpoints, and transcript path
+checks. Shared provisioning authenticates the worker generation and manages
+the VM and bridge lifecycle. Provider expectations come from the selected
+launch profile.
+
 | CLI | Qualification case |
 | --- | --- |
 | Claude Code | First guest worker, with the Z.ai-only GLM reference profile. |

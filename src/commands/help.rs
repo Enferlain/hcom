@@ -1148,7 +1148,7 @@ fn generate_tool_help(spec: &crate::integration_spec::IntegrationSpec) -> String
         "--device <name>", "Launch on a remote relay device"
     ));
     if cfg!(target_os = "linux")
-        && crate::sandbox::launch_profile::GuestTool::from_tool(spec.tool).is_ok()
+        && crate::sandbox::guest_tool::GuestTool::from_tool(spec.tool).is_ok()
     {
         for (flag, desc) in [
             (
