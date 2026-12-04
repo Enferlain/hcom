@@ -276,7 +276,10 @@ test("OpenCode 2 steers mail, acks on inbox delivery, and fills a wake in the pr
 	openCodeCleanups.push(cleanup);
 	push("session.created", { sessionID: "s2" });
 	await settle(() => calls.some(c => c[0] === "opencode-start"));
-	pending = [{ event_id: 9, from: "luna", message: "V2-MAIL" }];
+	pending = [
+		{ event_id: 7, from: "luna", message: "V2-FIRST" },
+		{ event_id: 9, from: "luna", message: "V2-MAIL" },
+	];
 	push("session.execution.succeeded", { sessionID: "s2" });
 	await settle(() => prompts.length === 1);
 	assert.equal(prompts[0].delivery, "steer");
@@ -295,6 +298,8 @@ test("OpenCode 2 steers mail, acks on inbox delivery, and fills a wake in the pr
 	assert.equal(acks().length, 1);
 	push("session.inbox.delivered", { sessionID: "s2", inboxID: "msg_typed" });
 	await settle(() => acks().length === 2);
+	const acknowledged = calls.filter(c => c[0] === "opencode-read" && c.includes("--ack"));
+	assert.deepEqual(acknowledged.map(c => c[c.indexOf("--event-ids") + 1]), ["7,9", "10"]);
 });
 
 const starts = () => calls.filter(c => c[0] === "opencode-start").map(c => c[c.indexOf("--session-id") + 1]);

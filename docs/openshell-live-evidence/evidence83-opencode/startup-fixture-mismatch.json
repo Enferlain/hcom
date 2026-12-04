@@ -1,0 +1,20 @@
+{
+  "startup_request_event": 3,
+  "startup_final_event": 4,
+  "outcome": "completed",
+  "recorded_artifact_requirement": "not_required",
+  "harness_expected": "artifacts_pending",
+  "followup_idle_assignment_sent": false,
+  "cleanup": [
+    {
+      "stage": "cleanup",
+      "sandbox_id": "f1de235f-e4c9-4e5c-a8f1-0557ace3cb6c",
+      "state_removed": true
+    },
+    {
+      "stage": "cleanup",
+      "sandbox_id": "f44a0c68-6849-4abf-a4e7-ec9789751442",
+      "state_removed": true
+    }
+  ]
+}

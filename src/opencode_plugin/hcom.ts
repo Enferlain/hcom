@@ -273,6 +273,7 @@ async function forgetBinding(sid: unknown, keep?: string): Promise<void> {
 type Delivery = {
   text: string
   ackId: number
+  eventIDs: number[]
   hasMore: boolean
   messageID: string
   sentAt: number
@@ -553,6 +554,7 @@ function createCore(transport: Transport) {
       const sent: Delivery = {
         text: formatMessagesForInjection(batch.messages, name),
         ackId: batch.ackId,
+        eventIDs: batch.messages.map((message) => message.event_id),
         hasMore: batch.hasMore,
         messageID: newMessageID(),
         sentAt: Date.now(),
@@ -599,7 +601,10 @@ function createCore(transport: Transport) {
     const gen = generation
     if (!sent?.admitted || !name) return Promise.resolve()
     const attempt = (async () => {
-      const reply = await rpc(["opencode-read", "--name", name, "--ack", "--up-to", String(sent.ackId)], name)
+      const reply = await rpc([
+        "opencode-read", "--name", name, "--ack", "--up-to", String(sent.ackId),
+        "--event-ids", sent.eventIDs.join(","),
+      ], name)
       if (gen !== generation || delivery !== sent) return
       if (reply?.acked_to !== sent.ackId) {
         if (reply) log("WARN", "plugin.rpc_failed", name, { command: "opencode-read", error: "unexpected ack reply", reply })
@@ -657,6 +662,7 @@ function createCore(transport: Transport) {
       delivery = {
         text,
         ackId: batch.ackId,
+        eventIDs: batch.messages.map((message) => message.event_id),
         hasMore: batch.hasMore,
         messageID,
         sentAt: Date.now(),

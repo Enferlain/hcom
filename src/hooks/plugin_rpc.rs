@@ -122,7 +122,8 @@ pub(crate) fn handle_status(db: &HcomDb, argv: &[String]) -> (i32, String) {
 /// `<tool>-read --name N --check` prints `true`/`false` (diagnostics, tests).
 ///
 /// `<tool>-read --name N --ack --up-to ID` advances the cursor to ID, never
-/// backwards, and returns `{"acked_to": ID}`.
+/// backwards, and returns `{"acked_to": ID}`. An admitted delivery can also
+/// supply its exact ordered IDs with `--event-ids ID[,ID...]`.
 pub(crate) fn handle_read(db: &HcomDb, argv: &[String]) -> (i32, String) {
     let name = match require_instance(db, argv) {
         Ok(name) => name,
@@ -137,6 +138,9 @@ pub(crate) fn handle_read(db: &HcomDb, argv: &[String]) -> (i32, String) {
             Ok(id) if id > 0 => id,
             _ => return error(format!("Invalid --up-to: {up_to}")),
         };
+        if has_flag(argv, "--event-ids") {
+            return ack_observed_batch(db, argv, &name, ack_id);
+        }
         return match db.advance_instance_cursor(&name, ack_id) {
             Ok(()) => ok(json!({ "acked_to": ack_id })),
             Err(e) => error(format!("Acknowledgement failed: {e}")),
@@ -156,6 +160,41 @@ pub(crate) fn handle_read(db: &HcomDb, argv: &[String]) -> (i32, String) {
         "messages": batch,
         "has_more": messages.len() > batch.len(),
     }))
+}
+
+/// An admission ACK includes the IDs actually placed in the prompt. Commit
+/// their sandbox delivery evidence together with the forward-only cursor.
+/// The attached plugin attests admission. Receipt recording independently
+/// checks that each reported event belongs to this recipient generation.
+fn ack_observed_batch(db: &HcomDb, argv: &[String], name: &str, ack_id: i64) -> (i32, String) {
+    let Some(raw) = parse_flag(argv, "--event-ids") else {
+        return error("Missing --event-ids");
+    };
+    let ids = raw
+        .split(',')
+        .take(crate::shared::MAX_MESSAGES_PER_DELIVERY + 1)
+        .map(str::parse::<i64>)
+        .collect::<Result<Vec<_>, _>>();
+    let Ok(ids) = ids else {
+        return error("Invalid --event-ids");
+    };
+    if ids.len() > crate::shared::MAX_MESSAGES_PER_DELIVERY
+        || ids.first().is_none_or(|first| *first <= 0)
+        || ids.last() != Some(&ack_id)
+        || !ids.windows(2).all(|pair| pair[0] < pair[1])
+    {
+        return error("Invalid --event-ids");
+    }
+    let instance = match db.get_instance_full(name) {
+        Ok(Some(instance)) => instance,
+        Ok(None) => return error(format!("Unknown instance: {name}")),
+        Err(e) => return error(format!("Instance lookup failed: {e}")),
+    };
+    match db.ack_hook_delivery_batch(name, ack_id, false, Some(instance.created_at), &ids) {
+        Ok(true) => ok(json!({ "acked_to": ack_id })),
+        Ok(false) => error(format!("Instance changed before acknowledgement: {name}")),
+        Err(e) => error(format!("Acknowledgement failed: {e}")),
+    }
 }
 
 /// `<tool>-beforetool --name N --tool T [--input-json J]` (OpenCode/Kilo:
@@ -311,6 +350,67 @@ mod tests {
             assert!(out.get("error").is_some(), "{argv:?} -> {out}");
         }
         assert_eq!(cursor(&db, "luna"), 0);
+    }
+
+    #[test]
+    fn ack_records_only_the_explicit_admitted_sandbox_events() {
+        let (_dir, db) = test_db();
+        save_instance(&db, "luna", 0);
+        crate::sandbox::store::Store::initialize(&db).unwrap();
+        let created_at = db.get_instance_full("luna").unwrap().unwrap().created_at;
+        let ids = ["first", "skipped", "prior-generation", "last", "unread"]
+            .map(|text| send(&db, "luna", text));
+        for id in ids {
+            let recipient_created_at = if id == ids[2] {
+                created_at - 1.0
+            } else {
+                created_at
+            };
+            db.conn()
+                .execute(
+                    "UPDATE events SET data = json_set(data,
+                       '$.delivered_to', json_array('luna'),
+                       '$._sandbox.id', json_object('sequence', 1),
+                       '$._sandbox.recipient_created_at', ?1)
+                     WHERE id = ?2",
+                    rusqlite::params![recipient_created_at, id],
+                )
+                .unwrap();
+        }
+        let last = ids[3].to_string();
+        let ack = |event_ids: &str| {
+            reply(&handle_read(
+                &db,
+                &sv(&[
+                    "--name",
+                    "luna",
+                    "--ack",
+                    "--up-to",
+                    &last,
+                    "--event-ids",
+                    event_ids,
+                ]),
+            ))
+        };
+        assert!(
+            ack(&format!("{},{}", ids[2], ids[0]))
+                .get("error")
+                .is_some()
+        );
+        assert!(ack(&format!("{},", ids[3])).get("error").is_some());
+        assert_eq!(cursor(&db, "luna"), 0);
+        let batch = format!("{},{},{}", ids[0], ids[2], ids[3]);
+        assert_eq!(ack(&batch)["acked_to"], ids[3]);
+        assert_eq!(ack(&batch)["acked_to"], ids[3]);
+        assert_eq!(cursor(&db, "luna"), ids[3]);
+        let observed = db.conn()
+            .prepare("SELECT event_id FROM sandbox_local_delivery WHERE name = ?1 AND created_at = ?2 ORDER BY event_id")
+            .unwrap()
+            .query_map(rusqlite::params!["luna", created_at], |row| row.get::<_, i64>(0))
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        assert_eq!(observed, [ids[0], ids[3]]);
     }
 
     #[test]

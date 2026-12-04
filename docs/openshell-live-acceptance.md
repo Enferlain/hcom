@@ -30,7 +30,26 @@ The [canonical 8.2 workflow](openshell-live-evidence/evidence82/workflow.json) r
 
 Codex CLI 0.163.0, OMP 18.12.6 and OpenCode 2.2.6 ran their version commands in a provider-free OpenShell VM. A separate local OCI smoke check started the packaged Hermes executable from `d29f6663` with networking disabled. These executable checks establish preflight only. Codex, OMP and Hermes still need managed profiles and live qualification.
 
-OpenCode 2.2.6 returned the expected GLM 5.3 response in a standalone VM provider probe. The [managed OpenCode candidate](openshell-opencode-zai/README.md) reached session and plugin readiness with a durable initial assignment. An earlier no-prompt attempt timed out without a session. Another attempt selected OpenCode's default model after the VM discarded the image environment config. Installing the secret-free config in the guest home selected GLM 5.3. Z.ai then returned `429 [1308]` for its five-hour usage limit. Idle delivery, exact final correlation and Git handoff are still pending for OpenCode. All captured VM IDs and driver state directories were absent after cleanup. [OpenCode records](openshell-live-evidence/evidence83-opencode/)
+On December 4, the managed OpenCode 2.2.6 profile passed on the patched
+OpenShell 0.1.11 VM. The guest session recorded successful GLM 5.3 inference
+via its explicit Z.ai provider. Startup request 3 resolved to final 4. After
+the worker returned to idle, the separate artifact-required request 7
+received an observed plugin delivery receipt and resolved to final 8. The
+correlated wait advanced from `artifacts_pending` to `ready` after collection.
+The verified transfer was `56c6d0a92f9e5ffa1774bdb3342f55f6c2826c84ea01951c4b41bf91aa9831e3`.
+The original bundles reproduced result commit
+`91eab8f6e79a5d6ae52c1e05cb7c184b2be136d3` with only `qualification.txt`
+changed. The before-and-after HEAD, index SHA-256, and status matched for
+both checkouts. Both captured VMs and their driver state directories were
+absent after cleanup. [Verified OpenCode records](openshell-live-evidence/evidence83-opencode/verified/)
+
+The earlier attempts retain the no-prompt timeout, ignored image environment
+configuration, Z.ai `429 [1308]` quota response, and harness expectation of
+an artifact on the startup prompt. A subsequent idle request returned the
+exact final and artifact descriptor while its receipt remained `unknown`.
+The plugin previously advanced its inbox cursor without recording the IDs
+admitted to the tool. Acknowledgements now persist the exact admitted IDs
+with the cursor and retain the same generation check. [Earlier OpenCode records](openshell-live-evidence/evidence83-opencode/)
 
 Evidence is under `.patch-artifacts/openshell-section8/run.q0vONy/evidence83/`, including `vm-binaries.log` and `hermes-version.log`.
 

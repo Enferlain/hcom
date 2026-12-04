@@ -1,0 +1,44 @@
+{
+  "data": {
+    "_sandbox": {
+      "artifacts": {
+        "base_commit": "7b08f0881abd89945691b89cac724a04aa5cd853",
+        "repository_id": "f4714d641bb643cf8ff95cc19ee24f37fbecaf317490f76d5430c0864bcb2986",
+        "result_commit": "91eab8f6e79a5d6ae52c1e05cb7c184b2be136d3",
+        "sha256": "8d7149113deb2dce0ccb5bd22789582679dc105c4ef8c538dd2a1138b3c0ed29",
+        "state": "ready",
+        "transfer_id": "56c6d0a92f9e5ffa1774bdb3342f55f6c2826c84ea01951c4b41bf91aa9831e3"
+      },
+      "id": {
+        "origin": {
+          "generation": "b4dec61b-407f-4fc0-b81d-28b689a2d45e",
+          "incarnation": "ce3d38e1-8df6-45a2-ae23-703586c657c5",
+          "worker": "opencode.7fa3e566"
+        },
+        "sequence": 2
+      },
+      "recipient_created_at": 1796342695.1342432,
+      "reported_artifact": {
+        "descriptor": {
+          "base_commit": "7b08f0881abd89945691b89cac724a04aa5cd853",
+          "bytes": 532,
+          "result_commit": "91eab8f6e79a5d6ae52c1e05cb7c184b2be136d3",
+          "sha256": "8d7149113deb2dce0ccb5bd22789582679dc105c4ef8c538dd2a1138b3c0ed29"
+        },
+        "source": "worker_reported"
+      },
+      "result": "completed",
+      "team": "7fa3e566d57f4ffab72699aa9da3c32b"
+    },
+    "from": "opencode.7fa3e566",
+    "intent": "inform",
+    "message": "Section 8.3 OpenCode fixture complete",
+    "reply_to_local": 7,
+    "text": "Section 8.3 OpenCode fixture complete",
+    "thread": "section83-opencode-idle"
+  },
+  "id": 8,
+  "instance": "opencode.7fa3e566",
+  "ts": "2026-12-04T00:05:46",
+  "type": "message"
+}

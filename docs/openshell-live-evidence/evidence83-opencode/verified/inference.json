@@ -1,0 +1,10 @@
+{
+  "version": "2.2.6",
+  "model": {
+    "id": "glm-5.3",
+    "providerID": "acceptance-zai"
+  },
+  "outcome": "succeeded",
+  "tokens_input": 4580,
+  "tokens_output": 146
+}

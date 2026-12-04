@@ -1,0 +1,109 @@
+{
+  "request_event": 7,
+  "final_event": 8,
+  "outcome": "completed",
+  "reported_artifact": {
+    "descriptor": {
+      "base_commit": "7b08f0881abd89945691b89cac724a04aa5cd853",
+      "bytes": 532,
+      "result_commit": "4e6ac047fccbc264d88f129c901451453ac56214",
+      "sha256": "9c0ade7ab998d5fdfae74ab8c023cd1bed1400118789523b9b8e84c6016eb59d"
+    },
+    "source": "worker_reported"
+  },
+  "receipt": {
+    "event_id": 7,
+    "id": {
+      "origin": {
+        "generation": "host-41dac48093d32808",
+        "incarnation": "8cf6c8da-2740-4704-852d-24acea10e9b2",
+        "worker": "opencode-requester"
+      },
+      "sequence": 2
+    },
+    "local_recipients": [],
+    "queued_locally": true,
+    "routes": [
+      {
+        "agent_delivery": "unknown",
+        "bridge": {
+          "connection": "disconnected",
+          "epoch": 2,
+          "last_activity": "listening",
+          "last_seen": 1796342471
+        },
+        "generation": "96f7a47a-d6c8-46e8-a138-8757c2ce8546",
+        "next_hop": "guest",
+        "transport": "accepted",
+        "worker": "opencode.cba948f0"
+      }
+    ]
+  },
+  "pending": {
+    "attempt_after_id": 6,
+    "generation": "96f7a47a-d6c8-46e8-a138-8757c2ce8546",
+    "outcome": "artifacts_pending",
+    "report": {
+      "data": {
+        "_sandbox": {
+          "artifacts": {
+            "state": "pending"
+          },
+          "id": {
+            "origin": {
+              "generation": "96f7a47a-d6c8-46e8-a138-8757c2ce8546",
+              "incarnation": "5adbfcfd-453f-4dcf-9ed4-2c7e6c3b6f0f",
+              "worker": "opencode.cba948f0"
+            },
+            "sequence": 2
+          },
+          "recipient_created_at": 1796342351.2993183,
+          "reported_artifact": {
+            "descriptor": {
+              "base_commit": "7b08f0881abd89945691b89cac724a04aa5cd853",
+              "bytes": 532,
+              "result_commit": "4e6ac047fccbc264d88f129c901451453ac56214",
+              "sha256": "9c0ade7ab998d5fdfae74ab8c023cd1bed1400118789523b9b8e84c6016eb59d"
+            },
+            "source": "worker_reported"
+          },
+          "result": "completed",
+          "team": "cba948f078a7476da47da7345bbdcb0a"
+        },
+        "from": "opencode.cba948f0",
+        "intent": "inform",
+        "message": "Section 8.3 OpenCode fixture complete",
+        "reply_to_local": 7,
+        "text": "Section 8.3 OpenCode fixture complete",
+        "thread": "section83-opencode-idle"
+      },
+      "id": 8,
+      "instance": "opencode.cba948f0",
+      "ts": "2026-12-03T23:59:59",
+      "type": "message"
+    },
+    "request": {
+      "origin": {
+        "generation": "host-41dac48093d32808",
+        "incarnation": "8cf6c8da-2740-4704-852d-24acea10e9b2",
+        "worker": "opencode-requester"
+      },
+      "sequence": 2
+    },
+    "request_event": 7,
+    "thread": "section83-opencode-idle",
+    "worker": "opencode.cba948f0"
+  },
+  "cleanup": [
+    {
+      "stage": "cleanup",
+      "sandbox_id": "8247893d-1c6a-4fc8-bcd4-1f8a0558dc1d",
+      "state_removed": true
+    },
+    {
+      "stage": "cleanup",
+      "sandbox_id": "e188da8d-980c-4e4e-88aa-a700a5426137",
+      "state_removed": true
+    }
+  ]
+}

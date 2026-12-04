@@ -1,0 +1,30 @@
+{
+  "data": {
+    "_sandbox": {
+      "artifacts": {
+        "state": "not_required"
+      },
+      "id": {
+        "origin": {
+          "generation": "b4dec61b-407f-4fc0-b81d-28b689a2d45e",
+          "incarnation": "ce3d38e1-8df6-45a2-ae23-703586c657c5",
+          "worker": "opencode.7fa3e566"
+        },
+        "sequence": 1
+      },
+      "recipient_created_at": 1796342695.1342432,
+      "result": "completed",
+      "team": "7fa3e566d57f4ffab72699aa9da3c32b"
+    },
+    "from": "opencode.7fa3e566",
+    "intent": "inform",
+    "message": "Section 8.3 OpenCode idle delivery fixture complete",
+    "reply_to_local": 3,
+    "text": "Section 8.3 OpenCode idle delivery fixture complete",
+    "thread": "launch-b4dec61b-407f-4fc0-b81d-28b689a2d45e"
+  },
+  "id": 4,
+  "instance": "opencode.7fa3e566",
+  "ts": "2026-12-04T00:05:35",
+  "type": "message"
+}

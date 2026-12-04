@@ -1,0 +1,28 @@
+{
+  "event_id": 7,
+  "id": {
+    "origin": {
+      "generation": "host-41dac480e9c89771",
+      "incarnation": "5cd6c7ab-fe8a-4611-b4f7-c5ad3230f46d",
+      "worker": "opencode-requester"
+    },
+    "sequence": 2
+  },
+  "local_recipients": [],
+  "queued_locally": true,
+  "routes": [
+    {
+      "agent_delivery": "observed",
+      "bridge": {
+        "connection": "connected",
+        "epoch": 2,
+        "last_activity": "listening",
+        "last_seen": 1796342760
+      },
+      "generation": "b4dec61b-407f-4fc0-b81d-28b689a2d45e",
+      "next_hop": "guest",
+      "transport": "accepted",
+      "worker": "opencode.7fa3e566"
+    }
+  ]
+}

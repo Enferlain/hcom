@@ -1,8 +1,10 @@
 # OpenCode on Z.ai in an OpenShell VM
 
-This is the OpenCode 2.2.6 candidate for the guest qualification in section
-8.3. See the [acceptance record](../openshell-live-acceptance.md) for the
-observed launch and provider outcome.
+The OpenCode 2.2.6 profile passed managed launch, observed idle delivery,
+exact final correlation, and verified Git handoff on the patched OpenShell
+0.1.11 VM. Use matching host and guest hcom builds with plugin receipt
+support. See the [acceptance record](../openshell-live-acceptance.md) for
+the tested image and runtime.
 
 Stage the Linux OpenCode binary as `/usr/local/bin/opencode` with its
 portable dependencies. Start with the same base Linux VM prerequisites as

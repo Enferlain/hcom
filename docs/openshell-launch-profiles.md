@@ -32,7 +32,7 @@ hcom claude --hcom-sandbox coding --headless --dir /path/to/repo
 ```
 
 The reference launch shape is headless Claude Code on a Linux host.
-The [OpenCode 2 candidate](openshell-opencode-zai/README.md) uses a separate
+The [OpenCode 2 profile](openshell-opencode-zai/README.md) uses a separate
 profile and requires an initial `--hcom-prompt`.
 Use `--hcom-sandbox-source HEAD` or a full commit ID to select committed
 input, and `--hcom-sandbox-team <id>` to reuse an authorized team. Add

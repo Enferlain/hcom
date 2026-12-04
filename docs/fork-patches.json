@@ -558,6 +558,37 @@
         ]
       ],
       "disposition": "retain-extension"
+    },
+    {
+      "id": "sandbox-opencode-delivery-evidence",
+      "contracts": [
+        "openshell-opencode-admitted-delivery"
+      ],
+      "depends_on": [
+        "sandbox-opencode-candidate"
+      ],
+      "last_checked_upstream": "de33e31a0cdbba4c5863f7cc050d8b79aa50bcdf",
+      "focused_tests": [
+        [
+          "cargo",
+          "test",
+          "--locked",
+          "--bin",
+          "hcom",
+          "hooks::plugin_rpc::tests::",
+          "--",
+          "--test-threads=1"
+        ],
+        [
+          "cargo",
+          "test",
+          "--locked",
+          "--bin",
+          "hcom",
+          "accepted_guest_delivery_requires_hook_evidence_and_survives_disconnect"
+        ]
+      ],
+      "disposition": "retain-extension"
     }
   ],
   "contracts": {
@@ -856,6 +887,14 @@
       ],
       "classification_at_base": "fork extension",
       "upstream_difference": "Adds an opt-in OpenCode profile to the managed OpenShell bootstrap. Live result and artifact qualification are tracked in section 8.3."
+    },
+    "openshell-opencode-admitted-delivery": {
+      "behavior": [
+        "Record the exact event IDs from an admitted OpenCode plugin delivery in the same transaction as its cursor acknowledgement.",
+        "Check the recipient incarnation and retain cursor-only behaviour for legacy acknowledgements."
+      ],
+      "classification_at_base": "fork extension",
+      "upstream_difference": "Adds generation-bound sandbox delivery evidence to the plugin's admitted-batch acknowledgement."
     }
   }
 }

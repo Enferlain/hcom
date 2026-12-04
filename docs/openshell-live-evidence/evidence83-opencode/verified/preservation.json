@@ -1,0 +1,26 @@
+{
+  "host": {
+    "before": {
+      "head": "8163bf5ae51b6c33436c7b83a05e0211f4806535",
+      "status": " M src/hooks/plugin_rpc.rs\n M src/opencode_plugin/hcom.ts\n M tests/plugin_delivery.test.ts\n",
+      "index_sha256": "5d18b8399a80b47dbed0f0f0b4aadc241a4631d14a0196618c9672273e66a098"
+    },
+    "after": {
+      "head": "8163bf5ae51b6c33436c7b83a05e0211f4806535",
+      "status": " M src/hooks/plugin_rpc.rs\n M src/opencode_plugin/hcom.ts\n M tests/plugin_delivery.test.ts\n",
+      "index_sha256": "5d18b8399a80b47dbed0f0f0b4aadc241a4631d14a0196618c9672273e66a098"
+    }
+  },
+  "fixture": {
+    "before": {
+      "head": "7b08f0881abd89945691b89cac724a04aa5cd853",
+      "status": "",
+      "index_sha256": "f47d818899b48700794c8545837e24a6f8044bb33cd0bb2cf9990a9853fb72f4"
+    },
+    "after": {
+      "head": "7b08f0881abd89945691b89cac724a04aa5cd853",
+      "status": "",
+      "index_sha256": "f47d818899b48700794c8545837e24a6f8044bb33cd0bb2cf9990a9853fb72f4"
+    }
+  }
+}
