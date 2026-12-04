@@ -5,7 +5,7 @@ use serde::Deserialize;
 
 use crate::sandbox::{
     guest_launch,
-    launch_profile::{GuestTool, LaunchProfile},
+    launch_profile::{LaunchProfile, ProviderRoute},
     provision::remaining,
 };
 
@@ -139,14 +139,14 @@ impl Adapter {
         &self,
         route: &Created,
         nonce: &str,
-        provider_tool: Option<GuestTool>,
+        expected_route: Option<&ProviderRoute>,
     ) -> Result<()> {
         let confirmed = self.owned_ready(route, nonce)?;
         super::provider::check_network_policy(
             confirmed
                 .policy
                 .context("OpenShell did not report the effective policy")?,
-            provider_tool,
+            expected_route,
         )
     }
 

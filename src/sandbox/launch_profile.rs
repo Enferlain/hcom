@@ -25,6 +25,7 @@ pub(crate) struct LaunchProfile {
     pub image: String,
     pub policy: PathBuf,
     pub providers: Vec<String>,
+    pub provider_route: Option<ProviderRoute>,
     pub guest_tool: GuestTool,
     pub guest_args: Vec<String>,
     #[serde(default)]
@@ -33,6 +34,48 @@ pub(crate) struct LaunchProfile {
     pub vm: VmLimits,
     pub provision_timeout_secs: u64,
     pub runtime: Option<PathBuf>,
+}
+
+/// The operator's expected network grant for the selected provider binding.
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ProviderRoute {
+    pub provider_type: String,
+    pub binary: String,
+    pub host: String,
+    pub port: u16,
+}
+
+impl ProviderRoute {
+    fn validate(&self) -> Result<()> {
+        validate_arg_label(&self.provider_type).context("invalid sandbox provider type")?;
+        ensure!(
+            self.binary.strip_prefix('/').is_some_and(|path| {
+                path.split('/').all(|part| {
+                    !matches!(part, "" | "." | "..")
+                        && part
+                            .bytes()
+                            .all(|byte| byte.is_ascii_alphanumeric() || b"_.+-".contains(&byte))
+                })
+            }),
+            "sandbox provider binary must be a literal absolute guest path"
+        );
+        ensure!(
+            self.port != 0
+                && self.host.len() <= 253
+                && self.host.split('.').all(|label| {
+                    !label.is_empty()
+                        && label.len() <= 63
+                        && !label.starts_with('-')
+                        && !label.ends_with('-')
+                        && label
+                            .bytes()
+                            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+                }),
+            "sandbox provider endpoint requires a literal hostname and nonzero port"
+        );
+        Ok(())
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -185,6 +228,13 @@ impl LaunchProfile {
         );
         for provider in &self.providers {
             validate_arg_label(provider).context("invalid sandbox provider reference")?;
+        }
+        ensure!(
+            self.providers.is_empty() == self.provider_route.is_none(),
+            "a sandbox provider binding requires an explicit provider_route, and vice versa"
+        );
+        if let Some(route) = &self.provider_route {
+            route.validate()?;
         }
         ensure!(
             self.guest_args.iter().all(|arg| !arg.contains('\0')),

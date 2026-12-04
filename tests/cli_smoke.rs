@@ -2721,7 +2721,8 @@ workspace = "default"
 driver = "vm"
 image = "registry.example/coding@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 policy = "/does-not-exist/policy"
-providers = ["zai"]
+providers = ["operator-binding"]
+provider_route = { provider_type = "operator-defined", binary = "/opt/tools/agent", host = "inference.example", port = 8443 }
 guest_tool = "claude"
 guest_args = []
 source = "committed-only"
@@ -2730,6 +2731,20 @@ provision_timeout_secs = 180
 guest_env = { LANG = "C.UTF-8", TZ = "Etc/UTC" }
 "#;
     let profile = h.hcom_dir.join("sandbox-profiles.toml");
+    std::fs::write(&profile, config).unwrap();
+    let missing_route = config
+        .lines()
+        .filter(|line| !line.starts_with("provider_route"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    std::fs::write(&profile, missing_route).unwrap();
+    let (code, _, err) = h.run(["claude", "--hcom-sandbox=coding", "--headless"]);
+    assert_ne!(code, 0);
+    assert!(err.contains("requires an explicit provider_route"), "{err}");
+    std::fs::write(&profile, config.replace("inference.example", "*.example")).unwrap();
+    let (code, _, err) = h.run(["claude", "--hcom-sandbox=coding", "--headless"]);
+    assert_ne!(code, 0);
+    assert!(err.contains("requires a literal hostname"), "{err}");
     std::fs::write(&profile, config).unwrap();
     let (code, out, err) = h.run(["claude", "--hcom-sandbox=coding", "--headless", "--json"]);
     assert_eq!(code, 0, "{err}");
@@ -2879,7 +2894,17 @@ guest_env = { LANG = "C.UTF-8", TZ = "Etc/UTC" }
         ),
         ("fixture\"", "--help\"", "invalid sandbox gateway"),
         ("default\"", "Default\"", "invalid sandbox workspace"),
-        ("[\"zai\"]", "[\"--help\"]", "invalid sandbox provider"),
+        (
+            "[\"operator-binding\"]",
+            "[\"--help\"]",
+            "invalid sandbox provider",
+        ),
+        (
+            "/opt/tools/agent",
+            "/opt/tools/*",
+            "must be a literal absolute guest path",
+        ),
+        ("port = 8443", "port = 0", "hostname and nonzero port"),
         ("Etc/UTC", "../UTC", "guest environment"),
         (
             "provision_timeout_secs = 180",

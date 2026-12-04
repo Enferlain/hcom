@@ -38,15 +38,21 @@ ANTHROPIC_AUTH_TOKEN="$GLM_API_KEY" \
     --name zai --type zai-claude --credential ANTHROPIC_AUTH_TOKEN
 ```
 
-Set `providers = ["zai"]`, point `policy` at [policy.yaml](policy.yaml),
-and set `guest_args = ["--dangerously-skip-permissions"]` in the
-[launch profile](../openshell-launch-profiles.md). The underlying Linux VM
+In the [launch profile](../openshell-launch-profiles.md), point `policy`
+at [policy.yaml](policy.yaml) and supply the binding and expected route.
+
+```toml
+providers = ["zai"]
+provider_route = { provider_type = "zai-claude", binary = "/usr/local/bin/claude-code", host = "api.z.ai", port = 443 }
+guest_args = ["--dangerously-skip-permissions"]
+```
+
+The underlying Linux VM
 policy requires Landlock and grants access to the guest PTY devices so
 hcom can launch its detached worker.
 
 The launcher verifies the provider type and effective network policy before
-starting Claude. Unsupported provider types and effective policies report an
-error. A profile with an empty provider list requires an effective policy
+starting Claude. A mismatch with the approved type or effective policy reports an error. A profile with an empty provider list requires an effective policy
 without any outbound endpoints. Host Claude settings and permissions are
 independent of these profiles.
 

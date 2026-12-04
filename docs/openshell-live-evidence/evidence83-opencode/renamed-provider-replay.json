@@ -1,0 +1,123 @@
+{
+  "launch": {
+    "providers": [
+      "zai-good"
+    ],
+    "provider_route": {
+      "binary": "/usr/local/bin/opencode",
+      "host": "api.z.ai",
+      "port": 443,
+      "provider_type": "fixture-renamed"
+    },
+    "guest_tool": "opencode",
+    "image": "localhost/hcom-section83-opencode@sha256:9a0a74310d7d01e3474cf0e99489face14898772bd600d69e86ca11d758f0609",
+    "policy_sha256": "ac73bab055012186cac5bb63c536e9d9d8dc64832f43cb0653509a7694131f52"
+  },
+  "workflow": [
+    {
+      "stage": "runtime-stdin",
+      "bytes": 4194304
+    },
+    {
+      "stage": "cleanup",
+      "sandbox_id": "fc93c8bb-1bbf-4311-b838-c72ec1f5cffd",
+      "state_removed": true
+    },
+    {
+      "stage": "opencode-ready",
+      "worker": "opencode.302e842d",
+      "sandbox_id": "1a7d336e-74c4-4338-8597-ca4617552687",
+      "generation": "e6cd47a2-6b47-4d51-906f-e3582974c560",
+      "image": "localhost/hcom-section83-opencode@sha256:9a0a74310d7d01e3474cf0e99489face14898772bd600d69e86ca11d758f0609"
+    },
+    {
+      "stage": "startup-completed",
+      "request_event": 3,
+      "final_event": 4
+    },
+    {
+      "stage": "opencode-idle",
+      "placement": {
+        "bridge": {
+          "connection": "connected",
+          "epoch": 2,
+          "last_activity": "listening",
+          "last_seen": 1796346897
+        },
+        "gateway": "section83",
+        "generation": "e6cd47a2-6b47-4d51-906f-e3582974c560",
+        "sandbox_id": "1a7d336e-74c4-4338-8597-ca4617552687",
+        "worker": "opencode.302e842d",
+        "workspace": "default"
+      }
+    },
+    {
+      "stage": "workflow-ready",
+      "request_event": 7,
+      "final_event": 8,
+      "artifact": {
+        "base_commit": "7b08f0881abd89945691b89cac724a04aa5cd853",
+        "report_event": 8,
+        "repository_id": "f4714d641bb643cf8ff95cc19ee24f37fbecaf317490f76d5430c0864bcb2986",
+        "result_commit": "a56d3ce4a95a2e6b5ba27d803e4faa0910e36611",
+        "sha256": "849e2686711bf84080168d9c1037d9b555037f1ecd906a8bd3a86fe55c2dee4e",
+        "transfer_id": "97ae1aa58fbfe9d5959d3ae983858020f39893736bc21fc50646cfd9a4a15253"
+      },
+      "checkouts_preserved": true
+    },
+    {
+      "stage": "idle-delivery-confirmed",
+      "receipt": {
+        "event_id": 7,
+        "id": {
+          "origin": {
+            "generation": "host-41dac484f8448130",
+            "incarnation": "5a5e7993-4d6c-4d9d-9a65-3ffb1e32e41e",
+            "worker": "opencode-requester"
+          },
+          "sequence": 2
+        },
+        "local_recipients": [],
+        "queued_locally": true,
+        "routes": [
+          {
+            "agent_delivery": "observed",
+            "bridge": {
+              "connection": "connected",
+              "epoch": 2,
+              "last_activity": "listening",
+              "last_seen": 1796346916
+            },
+            "generation": "e6cd47a2-6b47-4d51-906f-e3582974c560",
+            "next_hop": "guest",
+            "transport": "accepted",
+            "worker": "opencode.302e842d"
+          }
+        ]
+      },
+      "request_event": 7
+    },
+    {
+      "stage": "cleanup",
+      "sandbox_id": "1a7d336e-74c4-4338-8597-ca4617552687",
+      "state_removed": true
+    }
+  ],
+  "model": {
+    "version": "2.2.6",
+    "model": {
+      "id": "glm-5.3",
+      "providerID": "acceptance-zai"
+    },
+    "outcome": "succeeded",
+    "tokens_input": 5462,
+    "tokens_output": 176
+  },
+  "artifact_transition": [
+    "artifacts_pending",
+    "ready"
+  ],
+  "verified_changed_paths": [
+    "qualification.txt"
+  ]
+}

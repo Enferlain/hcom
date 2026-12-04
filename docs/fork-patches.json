@@ -589,6 +589,35 @@
         ]
       ],
       "disposition": "retain-extension"
+    },
+    {
+      "id": "sandbox-profile-provider-route",
+      "contracts": [
+        "openshell-profile-selected-provider-route"
+      ],
+      "depends_on": [
+        "sandbox-opencode-candidate"
+      ],
+      "last_checked_upstream": "de33e31a0cdbba4c5863f7cc050d8b79aa50bcdf",
+      "focused_tests": [
+        [
+          "cargo",
+          "test",
+          "--locked",
+          "--test",
+          "cli_smoke",
+          "sandbox_launch_selects_profile_before_host_preflight"
+        ],
+        [
+          "cargo",
+          "test",
+          "--locked",
+          "--bin",
+          "hcom",
+          "only_the_approved_provider_route_is_allowed"
+        ]
+      ],
+      "disposition": "retain-extension"
     }
   ],
   "contracts": {
@@ -895,6 +924,14 @@
       ],
       "classification_at_base": "fork extension",
       "upstream_difference": "Adds generation-bound sandbox delivery evidence to the plugin's admitted-batch acknowledgement."
+    },
+    "openshell-profile-selected-provider-route": {
+      "behavior": [
+        "Bind the operator-selected provider definition ID and exact executable and endpoint to the launch profile.",
+        "Check the effective OpenShell policy for the exact route with enforced REST and Landlock before staging guest work."
+      ],
+      "classification_at_base": "fork extension",
+      "upstream_difference": "Adds named OpenShell VM profiles with explicit, independently checked provider routes."
     }
   }
 }

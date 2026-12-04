@@ -51,6 +51,12 @@ The plugin previously advanced its inbox cursor without recording the IDs
 admitted to the tool. Acknowledgements now persist the exact admitted IDs
 with the cursor and retain the same generation check. [Earlier OpenCode records](openshell-live-evidence/evidence83-opencode/)
 
+A separate managed replay imported the same Z.ai provider definition under
+the ID `fixture-renamed` and selected it through `provider_route`. It
+completed GLM 5.3 inference, observed idle delivery, and verified Git
+handoff. The captured VMs were absent after cleanup.
+[Renamed provider replay](openshell-live-evidence/evidence83-opencode/renamed-provider-replay.json)
+
 Evidence is under `.patch-artifacts/openshell-section8/run.q0vONy/evidence83/`, including `vm-binaries.log` and `hermes-version.log`.
 
 ## Quality gates at the 8.1 checkpoint

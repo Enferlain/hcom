@@ -30,6 +30,10 @@ The system SHALL select sandbox execution only when a named sandbox profile is r
 
 The system SHALL resolve an operator-controlled profile specifying the OpenShell executable, gateway, workspace, image, policy, provider references, and guest tool mode. It MUST verify required capabilities before launching and MUST NOT silently substitute a different gateway, runtime, or host execution location.
 
+#### Scenario: An operator selects a provider binding
+- **WHEN** the profile attaches a provider
+- **THEN** hcom MUST check the resolved provider definition ID and effective executable and endpoint grant against the operator-approved declaration before staging guest work
+
 #### Scenario: Incompatible executable is selected
 - **WHEN** the configured executable lacks the required exec or transfer capabilities
 - **THEN** preflight reports the failed capability and preserves the host workspace without launching a worker

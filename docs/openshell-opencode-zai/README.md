@@ -29,9 +29,17 @@ ZAI_API_KEY="$GLM_API_KEY" \
     --name zai-opencode --type zai-opencode --credential ZAI_API_KEY
 ```
 
-Set `guest_tool = "opencode"`, `providers = ["zai-opencode"]`, and
-`guest_args = []` in a [launch profile](../openshell-launch-profiles.md)
-pointing to the pinned image and VM runtime. A registered requester supplies
+In the [launch profile](../openshell-launch-profiles.md), point to the
+pinned image and VM runtime and supply the binding and expected route.
+
+```toml
+guest_tool = "opencode"
+providers = ["zai-opencode"]
+provider_route = { provider_type = "zai-opencode", binary = "/usr/local/bin/opencode", host = "api.z.ai", port = 443 }
+guest_args = []
+```
+
+A registered requester supplies
 `--hcom-prompt` so OpenCode 2 creates a session. The managed worker becomes
 ready once that session binds and its plugin delivery endpoint is registered.
 

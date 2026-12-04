@@ -131,7 +131,7 @@ pub(crate) fn launch(profile: LaunchProfile, request: Request<'_>) -> Result<Bat
     );
     let adapter = Adapter::preflight(runtime.profile.clone(), &runtime.qualification)?;
     adapter.verify_launch_capabilities()?;
-    adapter.verify_launch_provider(&profile.providers, profile.guest_tool)?;
+    adapter.verify_launch_provider(&profile)?;
     let mut args = profile.guest_args.clone();
     args.extend(request.tool_args.iter().cloned());
     let task = Task {
@@ -214,7 +214,8 @@ pub(crate) fn launch(profile: LaunchProfile, request: Request<'_>) -> Result<Bat
         &serde_json::to_vec_pretty(&serde_json::json!({
             "team": team, "profile": request.profile_name, "image": profile.image,
             "gateway": profile.gateway, "workspace": profile.workspace, "policy_sha256": hash_bytes(&policy),
-        "providers": profile.providers, "guest_tool": profile.guest_tool,
+            "providers": profile.providers, "provider_route": profile.provider_route,
+            "guest_tool": profile.guest_tool,
             "qualification": runtime.qualification, "source": source.provenance,
         }))?,
     )?;
@@ -322,11 +323,8 @@ fn provision_worker(
     attempt.sandbox_id = Some(route.id.clone());
     attempt.stage = "effective network policy";
     replace_attempt(p.worker_dir, attempt)?;
-    p.adapter.verify_launch_policy(
-        &route,
-        p.nonce,
-        (!p.profile.providers.is_empty()).then_some(p.profile.guest_tool),
-    )?;
+    p.adapter
+        .verify_launch_policy(&route, p.nonce, p.profile.provider_route.as_ref())?;
     attempt.stage = "guest identity";
     replace_attempt(p.worker_dir, attempt)?;
     let exec = |operation: &str, args: &[&str]| {

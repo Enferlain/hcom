@@ -3,8 +3,10 @@
 Place named profiles in `$HCOM_DIR/sandbox-profiles.toml` (normally
 `~/.hcom/sandbox-profiles.toml`). Replace the example paths and image digest
 with values for your OpenShell VM environment. Provider entries name
-OpenShell provider bindings. Store credentials in the provider, outside this
-file. The [Z.ai reference profile](openshell-claude-zai/README.md) includes
+OpenShell provider bindings. When a binding is present, `provider_route`
+declares the provider definition ID and the exact binary and endpoint approved
+for the selected image. hcom compares it with the resolved binding and the
+effective VM policy. Store credentials in the provider, outside this file. The [Z.ai reference profile](openshell-claude-zai/README.md) includes
 the guest image inputs, credential binding, and policy.
 
 ```toml
@@ -17,6 +19,7 @@ image = "registry.example/coding@sha256:0123456789abcdef0123456789abcdef01234567
 policy = "/etc/hcom/openshell-coding.yaml"
 runtime = "/etc/hcom/openshell-runtime.json"
 providers = ["zai"]
+provider_route = { provider_type = "zai-claude", binary = "/usr/local/bin/claude-code", host = "api.z.ai", port = 443 }
 guest_tool = "claude"
 guest_args = ["--dangerously-skip-permissions"]
 source = "committed-only"
@@ -24,6 +27,12 @@ vm = { vcpus = 2, mem_mib = 4096 }
 provision_timeout_secs = 180
 guest_env = { LANG = "C.UTF-8", TZ = "UTC" }
 ```
+
+For an existing profile with `providers = ["…"]`, add the expected
+`provider_route` from its approved provider definition before launching.
+Profiles with `providers = []` omit `provider_route` and require zero
+outbound endpoints. Managed provider routes use an enforced REST rule and
+require Landlock.
 
 Preview the selection without provisioning.
 

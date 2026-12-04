@@ -401,10 +401,11 @@ All four VMs and both temporary gateways were removed. The evidence is in
 #### Claude Code and Z.ai reference profile
 
 The reference assets are in [the Claude Z.ai profile guide](../../../docs/openshell-claude-zai/README.md).
-The launch checks the named provider's `zai-claude` type, then reads the
-effective sandbox policy before it stages any guest work. The qualified
-policy requires Landlock and allows only the pinned Claude Code binary
-to reach `api.z.ai:443` using enforced REST inspection. The VM launcher
+Before staging guest work, the launcher checks the named provider's
+definition ID and the effective VM policy against the operator's explicit
+`provider_route`. The reference profile expects `zai-claude` and allows
+only the pinned Claude Code binary to reach `api.z.ai:443`. Enforced REST
+inspection and Landlock remain mandatory for a provider route. The VM launcher
 requires a new manual decision for later policy proposals.
 
 The reference image used for the live run was
