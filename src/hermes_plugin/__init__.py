@@ -230,6 +230,8 @@ class Outstanding:
         self.owner = owner
         self.target = target  # the session it was handed to
         self.messages = messages
+        # The whole read, kept when `already_run` trims messages: the ACK settles all of it.
+        self.event_ids = [m["event_id"] for m in messages]
         self.text = format_messages(messages, owner)
         self.sender = str(messages[0].get("from") or "")
         self.count = len(messages)
@@ -543,8 +545,10 @@ class Participant:
                 if rec.owner != self.name:
                     self.out = None  # never ack another identity's mailbox
                     return False
+            # The exact admitted IDs let hcom record this batch as observed.
             reply = self.rpc(["hermes-read", "--name", rec.owner, "--ack", "--up-to",
-                              str(rec.ack_id)])
+                              str(rec.ack_id), "--event-ids",
+                              ",".join(map(str, rec.event_ids))])
             if reply is None or reply.get("acked_to") != rec.ack_id:
                 self.log("WARN", "plugin.ack_failed", ack_id=rec.ack_id)
                 return False

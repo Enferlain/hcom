@@ -81,6 +81,7 @@ class FakeHcom:
         self.names = ["kiri"]  # hermes-start answers these in turn, then the last
         self.lose_ack_replies = 0  # acks that commit but whose reply is lost
         self.ack_delay = 0.0
+        self.acked_ids = []  # the exact IDs each admission ACK reported
         self.lock = threading.Lock()
 
     def send(self, text, sender="luna", to="kiri"):
@@ -107,6 +108,11 @@ class FakeHcom:
         if cmd == "hermes-read":
             if "--ack" in args:
                 up_to = int(args[args.index("--up-to") + 1])
+                # Mirror hcom's admission ACK contract (plugin_rpc::ack_observed_batch).
+                ids = [int(i) for i in args[args.index("--event-ids") + 1].split(",")]
+                if ids[-1] != up_to or ids != sorted(set(ids)) or ids[0] <= 0:
+                    return {"error": "Invalid --event-ids"}
+                self.acked_ids.append(ids)
                 time.sleep(self.ack_delay)
                 name = args[args.index("--name") + 1]
                 with self.lock:
@@ -353,6 +359,18 @@ class Delivery(unittest.TestCase):
         self.assertNotIn("ping", out["context"], "already the user message")
         self.assertIn(["hermes-status", "--status", "active", "--context", "deliver:luna",
                        "--detail", ""], statuses(p))
+
+    def test_admission_ack_reports_exactly_the_delivered_ids(self):
+        p, ctx, hcom = make(bind=("s1", "cli"))
+        cli = ctx._manager._cli_ref
+        first, second = hcom.send("ping"), hcom.send("pong")
+        p.me.tick()
+        text = cli.take_turn()
+        self.assertIn("ping", text)
+        self.assertIn("pong", text)
+        p.pre_llm_call(session_id="s1", user_message=text)
+        self.assertEqual(hcom.cursor, second)
+        self.assertEqual(hcom.acked_ids, [[first, second]])
 
     def test_admission_is_the_exact_text(self):
         p, ctx, hcom = make(bind=("s1", "cli"))
@@ -1005,6 +1023,24 @@ class Bridges(unittest.TestCase):
                 b.tick()
                 self.assertEqual(ctx.injected, [])
                 self.assertEqual(hcom.cursors.get("chat1"), eid)
+
+    def test_partially_run_batch_acks_the_whole_read_with_its_exact_ids(self):
+        home = tempfile.mkdtemp(dir=self.tmp)
+        host, ctx, hcom, chat = gateway(home=home, receipts=False)
+        ids = [hcom.send(text, to="chat1") for text in ("one", "two", "three")]
+        b = host.bridges["chat1"]
+        messages = [{"event_id": eid, "from": "luna", "message": text}
+                    for eid, text in zip(ids, ("one", "two", "three"))]
+        rec = plugin.Outstanding(b.name, "g1", messages, ids[-1], False, "offered")
+        # Only the last event was found in state.db: an odd body match.
+        b.persisted_events = lambda _rec: {ids[-1]}
+        self.assertFalse(b.already_run(rec))
+        self.assertEqual([m["event_id"] for m in rec.messages], ids[:2])
+        rec.state = rec.ADMITTED
+        b.out = rec
+        self.assertTrue(b.settle(rec))
+        self.assertEqual(hcom.acked_ids[-1], ids)
+        self.assertEqual(hcom.cursors.get("chat1"), ids[-1])
 
     def test_worker_confirms_persisted_multimodal_context_during_a_turn(self):
         import sqlite3
