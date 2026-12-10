@@ -1,0 +1,7 @@
+{
+  "models": [
+    "qwen4-35b-a3b-gsq-rco-iq3_xxs"
+  ],
+  "shell_tool_calls": 2,
+  "version": "codex-cli 0.174.0"
+}

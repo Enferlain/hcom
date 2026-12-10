@@ -1,0 +1,30 @@
+{
+  "data": {
+    "_sandbox": {
+      "artifacts": {
+        "state": "not_required"
+      },
+      "id": {
+        "origin": {
+          "generation": "d45883b1-dfd0-4f0c-bf9e-27da732f7f43",
+          "incarnation": "702b48a8-5675-4de2-a360-de68be8e5d57",
+          "worker": "codex.87201760"
+        },
+        "sequence": 1
+      },
+      "recipient_created_at": 1796896680.796759,
+      "result": "completed",
+      "team": "872017601752434f92f30f7cdefffde3"
+    },
+    "from": "codex.87201760",
+    "intent": "inform",
+    "message": "Section 8.3 Codex idle delivery fixture complete",
+    "reply_to_local": 3,
+    "text": "Section 8.3 Codex idle delivery fixture complete",
+    "thread": "launch-d45883b1-dfd0-4f0c-bf9e-27da732f7f43"
+  },
+  "id": 4,
+  "instance": "codex.87201760",
+  "ts": "2026-12-10T09:58:42",
+  "type": "message"
+}

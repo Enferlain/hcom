@@ -1,0 +1,44 @@
+{
+  "data": {
+    "_sandbox": {
+      "artifacts": {
+        "base_commit": "66636789538836a7372bcafd8ae329621be33fbf",
+        "repository_id": "b3a3a3d890d58c4bc39568d99ee51210eaae0514d701b846a1416494505491bb",
+        "result_commit": "efc15c9b4fcaf2158cba824778ae1c29e445aed1",
+        "sha256": "5947a42a09dfc5e6ce032dcf736314fdd31340af0aec00dcd6f15a54340dbfd4",
+        "state": "ready",
+        "transfer_id": "c4c1c8f9f896b5e0fcca17741f700ea4e6bf0c4b5c6591b28563a7cfb4fa6794"
+      },
+      "id": {
+        "origin": {
+          "generation": "d45883b1-dfd0-4f0c-bf9e-27da732f7f43",
+          "incarnation": "702b48a8-5675-4de2-a360-de68be8e5d57",
+          "worker": "codex.87201760"
+        },
+        "sequence": 2
+      },
+      "recipient_created_at": 1796896680.796759,
+      "reported_artifact": {
+        "descriptor": {
+          "base_commit": "66636789538836a7372bcafd8ae329621be33fbf",
+          "bytes": 522,
+          "result_commit": "efc15c9b4fcaf2158cba824778ae1c29e445aed1",
+          "sha256": "5947a42a09dfc5e6ce032dcf736314fdd31340af0aec00dcd6f15a54340dbfd4"
+        },
+        "source": "worker_reported"
+      },
+      "result": "completed",
+      "team": "872017601752434f92f30f7cdefffde3"
+    },
+    "from": "codex.87201760",
+    "intent": "inform",
+    "message": "Section 8.3 Codex fixture complete",
+    "reply_to_local": 7,
+    "text": "Section 8.3 Codex fixture complete",
+    "thread": "section83-codex-idle"
+  },
+  "id": 8,
+  "instance": "codex.87201760",
+  "ts": "2026-12-10T09:58:52",
+  "type": "message"
+}

@@ -327,15 +327,14 @@ fn provision_worker(
         .verify_launch_policy(&route, p.nonce, p.profile.provider_route.as_ref())?;
     attempt.stage = "guest identity";
     replace_attempt(p.worker_dir, attempt)?;
-    let exec = |operation: &str, args: &[&str]| {
+    let exec = |operation: &str, args: &[&str], extra_env: &[(&str, &str)]| {
         p.adapter.confirm_created(&route, p.nonce)?;
         let args = args.iter().map(OsString::from).collect::<Vec<_>>();
-        let command = p.adapter.managed_exec_with_env(
-            &route.name,
-            GUEST_HCOM,
-            &args,
-            &[("HCOM_DIR", guest_launch::ROOT)],
-        )?;
+        let mut env = vec![("HCOM_DIR", guest_launch::ROOT)];
+        env.extend_from_slice(extra_env);
+        let command = p
+            .adapter
+            .managed_exec_with_env(&route.name, GUEST_HCOM, &args, &env)?;
         let bytes = capture_provision(
             command,
             operation,
@@ -348,6 +347,7 @@ fn provision_worker(
     let identity: guest_launch::Identity = serde_json::from_slice(&exec(
         "guest-identity",
         &[guest_launch::COMMAND, "identity"],
+        &[],
     )?)
     .context("invalid guest identity response")?;
     let worker = p.store.reserve_worker(
@@ -416,7 +416,7 @@ fn provision_worker(
         p.adapter
             .upload_for_launch(&route, p.nonce, local, remote, deadline)?;
     }
-    exec("guest-manifest", &[guest_launch::COMMAND, "seal"])?;
+    exec("guest-manifest", &[guest_launch::COMMAND, "seal"], &[])?;
     exec(
         "guest-source",
         &[
@@ -426,6 +426,7 @@ fn provision_worker(
             &p.source.provenance.base_sha256,
             guest_launch::CHECKOUT,
         ],
+        &[],
     )?;
     p.store.register_bridge(
         &worker,
@@ -443,8 +444,12 @@ fn provision_worker(
     replace_attempt(p.worker_dir, attempt)?;
     p.store.set_run_work(generation, RunState::Running, false)?;
     controller::ensure_after_launch(p.store)?;
-    let result: serde_json::Value =
-        serde_json::from_slice(&exec("guest-pty", &[guest_launch::COMMAND, "launch"])?)?;
+    // The guest launches a PTY even though the provisioning exec has no TTY.
+    let result: serde_json::Value = serde_json::from_slice(&exec(
+        "guest-pty",
+        &[guest_launch::COMMAND, "launch"],
+        &[("TERM", "xterm-256color")],
+    )?)?;
     ensure!(
         result["ready"] == true,
         "guest worker PTY did not report readiness"

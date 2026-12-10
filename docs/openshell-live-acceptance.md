@@ -28,7 +28,26 @@ The [canonical 8.2 workflow](openshell-live-evidence/evidence82/workflow.json) r
 
 ## 8.3 Executable preflight and candidate launch
 
-Codex CLI 0.163.0, OMP 18.12.6 and OpenCode 2.2.6 ran their version commands in a provider-free OpenShell VM. A separate local OCI smoke check started the packaged Hermes executable from `d29f6663` with networking disabled. These executable checks establish preflight only. Codex, OMP and Hermes still need managed profiles and live qualification.
+Codex CLI 0.163.0, OMP 18.12.6 and OpenCode 2.2.6 ran their version commands in a provider-free OpenShell VM. The December 3 preflight image copied a staged Codex executable from the 0.163.0 standalone host release into `/usr/local/bin/codex`. The current host launcher `~/.local/bin/codex` resolved to the 0.174.0 standalone release during qualification. A separate local OCI smoke check started the packaged Hermes executable from `d29f6663` with networking disabled. OMP and Hermes still need managed VM qualification. [Codex binary provenance](openshell-live-evidence/evidence83-codex/codex-binary-provenance.json)
+
+On December 10, managed Codex 0.174.0 completed two turns against the local
+Strata model `qwen4-35b-a3b-gsq-rco-iq3_xxs` on the patched OpenShell 0.1.11
+VM. Startup request 3 resolved to final 4. The independent idle request 7
+had an observed delivery receipt and resolved to final 8. The correlated
+result moved from `artifacts_pending` to `ready` after collection. The
+independently replayed bundles advanced to commit
+`efc15c9b4fcaf2158cba824778ae1c29e445aed1` and changed only
+`qualification.txt`. The bundle uses the shared fixture's
+`section83-opencode-result` ref name. Host and fixture HEAD, index SHA-256, and status
+matched across the run. Both captured VMs and driver state directories
+were absent after cleanup. [Verified Codex records](openshell-live-evidence/evidence83-codex/)
+
+The Codex fixture uses the guest's writable `/tmp` for SQLite temporary
+files and a loopback-only relay for `POST /v1/responses`. The relay sends
+the host header Strata expects. OpenShell independently enforces the
+exact guest executable and relay endpoint. The guest image contained
+the earlier launch candidate. The final CLI argument checks were verified
+with focused tests. [Fixture settings](openshell-live-evidence/evidence83-codex/fixture-profile.json) and [earlier attempts](openshell-live-evidence/evidence83-codex/earlier-attempts.json)
 
 On December 4, the managed OpenCode 2.2.6 profile passed on the patched
 OpenShell 0.1.11 VM. The guest session recorded successful GLM 5.3 inference

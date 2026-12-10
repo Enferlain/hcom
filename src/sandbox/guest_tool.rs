@@ -13,6 +13,7 @@ pub(crate) enum GuestTool {
     #[default]
     Claude,
     OpenCode,
+    Codex,
 }
 
 impl GuestTool {
@@ -20,7 +21,10 @@ impl GuestTool {
         match tool {
             Tool::Claude => Ok(Self::Claude),
             Tool::OpenCode => Ok(Self::OpenCode),
-            _ => anyhow::bail!("sandbox launch currently supports Claude Code and OpenCode only"),
+            Tool::Codex => Ok(Self::Codex),
+            _ => {
+                anyhow::bail!("sandbox launch currently supports Claude Code, OpenCode, and Codex")
+            }
         }
     }
 
@@ -33,6 +37,7 @@ impl GuestTool {
         match self {
             Self::Claude => Tool::Claude,
             Self::OpenCode => Tool::OpenCode,
+            Self::Codex => Tool::Codex,
         }
     }
 
@@ -54,6 +59,7 @@ impl GuestTool {
                 );
                 crate::tools::opencode_preprocessing::reject_foreign_server(args)?;
             }
+            Self::Codex => validate_codex_interactive_args(args)?,
         }
         let errors = crate::launcher::validate_tool_args(&tool, args);
         ensure!(errors.is_empty(), "{}", errors.join("\n"));
@@ -91,6 +97,10 @@ impl GuestTool {
                 LaunchTool::CLAUDE_PTY
             }
             Self::OpenCode => Tool::OpenCode.into(),
+            Self::Codex => {
+                params.system_prompt = system_prompt;
+                Tool::Codex.into()
+            }
         };
         params.tool = tool.as_str().into();
         params
@@ -99,10 +109,45 @@ impl GuestTool {
     #[cfg(target_os = "linux")]
     pub(super) fn delivery_endpoint(self) -> &'static str {
         match self {
-            Self::Claude => "inject",
+            Self::Claude | Self::Codex => "inject",
             Self::OpenCode => "plugin",
         }
     }
+}
+
+fn validate_codex_interactive_args(args: &[String]) -> Result<()> {
+    let flags = Tool::Codex.spec().args;
+    let mut args = args.iter().peekable();
+    while let Some(token) = args.next() {
+        ensure!(
+            token.starts_with('-') && token != "-" && token != "--",
+            "sandbox Codex requires a new interactive session; pass startup text with --hcom-prompt"
+        );
+        let Some((option, inline)) = flags.option(token) else {
+            ensure!(
+                token.starts_with("--"),
+                "sandbox Codex requires a new interactive session; unsupported short option {token}"
+            );
+            continue;
+        };
+        ensure!(
+            !matches!(
+                option.as_str(),
+                "--help" | "--version" | "--remote" | "--remote-auth-token-env" | "--cloud"
+            ),
+            "sandbox Codex requires a new interactive session; {option} is unsupported"
+        );
+        if !inline && flags.value.contains(&option.as_str()) {
+            // Codex accepts multiple paths only when --image takes a separate value.
+            while args.peek().is_some_and(|value| !value.starts_with('-')) {
+                args.next();
+                if option != "--image" {
+                    break;
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 #[cfg(target_os = "linux")]
@@ -167,6 +212,37 @@ mod tests {
     }
 
     #[test]
+    fn managed_codex_keeps_native_settings_and_rejects_other_entry_points() {
+        let check = |args: &[&str]| {
+            GuestTool::Codex.validate_launch(
+                &args.iter().map(|arg| (*arg).into()).collect::<Vec<_>>(),
+                None,
+            )
+        };
+        assert!(check(&["-c", "model=test", "-mtest", "--profile=review"]).is_ok());
+        assert!(check(&["--image", "first.png", "second.png", "-mtest"]).is_ok());
+        for args in [
+            &["-c", "model=test", "exec"][..],
+            &["--some-flag", "login"],
+            &["-h"],
+            &["-V"],
+            &["-hV"],
+            &["-Vh"],
+            &["--image=first.png", "exec"],
+            &["--remote=ws://localhost:3000"],
+            &["--cloud"],
+            &["--", "resume"],
+        ] {
+            let error = check(args).unwrap_err();
+            assert!(
+                error
+                    .to_string()
+                    .contains("requires a new interactive session")
+            );
+        }
+    }
+
+    #[test]
     fn managed_launch_keeps_each_tools_startup_and_delivery_contract() {
         let claude = GuestTool::Claude.configure_launch(
             LaunchParams {
@@ -198,5 +274,12 @@ mod tests {
         assert!(opencode.env.is_none());
         assert_eq!(GuestTool::OpenCode.delivery_endpoint(), "plugin");
         assert!(GuestTool::OpenCode.validate_startup(Some(" ")).is_err());
+
+        let codex = GuestTool::Codex
+            .configure_launch(LaunchParams::default(), Some("system prompt".into()));
+        assert_eq!(codex.tool, "codex");
+        assert!(codex.env.is_none());
+        assert_eq!(codex.system_prompt.as_deref(), Some("system prompt"));
+        assert_eq!(GuestTool::Codex.delivery_endpoint(), "inject");
     }
 }

@@ -1,0 +1,11 @@
+{
+  "transfer_id": "c4c1c8f9f896b5e0fcca17741f700ea4e6bf0c4b5c6591b28563a7cfb4fa6794",
+  "base_commit": "66636789538836a7372bcafd8ae329621be33fbf",
+  "result_commit": "efc15c9b4fcaf2158cba824778ae1c29e445aed1",
+  "base_bundle_sha256": "365244a007a1c63cb151e09c0fb2b29bf7574a2b0a41eac1c825dc3e7f6132c6",
+  "result_bundle_sha256": "5947a42a09dfc5e6ce032dcf736314fdd31340af0aec00dcd6f15a54340dbfd4",
+  "changed_paths": [
+    "qualification.txt"
+  ],
+  "qualification_contents": "OpenShell section 8.3 Codex fixture\n"
+}

@@ -1,0 +1,26 @@
+{
+  "host": {
+    "before": {
+      "head": "43fabf018ac93ae86be0cae026d30924d380d3ec",
+      "status": " M src/integration_spec.rs\n M src/sandbox/guest_tool.rs\n M src/sandbox/provision.rs\n M src/tools/argument_overrides.rs\n M tests/cli_smoke.rs\n",
+      "index_sha256": "6f9b5ac7ee692f4788f8927817fb07c6cfb044eb56ba7b40e70e838a8ea5e7e3"
+    },
+    "after": {
+      "head": "43fabf018ac93ae86be0cae026d30924d380d3ec",
+      "status": " M src/integration_spec.rs\n M src/sandbox/guest_tool.rs\n M src/sandbox/provision.rs\n M src/tools/argument_overrides.rs\n M tests/cli_smoke.rs\n",
+      "index_sha256": "6f9b5ac7ee692f4788f8927817fb07c6cfb044eb56ba7b40e70e838a8ea5e7e3"
+    }
+  },
+  "fixture": {
+    "before": {
+      "head": "66636789538836a7372bcafd8ae329621be33fbf",
+      "status": "",
+      "index_sha256": "bbe3d7fcac20abebf9bec16dfdaddfe326af86eade7fb03d8019fb5516c29904"
+    },
+    "after": {
+      "head": "66636789538836a7372bcafd8ae329621be33fbf",
+      "status": "",
+      "index_sha256": "bbe3d7fcac20abebf9bec16dfdaddfe326af86eade7fb03d8019fb5516c29904"
+    }
+  }
+}

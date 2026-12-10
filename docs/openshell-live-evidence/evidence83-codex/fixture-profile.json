@@ -1,0 +1,59 @@
+{
+  "gateway": "section83",
+  "workspace": "default",
+  "driver": "vm",
+  "image": "localhost/hcom-section83-codex@sha256:d426dd0fbb921c5c0e891cfa94e5d48aa590c5c99744809a93844c8b92d1ddf3",
+  "providers": [
+    "strata-test"
+  ],
+  "provider_route": {
+    "provider_type": "fixture-strata-codex",
+    "binary": "/usr/local/bin/codex",
+    "host": "host.openshell.internal",
+    "port": 40538
+  },
+  "guest_tool": "codex",
+  "guest_args": [],
+  "source": "committed-only",
+  "vm": {
+    "vcpus": 3,
+    "mem_mib": 2560
+  },
+  "provision_timeout_secs": 180,
+  "guest_env": {
+    "LANG": "C.UTF-8",
+    "TZ": "UTC"
+  },
+  "codex_config": {
+    "model": "qwen4-35b-a3b-gsq-rco-iq3_xxs",
+    "model_provider": "strata",
+    "approval_policy": "never",
+    "sandbox_mode": "danger-full-access",
+    "web_search": "disabled",
+    "model_providers": {
+      "strata": {
+        "name": "Strata",
+        "base_url": "http://host.openshell.internal:40538/v1",
+        "wire_api": "responses"
+      }
+    },
+    "projects": {
+      "/sandbox/hcom-run/checkout": {
+        "trust_level": "trusted"
+      }
+    }
+  },
+  "policy_source": "docs/openshell-claude-zai/policy.yaml",
+  "image_adjustments": [
+    "Copy the installed Codex release into /usr/local/bin/codex.",
+    "Point /var/tmp at the existing writable /tmp in the guest image.",
+    "Install the private Codex configuration under the guest home."
+  ],
+  "relay": {
+    "listen": "127.0.0.1:40538",
+    "upstream": "127.0.0.1:47831",
+    "method": "POST",
+    "path": "/v1/responses",
+    "uses_upstream_host_header": true
+  }
+}

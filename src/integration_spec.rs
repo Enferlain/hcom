@@ -583,6 +583,7 @@ static CODEX_ARG_FLAGS: ArgFlags = ArgFlags {
         "--local-provider",
         "--remote",
         "--remote-auth-token-env",
+        "--env",
     ],
     boolean: &[
         "--oss",
@@ -590,6 +591,7 @@ static CODEX_ARG_FLAGS: ArgFlags = ArgFlags {
         "--no-alt-screen",
         "--no-daemon",
         "--strict-config",
+        "--cloud",
         "--dangerously-bypass-approvals-and-sandbox",
         "--dangerously-bypass-hook-trust",
         "--approve-for-me",

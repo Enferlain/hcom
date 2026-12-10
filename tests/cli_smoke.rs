@@ -2821,6 +2821,22 @@ guest_env = { LANG = "C.UTF-8", TZ = "Etc/UTC" }
         serde_json::from_str::<serde_json::Value>(&out).unwrap()["location"],
         "openshell"
     );
+    std::fs::write(
+        &profile,
+        config
+            .replace("guest_tool = \"claude\"", "guest_tool = \"codex\"")
+            .replace("guest_args = []", "guest_args = [\"-c\", \"model=test\"]"),
+    )
+    .unwrap();
+    let (code, out, err) = h.run(["codex", "--hcom-sandbox", "coding", "--headless", "--json"]);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&out).unwrap()["location"],
+        "openshell"
+    );
+    let (code, _, err) = h.run(["codex", "--hcom-sandbox", "coding", "--headless", "exec"]);
+    assert_ne!(code, 0);
+    assert!(err.contains("requires a new interactive session"), "{err}");
     std::fs::write(&profile, config).unwrap();
     for (args, expected) in [
         (
@@ -2829,7 +2845,7 @@ guest_env = { LANG = "C.UTF-8", TZ = "Etc/UTC" }
         ),
         (
             vec!["agy", "--hcom-sandbox", "coding", "--headless"],
-            "Claude Code and OpenCode only",
+            "Claude Code, OpenCode, and Codex",
         ),
         (
             vec![

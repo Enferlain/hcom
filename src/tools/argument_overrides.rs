@@ -29,7 +29,7 @@ impl ArgFlags {
     }
 
     /// Canonical name and whether this token already contains the value.
-    fn option(&self, token: &str) -> Option<(String, bool)> {
+    pub(crate) fn option(&self, token: &str) -> Option<(String, bool)> {
         if token == "--" || !token.starts_with('-') || token.len() < 2 {
             return None;
         }

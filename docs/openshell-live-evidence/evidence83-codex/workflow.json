@@ -1,0 +1,122 @@
+[
+  {
+    "stage": "runtime-stdin",
+    "bytes": 4194304
+  },
+  {
+    "stage": "cleanup",
+    "sandbox_id": "7b41aba9-51e6-430a-b89f-e7c0ea463883",
+    "state_removed": true
+  },
+  {
+    "stage": "codex-ready",
+    "worker": "codex.87201760",
+    "sandbox_id": "1864ea30-63f2-4a5a-a079-71d1d8bf72c6",
+    "generation": "d45883b1-dfd0-4f0c-bf9e-27da732f7f43",
+    "image": "localhost/hcom-section83-codex@sha256:d426dd0fbb921c5c0e891cfa94e5d48aa590c5c99744809a93844c8b92d1ddf3"
+  },
+  {
+    "stage": "startup-transport-recorded",
+    "receipt": {
+      "event_id": 3,
+      "id": {
+        "origin": {
+          "generation": "host-41dac69dea32fe18",
+          "incarnation": "5144ccaa-bd95-4368-8b78-8d0f6df9c7c2",
+          "worker": "codex-requester"
+        },
+        "sequence": 1
+      },
+      "local_recipients": [],
+      "queued_locally": true,
+      "routes": [
+        {
+          "agent_delivery": "unknown",
+          "bridge": {
+            "connection": "connected",
+            "epoch": 2,
+            "last_activity": "listening",
+            "last_seen": 1796896722
+          },
+          "generation": "d45883b1-dfd0-4f0c-bf9e-27da732f7f43",
+          "next_hop": "guest",
+          "transport": "accepted",
+          "worker": "codex.87201760"
+        }
+      ]
+    },
+    "request_event": 3
+  },
+  {
+    "stage": "startup-completed",
+    "request_event": 3,
+    "final_event": 4
+  },
+  {
+    "stage": "codex-idle",
+    "placement": {
+      "bridge": {
+        "connection": "connected",
+        "epoch": 2,
+        "last_activity": "listening",
+        "last_seen": 1796896722
+      },
+      "gateway": "section83",
+      "generation": "d45883b1-dfd0-4f0c-bf9e-27da732f7f43",
+      "sandbox_id": "1864ea30-63f2-4a5a-a079-71d1d8bf72c6",
+      "worker": "codex.87201760",
+      "workspace": "default"
+    }
+  },
+  {
+    "stage": "workflow-ready",
+    "request_event": 7,
+    "final_event": 8,
+    "artifact": {
+      "base_commit": "66636789538836a7372bcafd8ae329621be33fbf",
+      "report_event": 8,
+      "repository_id": "b3a3a3d890d58c4bc39568d99ee51210eaae0514d701b846a1416494505491bb",
+      "result_commit": "efc15c9b4fcaf2158cba824778ae1c29e445aed1",
+      "sha256": "5947a42a09dfc5e6ce032dcf736314fdd31340af0aec00dcd6f15a54340dbfd4",
+      "transfer_id": "c4c1c8f9f896b5e0fcca17741f700ea4e6bf0c4b5c6591b28563a7cfb4fa6794"
+    },
+    "checkouts_preserved": true
+  },
+  {
+    "stage": "idle-delivery-confirmed",
+    "receipt": {
+      "event_id": 7,
+      "id": {
+        "origin": {
+          "generation": "host-41dac69dea32fe18",
+          "incarnation": "5144ccaa-bd95-4368-8b78-8d0f6df9c7c2",
+          "worker": "codex-requester"
+        },
+        "sequence": 2
+      },
+      "local_recipients": [],
+      "queued_locally": true,
+      "routes": [
+        {
+          "agent_delivery": "observed",
+          "bridge": {
+            "connection": "connected",
+            "epoch": 2,
+            "last_activity": "listening",
+            "last_seen": 1796896748
+          },
+          "generation": "d45883b1-dfd0-4f0c-bf9e-27da732f7f43",
+          "next_hop": "guest",
+          "transport": "accepted",
+          "worker": "codex.87201760"
+        }
+      ]
+    },
+    "request_event": 7
+  },
+  {
+    "stage": "cleanup",
+    "sandbox_id": "1864ea30-63f2-4a5a-a079-71d1d8bf72c6",
+    "state_removed": true
+  }
+]

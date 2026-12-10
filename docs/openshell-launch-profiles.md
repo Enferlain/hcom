@@ -43,6 +43,12 @@ hcom claude --hcom-sandbox coding --headless --dir /path/to/repo
 The reference launch shape is headless Claude Code on a Linux host.
 The [OpenCode 2 profile](openshell-opencode-zai/README.md) uses a separate
 profile and requires an initial `--hcom-prompt`.
+For a new managed Codex session, select a profile with `guest_tool = "codex"`
+and supply startup text via `--hcom-prompt`. Provide native Codex options
+such as `--model` or `-c key=value` as guest arguments. Install Codex and
+its provider configuration in the approved guest image. The Codex
+qualification records include the exact image, binary, and endpoint.
+[Codex profile used for qualification](openshell-live-evidence/evidence83-codex/fixture-profile.json)
 Use `--hcom-sandbox-source HEAD` or a full commit ID to select committed
 input, and `--hcom-sandbox-team <id>` to reuse an authorized team. Add
 `--go` to provision. Add `--json` for one handle or error per worker.

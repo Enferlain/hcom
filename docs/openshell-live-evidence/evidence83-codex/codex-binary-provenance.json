@@ -1,0 +1,16 @@
+{
+  "preflight": {
+    "image": "localhost/hcom-section83@sha256:86681ec0bd728af9ff4001750fb21217ee1a1f8401631ef0ae43c9a0ab5e4021",
+    "version": "0.163.0",
+    "build_input": "image83/codex",
+    "guest_path": "/usr/local/bin/codex",
+    "host_source": "/home/imi/.codex/packages/standalone/releases/0.163.0-x86_64-unknown-linux-musl/bin/codex",
+    "same_bytes_sha256": "399ff69c431c066e40de318fba45c2b07f45a76b19939d247ee4828fc70c4215"
+  },
+  "installed": {
+    "path": "/home/imi/.local/bin/codex",
+    "target": "/home/imi/.codex/packages/standalone/releases/0.174.0-x86_64-unknown-linux-musl/bin/codex",
+    "version": "0.174.0",
+    "sha256": "3ad531ae35b6619a9a6545d8d337aefb6efe9a63c7595da813a2c1e837944c1f"
+  }
+}

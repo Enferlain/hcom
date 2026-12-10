@@ -1,0 +1,28 @@
+{
+  "event_id": 3,
+  "id": {
+    "origin": {
+      "generation": "host-41dac69dea32fe18",
+      "incarnation": "5144ccaa-bd95-4368-8b78-8d0f6df9c7c2",
+      "worker": "codex-requester"
+    },
+    "sequence": 1
+  },
+  "local_recipients": [],
+  "queued_locally": true,
+  "routes": [
+    {
+      "agent_delivery": "unknown",
+      "bridge": {
+        "connection": "connected",
+        "epoch": 2,
+        "last_activity": "listening",
+        "last_seen": 1796896722
+      },
+      "generation": "d45883b1-dfd0-4f0c-bf9e-27da732f7f43",
+      "next_hop": "guest",
+      "transport": "accepted",
+      "worker": "codex.87201760"
+    }
+  ]
+}

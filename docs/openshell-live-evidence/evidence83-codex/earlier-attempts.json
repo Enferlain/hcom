@@ -1,0 +1,133 @@
+[
+  {
+    "attempt": "managed-codex-strata-0awrw3nf",
+    "codex_version": "0.163.0",
+    "observation": "PTY reported TERM=dumb and prompted before starting.",
+    "confirmed_cleanup": [
+      {
+        "stage": "cleanup",
+        "sandbox_id": "86456949-7757-4021-8cc5-2ec3cdcf3b85",
+        "state_removed": true
+      },
+      {
+        "stage": "cleanup",
+        "sandbox_id": "5b1b2776-93b8-4a73-a5e0-f09b0a18e207",
+        "state_removed": true
+      }
+    ]
+  },
+  {
+    "attempt": "managed-codex-strata-0zjbcb70",
+    "codex_version": "0.163.0",
+    "observation": "TERM was stripped from the detached PTY sidecar environment.",
+    "confirmed_cleanup": [
+      {
+        "stage": "cleanup",
+        "sandbox_id": "71b1913e-b62d-4b95-a327-1ba8d087b9bf",
+        "state_removed": true
+      },
+      {
+        "stage": "cleanup",
+        "sandbox_id": "2c494bf8-9d85-4873-b0f2-eb3b966b32de",
+        "state_removed": true
+      }
+    ]
+  },
+  {
+    "attempt": "managed-codex-strata-639nc_ur",
+    "codex_version": "0.163.0",
+    "observation": "Session bound, but no correlated startup final before the deadline.",
+    "confirmed_cleanup": [
+      {
+        "stage": "cleanup",
+        "sandbox_id": "46ee8e8b-21f6-458b-a8f9-c97754b9e3f8",
+        "state_removed": true
+      },
+      {
+        "stage": "cleanup",
+        "sandbox_id": "413f591b-7866-4c43-a4ec-13596536b743",
+        "state_removed": true
+      }
+    ]
+  },
+  {
+    "attempt": "managed-codex-current-iipoeqiy",
+    "codex_version": "0.174.0",
+    "observation": "The hooks preflight stopped at SQLite state migration 23, SQL code 14.",
+    "confirmed_cleanup": [
+      {
+        "stage": "cleanup",
+        "sandbox_id": "55a396c7-d198-4584-913b-5b1f74aa5900",
+        "state_removed": true
+      },
+      {
+        "stage": "cleanup",
+        "sandbox_id": "41758b00-19ed-411b-939b-fa4b63ccd35a",
+        "state_removed": true
+      }
+    ]
+  },
+  {
+    "attempt": "managed-codex-sqlite-8f9o95tk",
+    "codex_version": "0.174.0",
+    "observation": "The OCI archive index digest did not identify the image in local Podman storage.",
+    "confirmed_cleanup": [
+      {
+        "stage": "cleanup",
+        "sandbox_id": "a9a4aea1-9d6a-4094-90f8-43b3e0212c2e",
+        "state_removed": true
+      }
+    ]
+  },
+  {
+    "attempt": "managed-codex-sqlite-aj1v_z31",
+    "codex_version": "0.174.0",
+    "observation": "OpenShell exec cleared image SQLITE_TMPDIR. The migration failed again.",
+    "confirmed_cleanup": [
+      {
+        "stage": "cleanup",
+        "sandbox_id": "496354e5-889d-4f93-9941-0d2906118eb1",
+        "state_removed": true
+      },
+      {
+        "stage": "cleanup",
+        "sandbox_id": "32eb932d-9584-4d8f-9c4f-bc9b6b9e1323",
+        "state_removed": true
+      }
+    ]
+  },
+  {
+    "attempt": "managed-codex-tmp-uiz6e9j1",
+    "codex_version": "0.174.0",
+    "observation": "Session bound with writable SQLite temp storage. Strata returned 403 bad-host for the VM HTTP Host header.",
+    "confirmed_cleanup": [
+      {
+        "stage": "cleanup",
+        "sandbox_id": "4ac6ceaf-94c4-4cd8-aead-3d49ab557004",
+        "state_removed": true
+      },
+      {
+        "stage": "cleanup",
+        "sandbox_id": "c032c3c8-96c5-4d98-bff0-86e7e375bb17",
+        "state_removed": true
+      }
+    ]
+  },
+  {
+    "attempt": "managed-codex-relay-c55voxya",
+    "codex_version": "0.174.0",
+    "observation": "The relay returned streaming HTTP 200 and startup 3 resolved to final 4. A harness assertion expected an observed idle-style receipt for startup. The startup transport was accepted and its delivery receipt was unknown.",
+    "confirmed_cleanup": [
+      {
+        "stage": "cleanup",
+        "sandbox_id": "af1de421-a262-4b32-82d0-29482d784c08",
+        "state_removed": true
+      },
+      {
+        "stage": "cleanup",
+        "sandbox_id": "7e0f719a-c6c1-422a-9f90-12334e4ca936",
+        "state_removed": true
+      }
+    ]
+  }
+]
