@@ -47,18 +47,9 @@ pub(super) fn result_wait(
         },
     );
     let start = Instant::now();
-    // A crashed controller otherwise restarts only on the next sandbox send,
-    // leaving guest finals queued while this waits for one.
-    // Best effort: a disabled controller stays disabled.
-    let forwarding_store = crate::sandbox::store::Store::initialize(db).ok();
     let mut forwarding_checked: Option<Instant> = None;
+    let mut forwarding = None;
     loop {
-        if forwarding_checked.is_none_or(|at| at.elapsed() >= FORWARDING_RECHECK) {
-            forwarding_checked = Some(Instant::now());
-            if let Some(store) = &forwarding_store {
-                let _ = crate::sandbox::controller::forwarding_after_commit(store);
-            }
-        }
         let (outcome, detail, report, exit_code) = match wait
             .poll(db)
             .map_err(|error| error.to_string())?
@@ -95,6 +86,14 @@ pub(super) fn result_wait(
             state @ (ReportState::Pending | ReportState::ArtifactsPending(_)) => {
                 let remaining = Duration::from_secs(timeout).saturating_sub(start.elapsed());
                 if !remaining.is_zero() {
+                    if forwarding_checked.is_none_or(|at| at.elapsed() >= FORWARDING_RECHECK)
+                        && forwarding
+                            .as_ref()
+                            .is_none_or(std::thread::JoinHandle::is_finished)
+                    {
+                        forwarding_checked = Some(Instant::now());
+                        forwarding = crate::sandbox::controller::recover_while_waiting(db);
+                    }
                     listener.wait_tick(
                         listener.bounded_recheck_duration(Some(remaining.min(FORWARDING_RECHECK))),
                     );

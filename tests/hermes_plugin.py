@@ -108,11 +108,12 @@ class FakeHcom:
         if cmd == "hermes-read":
             if "--ack" in args:
                 up_to = int(args[args.index("--up-to") + 1])
-                # Mirror hcom's admission ACK contract (plugin_rpc::ack_observed_batch).
-                ids = [int(i) for i in args[args.index("--event-ids") + 1].split(",")]
-                if ids[-1] != up_to or ids != sorted(set(ids)) or ids[0] <= 0:
-                    return {"error": "Invalid --event-ids"}
-                self.acked_ids.append(ids)
+                # Legacy cursor ACKs carry no observation evidence.
+                if "--event-ids" in args:
+                    ids = [int(i) for i in args[args.index("--event-ids") + 1].split(",")]
+                    if ids[-1] != up_to or ids != sorted(set(ids)) or ids[0] <= 0:
+                        return {"error": "Invalid --event-ids"}
+                    self.acked_ids.append(ids)
                 time.sleep(self.ack_delay)
                 name = args[args.index("--name") + 1]
                 with self.lock:
@@ -1279,12 +1280,20 @@ class Bridges(unittest.TestCase):
         hcom.send("ping", to="chat1")
         old.bridges["chat1"].tick()
         del old.bridges["chat1"].recorded_session
+        del old.bridges["chat1"].out.event_ids
         new = gateway(hcom=hcom, joined=False)[0]
         new.ctx = ctx
         new.take_over()
         self.assertTrue(new.sync())
         self.assertIsNone(new.previous, "the handover completed")
         self.assertIsNotNone(new.bridges["chat1"].out, "the queued batch came along")
+        new.pre_llm_call(session_id="g1", user_message=ctx.injected[0][0])
+        self.assertGreater(hcom.cursors.get("chat1", 0), 0)
+        self.assertIsNone(new.bridges["chat1"].out)
+        self.assertEqual(len(ctx.injected), 1)
+        ack = next(args for args in reversed(hcom.calls) if "--ack" in args)
+        self.assertNotIn("--event-ids", ack)
+        self.assertEqual(hcom.acked_ids, [])
 
     def test_a_reused_name_does_not_adopt_a_different_bridge_identity(self):
         old, ctx, hcom, chat = gateway()

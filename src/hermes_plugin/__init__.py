@@ -545,10 +545,12 @@ class Participant:
                 if rec.owner != self.name:
                     self.out = None  # never ack another identity's mailbox
                     return False
-            # The exact admitted IDs let hcom record this batch as observed.
-            reply = self.rpc(["hermes-read", "--name", rec.owner, "--ack", "--up-to",
-                              str(rec.ack_id), "--event-ids",
-                              ",".join(map(str, rec.event_ids))])
+            args = ["hermes-read", "--name", rec.owner, "--ack", "--up-to", str(rec.ack_id)]
+            # Batches adopted from old plugins may retain only a filtered message list.
+            # Settle their cursor without inferring which IDs the original read held.
+            if event_ids := getattr(rec, "event_ids", None):
+                args.extend(["--event-ids", ",".join(map(str, event_ids))])
+            reply = self.rpc(args)
             if reply is None or reply.get("acked_to") != rec.ack_id:
                 self.log("WARN", "plugin.ack_failed", ack_id=rec.ack_id)
                 return False
@@ -557,7 +559,8 @@ class Participant:
                     self.out = None
                 if rec.has_more:
                     self.pending = True
-            self.log("INFO", "plugin.delivery_acked", acked_to=rec.ack_id)
+            self.log("INFO", "plugin.delivery_acked", acked_to=rec.ack_id,
+                     has_event_ids=bool(event_ids))
             self.host.wake.set()
             return True
         finally:

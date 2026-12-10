@@ -33,6 +33,34 @@ pub fn forwarding_after_commit(store: &Store<'_>) -> Forwarding {
     forwarding_with(store, spawn_worker)
 }
 
+/// Restart forwarding for queued guest finals while the caller polls its result deadline.
+pub(crate) fn recover_while_waiting(db: &HcomDb) -> Option<thread::JoinHandle<()>> {
+    let path = db.path().to_path_buf();
+    let file_id = db.file_identity();
+    thread::Builder::new()
+        .name("sandbox-result-recovery".into())
+        .spawn(move || {
+            let result = (|| {
+                if file_id == 0 || fs::file_id(&path) != file_id {
+                    return Ok(());
+                }
+                let db = HcomDb::open_at(&path)?;
+                if db.file_identity() == file_id && read_status(db.conn())?.enabled {
+                    let store = Store::initialize(&db)?;
+                    ensure_running(&store, false, spawn_worker)?;
+                }
+                Ok::<_, anyhow::Error>(())
+            })();
+            if let Err(error) = result {
+                crate::log::log_warn("sandbox", "result.recovery", &format!("{error:#}"));
+            }
+        })
+        .inspect_err(|error| {
+            crate::log::log_warn("sandbox", "result.recovery", &error.to_string());
+        })
+        .ok()
+}
+
 fn forwarding_with(store: &Store<'_>, spawn: impl Fn(&Path) -> Result<Child>) -> Forwarding {
     match ensure_running(store, false, spawn) {
         Ok(Some(owner)) => Forwarding::ControllerReady(owner),

@@ -12,6 +12,7 @@ mod routes;
 mod state;
 
 pub(crate) use lifecycle::USAGE;
+pub(crate) use lifecycle::recover_while_waiting;
 pub use lifecycle::{
     Forwarding, ensure_after_launch, forwarding_after_commit, run_command, run_worker,
 };

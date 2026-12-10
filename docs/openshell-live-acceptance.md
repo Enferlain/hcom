@@ -129,6 +129,8 @@ The run used the three fixes described below.
 [Fault fixture](openshell-live-evidence/evidence84/fault-fixture.py) and
 [results](openshell-live-evidence/evidence84/faults.json)
 
+Section 8.4 remains open for a live test with a throttled socket reader.
+
 - **Launching-terminal closure.** The headless launch ran in its own PTY
   session and exited once the worker was ready. That session was then closed.
   The controller ran in a separate session and kept the same PID. The launcher
@@ -232,8 +234,9 @@ commit before this work, together with the `add-openshell-sandbox-mode`
 change folder and an implementation summary. It failed before reviewing
 anything: the review server had no GLM API key (`AI_API_KEY`,
 `ZHIPU_API_KEY` or `GLM_API_KEY`). As the task requires, no other review
-route was used in its place. No independent review of the final state
-exists.
+route was used in its place. A later `review-mcp` pass reviewed the changes
+from `a55344c` through `e9c4808` and flagged result-wait latency during
+controller recovery.
 
 `a55344c` was reviewed by the earlier Codex session's review agent. A Sonnet subagent
 reviewed each later commit before it landed, except `b28f20d`, which only
@@ -261,7 +264,6 @@ patched OpenShell 0.1.11 VM driver:
 
 **Remaining limitations.**
 
-- No independent review of the final state took place (see above).
 - Managed Hermes is not qualified. The installed Hermes loads plugins in a
   gateway, and `hcom hermes` cannot bind (`hcom-zff`), so 8.3 stays open.
   The Hermes plugin suite consists of host unit tests and is not live guest

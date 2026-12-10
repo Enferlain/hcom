@@ -801,6 +801,16 @@ fn sandbox_result_from_reads_the_exact_ledger_report() {
         name,
         json!({"intent": "inform", "thread": thread, "text": "ordinary progress"}),
     );
+    conn.execute(
+        "UPDATE sandbox_controller_state SET enabled = 1 WHERE singleton = 1",
+        [],
+    )
+    .unwrap();
+    // Keep recovery stuck on the same lock used by a controller transition.
+    let transition = h.path().join(".sandbox-controller");
+    std::fs::create_dir_all(&transition).unwrap();
+    let lock = std::fs::File::create(transition.join("transition.lock")).unwrap();
+    lock.lock().unwrap();
     let wait = [
         "events",
         "--wait",
@@ -812,9 +822,15 @@ fn sandbox_result_from_reads_the_exact_ledger_report() {
         "--result-from",
         name,
     ];
-    let (code, stdout, stderr) = h.run(wait);
-    assert_eq!(code, 1, "stderr={stderr}");
-    assert_eq!(parse_first_json_line(&stdout)["outcome"], "deadline");
+    for seconds in ["0", "1"] {
+        let mut args = wait;
+        args[2] = seconds;
+        let started = std::time::Instant::now();
+        let (code, stdout, stderr) = h.run(args);
+        assert_eq!(code, 1, "stderr={stderr}");
+        assert_eq!(parse_first_json_line(&stdout)["outcome"], "deadline");
+        assert!(started.elapsed() < std::time::Duration::from_secs(3));
+    }
 
     let id = json!({"origin": origin, "sequence": 2});
     let final_event = seed_test_event(
@@ -843,8 +859,10 @@ fn sandbox_result_from_reads_the_exact_ledger_report() {
         [id.to_string()],
     )
     .unwrap();
+    let started = std::time::Instant::now();
     let (code, stdout, stderr) = h.run(wait);
     assert_eq!(code, 0, "stderr={stderr}");
+    assert!(started.elapsed() < std::time::Duration::from_secs(3));
     let report = parse_first_json_line(&stdout);
     assert_eq!(report["id"], final_event);
     assert_eq!(report["data"]["message"], "final result");
@@ -853,4 +871,22 @@ fn sandbox_result_from_reads_the_exact_ledger_report() {
         report["data"]["_sandbox"]["artifacts"]["state"],
         "not_required"
     );
+
+    // Let recovery run during a pending wait and check that it starts the controller.
+    drop(lock);
+    conn.execute(
+        "UPDATE sandbox_result_requests SET final_id = NULL, final_event = NULL",
+        [],
+    )
+    .unwrap();
+    let mut pending = wait;
+    pending[2] = "3";
+    let (code, stdout, stderr) = h.run(pending);
+    let (status_code, status, status_stderr) = h.run(["sandbox", "controller", "status"]);
+    let (stop_code, _, stop_stderr) = h.run(["sandbox", "controller", "stop"]);
+    assert_eq!(stop_code, 0, "{stop_stderr}");
+    assert_eq!(status_code, 0, "{status_stderr}");
+    assert_eq!(parse_first_json_line(&status)["ready"], true);
+    assert_eq!(code, 1, "{stderr}");
+    assert_eq!(parse_first_json_line(&stdout)["outcome"], "deadline");
 }
