@@ -224,3 +224,41 @@ encrypted MQTT payloads and is superseded by `relay_peer`.
 ## Quality gates at the 8.1 checkpoint
 
 The post-fix Linux run passed formatting, 3,041 serial binary tests, 134 integration tests across CLI, messaging, delivery, event observation, progress and results, strict all-target Clippy and a locked build. Three binary tests were opt-in. The live result above covers the named Claude image and Z.ai route. Other guest tool profiles, non-Linux hosts and the remaining multi-worker and fault scenarios need their own evidence.
+
+## 8.6 Final review and validation record
+
+On December 10, `review-mcp` was requested against `43fabf0..HEAD`, with the
+`add-openshell-sandbox-mode` change folder and an implementation summary. It
+failed before reviewing anything: the review server had no GLM API key
+(`AI_API_KEY`, `ZHIPU_API_KEY` or `GLM_API_KEY`). As the task requires, no
+other review route was used in its place. Each code commit in this work was
+reviewed separately by a Sonnet subagent before it landed.
+
+At `b28f20d`, all 3,050 binary tests passed, with three opt-in tests not
+run. The CLI smoke, plugin delivery and Hermes plugin suites also passed,
+along with formatting, strict all-target Clippy, a locked build and strict
+OpenSpec validation. The full 8.4 fault fixture passed every stage against
+that commit.
+
+**Achieved boundary.** The following ran on Linux under WSL2, on the
+patched OpenShell 0.1.11 VM driver:
+
+- Claude Code (8.1 and 8.2), OpenCode 2.2.6, Codex 0.174.0 and OMP 18.12.6
+  ran as managed guests.
+- Launch, idle delivery, correlated results and Git handoff were verified,
+  along with the 8.4 fault behaviors: interruption and restart, rotation,
+  pacing and storage bounds, denied access, artifact failure, worker exit
+  and relay isolation.
+
+**Remaining limitations.**
+
+- Managed Hermes is not qualified. The installed Hermes loads plugins in a
+  gateway, and `hcom hermes` cannot bind (`hcom-zff`), so 8.3 stays open.
+- Inference came from Z.ai GLM and a local Strata model through a loopback
+  relay. No other providers were qualified.
+- macOS, native Windows and non-VM OpenShell drivers were not tested.
+- A launching terminal was closed only after launch completed. A slow
+  reader was emulated by freezing the controller. Host database size and
+  drain time were recorded but not asserted.
+- A requester whose guest final is rejected keeps waiting. Only the worker
+  gets a notice.
