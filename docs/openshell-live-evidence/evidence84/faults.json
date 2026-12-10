@@ -1,6 +1,6 @@
 {
   "guest_instances": [
-    "vune"
+    "nora"
   ],
   "interrupted_workflow": {
     "request_event": 13,
@@ -11,20 +11,20 @@
       "base_commit": "5f7bd3153aedca83d5f0c3a1efd5eb6a7245aae0",
       "report_event": 15,
       "repository_id": "f61d79e6478f2ca341c02ecff3fc1ca6f9952524a4a587df83cd9e0a0af45438",
-      "result_commit": "6ab67f65cc885d511ae230ac890e7ff8beb08423",
-      "sha256": "3039994118e023514fe66c049f3ca49d3b44bc70e0378aaad730cf9c7d35d7ba",
-      "transfer_id": "394ee16c9511682e8979dd6f4e1b234be8c662aa276b8554ed4b89e363230e38"
+      "result_commit": "15e6523311d79bba39557a3751c09a0a23a6bb9a",
+      "sha256": "0af3b14307d3631c2f2fab08ae52b29a244f5456d17cc21cab069f15a728f6ef",
+      "transfer_id": "0b4a70a7143c9c250c5cdc76fcdce3d6c15267f81caa2a5ebeec49fb567b026e"
     },
     "pending": "artifacts_pending"
   },
   "artifact_failure_guest_send": [
     0,
-    "{\"delivered_to\":[],\"event_id\":25,\"forwarding\":\"pending\",\"queued_to\":[\"omp-requester\"]}\n",
+    "{\"delivered_to\":[],\"event_id\":23,\"forwarding\":\"pending\",\"queued_to\":[\"omp-requester\"]}\n",
     "",
     {
       "wrong_base": [
         0,
-        "{\"delivered_to\":[],\"event_id\":23,\"forwarding\":\"pending\",\"queued_to\":[\"omp-requester\"]}\n",
+        "{\"delivered_to\":[],\"event_id\":22,\"forwarding\":\"pending\",\"queued_to\":[\"omp-requester\"]}\n",
         ""
       ],
       "wrong_base_outbox": [
@@ -32,19 +32,19 @@
         1
       ],
       "base": "5f7bd3153aedca83d5f0c3a1efd5eb6a7245aae0",
-      "head": "6ab67f65cc885d511ae230ac890e7ff8beb08423"
+      "head": "15e6523311d79bba39557a3751c09a0a23a6bb9a"
     }
   ],
   "artifact_failure": {
     "request_event": 19,
     "guest_send": [
       0,
-      "{\"delivered_to\":[],\"event_id\":25,\"forwarding\":\"pending\",\"queued_to\":[\"omp-requester\"]}\n",
+      "{\"delivered_to\":[],\"event_id\":23,\"forwarding\":\"pending\",\"queued_to\":[\"omp-requester\"]}\n",
       "",
       {
         "wrong_base": [
           0,
-          "{\"delivered_to\":[],\"event_id\":23,\"forwarding\":\"pending\",\"queued_to\":[\"omp-requester\"]}\n",
+          "{\"delivered_to\":[],\"event_id\":22,\"forwarding\":\"pending\",\"queued_to\":[\"omp-requester\"]}\n",
           ""
         ],
         "wrong_base_outbox": [
@@ -52,7 +52,7 @@
           1
         ],
         "base": "5f7bd3153aedca83d5f0c3a1efd5eb6a7245aae0",
-        "head": "6ab67f65cc885d511ae230ac890e7ff8beb08423"
+        "head": "15e6523311d79bba39557a3751c09a0a23a6bb9a"
       }
     ],
     "host": {
@@ -60,7 +60,7 @@
       "collect_rc": 1,
       "collect_err": "Error: OpenShell artifact export probe failed (exit status: 1)\n",
       "wait_rc": 3,
-      "wait": "{\"attempt_after_id\":17,\"detail\":\"the durable report requires artifacts whose transfer failed\",\"generation\":\"d64d8df9-ad8e-4883-9b93-c45b104e258d\",\"outcome\":\"artifacts_failed\",\"report\":{\"data\":{\"_sandbox\":{\"artifacts\":{\"detail\":\"artifact receipt failed\",\"state\":\"failed\"},\"id\":{\"origin\":{\"generation\":\"d64d8df9-ad8e-4883-9b93-c45b104e258d\",\"incarnation\":\"d787c1db-6266-40ba-9442-dfc89fa55ead\",\"worker\":\"omp.5bd6fa30\"},\"sequence\":4},\"recipient_created_at\":1796910002.287682,\"reported_artifact\":{\"descriptor\":{\"base_commit\":\"5f7bd3153aedca83d5f0c3a1efd5eb6a7245aae0\",\"bytes\":17,\"result_commit\":\"5f7bd3153aedca83d5f0c3a1efd5eb6a7245aae1\",\"sha256\":\"0000000000000000000000000000000000000000000000000000000000000000\"},\"source\":\"worker_reported\"},\"result\":\"completed\",\"team\":\"5bd6fa3014a24977b6e35ad3b59da968\"},\"from\":\"omp.5bd6fa30\",\"intent\":\"inform\",\"message\":\"Section 8.4 deliberately mismatched artifact\",\"reply_to_local\":19,\"text\":\"Section 8.4 deliberately mismatched artifact\",\"thread\":\"section84-artifact-failure-65b89309\"},\"id\":20,\"instance\":\"omp.5bd6fa30\",\"ts\":\"2026-12-10T13:42:00\",\"type\":\"message\"},\"request\":{\"origin\":{\"generation\":\"host-41dac6aaec926962\",\"incarnation\":\"c34f483f-97dd-4654-bc02-e2b4a6ee18ff\",\"worker\":\"omp-requester\"},\"sequence\":3},\"request_event\":19,\"thread\":\"section84-artifact-failure-65b89309\",\"worker\":\"omp.5bd6fa30\"}\n"
+      "wait": "{\"attempt_after_id\":17,\"detail\":\"the durable report requires artifacts whose transfer failed\",\"generation\":\"846b4177-e058-4cfd-ad04-7d6557ae2ce0\",\"outcome\":\"artifacts_failed\",\"report\":{\"data\":{\"_sandbox\":{\"artifacts\":{\"detail\":\"artifact receipt failed\",\"state\":\"failed\"},\"id\":{\"origin\":{\"generation\":\"846b4177-e058-4cfd-ad04-7d6557ae2ce0\",\"incarnation\":\"5d734151-9cd0-449f-b7d4-b8cf242d06c5\",\"worker\":\"omp.3735d092\"},\"sequence\":4},\"recipient_created_at\":1796911845.6286364,\"reported_artifact\":{\"descriptor\":{\"base_commit\":\"5f7bd3153aedca83d5f0c3a1efd5eb6a7245aae0\",\"bytes\":17,\"result_commit\":\"5f7bd3153aedca83d5f0c3a1efd5eb6a7245aae1\",\"sha256\":\"0000000000000000000000000000000000000000000000000000000000000000\"},\"source\":\"worker_reported\"},\"result\":\"completed\",\"team\":\"3735d092ef6846f99b5fe1cc87c3bf21\"},\"from\":\"omp.3735d092\",\"intent\":\"inform\",\"message\":\"Section 8.4 deliberately mismatched artifact\",\"reply_to_local\":19,\"text\":\"Section 8.4 deliberately mismatched artifact\",\"thread\":\"section84-artifact-failure-aeec3047\"},\"id\":20,\"instance\":\"omp.3735d092\",\"ts\":\"2026-12-10T14:12:13\",\"type\":\"message\"},\"request\":{\"origin\":{\"generation\":\"host-41dac6acb9683b94\",\"incarnation\":\"a713866d-c322-47b7-a338-658683ed9f63\",\"worker\":\"omp-requester\"},\"sequence\":3},\"request_event\":19,\"thread\":\"section84-artifact-failure-aeec3047\",\"worker\":\"omp.3735d092\"}\n"
     },
     "host_checkout_unchanged": true
   },
@@ -141,10 +141,10 @@
     ],
     "stderr": "",
     "during_stall": [
-      1,
-      1
+      2,
+      2
     ],
-    "at_mid_stream_kill": 2,
+    "at_mid_stream_kill": 3,
     "host_copies": {
       "0": 1,
       "1": 1,
@@ -163,110 +163,200 @@
     }
   },
   "flood_drain": {
-    "queued": 300,
+    "queued": 287,
     "samples": [
       [
         0.0,
-        88
+        31
       ],
       [
         5.0,
-        88
+        63
       ],
       [
         10.0,
-        120
+        63
       ],
       [
         15.0,
-        120
+        95
       ],
       [
         20.0,
-        144
+        95
       ],
       [
         25.0,
-        152
+        95
       ],
       [
         30.0,
-        152
+        127
       ],
       [
         35.0,
-        184
+        127
       ],
       [
         40.0,
-        184
+        159
       ],
       [
         45.0,
-        216
+        159
       ],
       [
         50.0,
-        216
+        180
       ],
       [
         55.0,
-        232
+        191
       ],
       [
-        60.1,
-        248
+        60.0,
+        191
       ],
       [
-        65.1,
-        248
+        65.0,
+        223
       ],
       [
         70.1,
-        280
+        223
       ],
       [
         75.1,
-        280
+        255
       ],
       [
         80.1,
-        300
+        255
+      ],
+      [
+        85.1,
+        277
+      ],
+      [
+        90.1,
+        287
       ]
     ]
   },
   "flood": {
-    "sent": 300,
-    "guest_elapsed": 21.268886383000023,
-    "guest_failures": 0,
-    "failure_samples": [],
-    "host_accepted_after": 88,
-    "host_accepted_10s_later": 300,
+    "sent": 450,
+    "guest_elapsed": 9.559559097999994,
+    "guest_failures": 163,
+    "failure_samples": [
+      [
+        287,
+        1,
+        "Error: sandbox pending queue quota exhausted\n"
+      ],
+      [
+        288,
+        1,
+        "Error: sandbox pending queue quota exhausted\n"
+      ],
+      [
+        289,
+        1,
+        "Error: sandbox pending queue quota exhausted\n"
+      ],
+      [
+        290,
+        1,
+        "Error: sandbox pending queue quota exhausted\n"
+      ],
+      [
+        291,
+        1,
+        "Error: sandbox pending queue quota exhausted\n"
+      ]
+    ],
+    "host_accepted_after": 31,
+    "host_accepted_10s_later": 287,
     "usage_rows": [
       [
         "run",
-        "[\"65152b54-7760-40c2-ba00-5e96cd5a2c43\",\"d64d8df9-ad8e-4883-9b93-c45b104e258d\"]",
-        320,
-        6055536
+        "[\"250e9daa-9841-4245-a0a0-f3761bf3d50e\",\"846b4177-e058-4cfd-ad04-7d6557ae2ce0\"]",
+        307,
+        6035851
       ],
       [
         "team",
-        "5bd6fa3014a24977b6e35ad3b59da968",
-        320,
-        6055536
+        "3735d092ef6846f99b5fe1cc87c3bf21",
+        307,
+        6035851
       ],
       [
         "host",
         "",
-        320,
-        6055536
+        307,
+        6035851
       ]
     ],
-    "db_bytes": 6041600
+    "db_bytes": 6004736
+  },
+  "storage_bounds": {
+    "guest_peak_pending": [
+      256,
+      204078
+    ],
+    "pending_budget": [
+      256,
+      16777216
+    ],
+    "explicit_rejections": 163,
+    "usage_rows": [
+      [
+        "run",
+        "[\"250e9daa-9841-4245-a0a0-f3761bf3d50e\",\"846b4177-e058-4cfd-ad04-7d6557ae2ce0\"]",
+        307,
+        6035851
+      ],
+      [
+        "team",
+        "3735d092ef6846f99b5fe1cc87c3bf21",
+        307,
+        6035851
+      ],
+      [
+        "host",
+        "",
+        307,
+        6035851
+      ]
+    ],
+    "budgets": {
+      "run": [
+        2000,
+        33554432
+      ],
+      "team": [
+        8000,
+        134217728
+      ],
+      "host": [
+        32000,
+        536870912
+      ]
+    },
+    "host_db_bytes": 6004736,
+    "guest_after_drain": {
+      "pending": [
+        0,
+        0
+      ],
+      "db_bytes": 13814816
+    },
+    "route_warnings_during_flood": 8,
+    "drain_seconds": 90.1,
+    "host_log_bytes": 21068
   },
   "denied_access": {
     "host.openshell.internal:47831": "PermissionError: [Errno 13] Permission denied",
-    "host.openshell.internal:42194": "PermissionError: [Errno 13] Permission denied",
+    "host.openshell.internal:42372": "PermissionError: [Errno 13] Permission denied",
     "1.1.1.1:443": "PermissionError: [Errno 13] Permission denied",
     "10.255.255.254:53": "PermissionError: [Errno 13] Permission denied",
     "host_home": false,
@@ -280,7 +370,7 @@
       "",
       "Error: No agent named 'omp-requester'\n  Active: hcom list  |  Stopped: hcom list --stopped\n"
     ],
-    "host_text": "CTRL-65b89309 $(touch /home/imi/Projects/hcom/.patch-artifacts/openshell-section8/run.q0vONy/evidence84/managed-omp-faults-jho4pu40/pwned-65b89309) `touch /home/imi/Projects/hcom/.patch-artifacts/openshell-section8/run.q0vONy/evidence84/managed-omp-faults-jho4pu40/pwned-65b89309` \\u001b[31mred\\u001b[0m",
+    "host_text": "CTRL-aeec3047 $(touch /home/imi/Projects/hcom/.patch-artifacts/openshell-section8/run.q0vONy/evidence84/managed-omp-faults-n7iwxi7e/pwned-aeec3047) `touch /home/imi/Projects/hcom/.patch-artifacts/openshell-section8/run.q0vONy/evidence84/managed-omp-faults-n7iwxi7e/pwned-aeec3047` \\u001b[31mred\\u001b[0m",
     "marker_created": false,
     "host_requester_status": "inactive"
   },
@@ -447,14 +537,14 @@
     },
     "epochs_before": [
       [
-        "{\"team\":\"5bd6fa3014a24977b6e35ad3b59da968\",\"sandbox\":\"65152b54-7760-40c2-ba00-5e96cd5a2c43\",\"worker\":{\"worker\":\"omp.5bd6fa30\",\"generation\":\"d64d8df9-ad8e-4883-9b93-c45b104e258d\",\"incarnation\":\"d787c1db-6266-40ba-9442-dfc89fa55ead\"}}",
-        16
+        "{\"team\":\"3735d092ef6846f99b5fe1cc87c3bf21\",\"sandbox\":\"250e9daa-9841-4245-a0a0-f3761bf3d50e\",\"worker\":{\"worker\":\"omp.3735d092\",\"generation\":\"846b4177-e058-4cfd-ad04-7d6557ae2ce0\",\"incarnation\":\"5d734151-9cd0-449f-b7d4-b8cf242d06c5\"}}",
+        17
       ]
     ],
     "epochs_after": [
       [
-        "{\"team\":\"5bd6fa3014a24977b6e35ad3b59da968\",\"sandbox\":\"65152b54-7760-40c2-ba00-5e96cd5a2c43\",\"worker\":{\"worker\":\"omp.5bd6fa30\",\"generation\":\"d64d8df9-ad8e-4883-9b93-c45b104e258d\",\"incarnation\":\"d787c1db-6266-40ba-9442-dfc89fa55ead\"}}",
-        17
+        "{\"team\":\"3735d092ef6846f99b5fe1cc87c3bf21\",\"sandbox\":\"250e9daa-9841-4245-a0a0-f3761bf3d50e\",\"worker\":{\"worker\":\"omp.3735d092\",\"generation\":\"846b4177-e058-4cfd-ad04-7d6557ae2ce0\",\"incarnation\":\"5d734151-9cd0-449f-b7d4-b8cf242d06c5\"}}",
+        18
       ]
     ]
   },
@@ -462,14 +552,14 @@
   "termination_processes": {
     "killed": [
       [
-        714,
+        718,
         "/usr/local/bin/omp"
       ]
     ],
     "seen": [
       [
         1,
-        "/.openshell-bootstrap/opt/openshell/bin/openshell-sandbox launch-capability-free 1000 1000 /.openshell/state/bootstrap-f"
+        "/.openshell-bootstrap/opt/openshell/bin/openshell-sandbox launch-capability-free 1000 1000 /.openshell/state/bootstrap-b"
       ],
       [
         2,
@@ -508,7 +598,7 @@
         ""
       ],
       [
-        12,
+        11,
         ""
       ],
       [
@@ -576,10 +666,6 @@
         ""
       ],
       [
-        30,
-        ""
-      ],
-      [
         31,
         ""
       ],
@@ -632,10 +718,6 @@
         ""
       ],
       [
-        44,
-        ""
-      ],
-      [
         45,
         ""
       ],
@@ -644,15 +726,15 @@
         ""
       ],
       [
-        64,
+        52,
         ""
       ],
       [
-        74,
+        59,
         ""
       ],
       [
-        78,
+        73,
         ""
       ],
       [
@@ -664,15 +746,19 @@
         ""
       ],
       [
-        84,
+        81,
         ""
       ],
       [
-        115,
+        87,
         ""
       ],
       [
-        121,
+        93,
+        ""
+      ],
+      [
+        116,
         ""
       ],
       [
@@ -680,11 +766,11 @@
         ""
       ],
       [
-        174,
+        123,
         ""
       ],
       [
-        180,
+        174,
         ""
       ],
       [
@@ -692,77 +778,81 @@
         ""
       ],
       [
-        488,
+        182,
         ""
       ],
       [
-        489,
+        308,
         ""
       ],
       [
-        502,
+        493,
         ""
       ],
       [
-        503,
+        494,
         ""
       ],
       [
-        504,
+        507,
         ""
       ],
       [
-        510,
+        508,
         ""
       ],
       [
-        654,
+        514,
         ""
       ],
       [
-        655,
+        625,
+        ""
+      ],
+      [
+        659,
+        ""
+      ],
+      [
+        660,
         "/usr/bin/sleep infinity "
       ],
       [
-        710,
-        "/usr/bin/bash /sandbox/hcom-run/state/.tmp/launch/hcom_706_7265.sh "
+        714,
+        "/usr/bin/bash /sandbox/hcom-run/state/.tmp/launch/hcom_711_9709.sh "
       ],
       [
-        712,
+        716,
         "/usr/local/bin/hcom pty omp --hcom-tool-path /usr/local/bin/omp --model strata/qwen4-35b-a3b-gsq-rco-iq3_xxs --thinking "
       ],
       [
-        714,
+        718,
         "/usr/local/bin/omp --model strata/qwen4-35b-a3b-gsq-rco-iq3_xxs --thinking off --no-title -e /sandbox/hcom-run/state/int"
       ],
       [
-        797,
+        941,
         ""
       ],
       [
-        1349,
-        "/usr/local/bin/hcom sandbox-guest-bridge /sandbox/hcom-run/manifest.json 17 "
+        1491,
+        "/usr/local/bin/hcom sandbox-guest-bridge /sandbox/hcom-run/manifest.json 18 "
       ],
       [
-        1399,
+        1543,
         ""
       ],
       [
-        1400,
-        ""
-      ],
-      [
-        1440,
+        1578,
         "python3 -c import json, os, sqlite3, subprocess, sys\nos.environ['HCOM_DIR']='/sandbox/hcom-run/state'\nos.environ.setdefa"
       ]
     ]
   },
   "mail_after_exit": {
-    "event_id": 371,
+    "event_id": 357,
     "id": {
       "origin": {
-        "generation": "host-41dac6aaec926962",
-        "incarnation": "c34f483f-97dd-4654-bc02-e2b4a6ee18ff",
+        "generation": "host-41dac6acb9683b94",
+        "incarnation": "a713866d-c322-47b7-a338-658683ed9f63",
         "worker": "omp-requester"
       },
       "sequence": 19
@@ -774,22 +864,22 @@
         "agent_delivery": "unknown",
         "bridge": {
           "connection": "connected",
-          "epoch": 17,
+          "epoch": 18,
           "last_activity": "stopped",
-          "last_seen": 1796910407
+          "last_seen": 1796912211
         },
-        "generation": "d64d8df9-ad8e-4883-9b93-c45b104e258d",
+        "generation": "846b4177-e058-4cfd-ad04-7d6557ae2ce0",
         "next_hop": "guest",
         "transport": "accepted",
-        "worker": "omp.5bd6fa30"
+        "worker": "omp.3735d092"
       }
     ]
   },
   "worker_termination": {
-    "request_event": 366,
+    "request_event": 353,
     "killed": [
       [
-        714,
+        718,
         "/usr/local/bin/omp"
       ]
     ],
@@ -798,18 +888,18 @@
     "openshell": {
       "bridge": {
         "connection": "connected",
-        "epoch": 17,
+        "epoch": 18,
         "last_activity": "active",
-        "last_seen": 1796910405
+        "last_seen": 1796912209
       },
       "gateway": "section83",
-      "generation": "d64d8df9-ad8e-4883-9b93-c45b104e258d",
-      "sandbox_id": "65152b54-7760-40c2-ba00-5e96cd5a2c43",
-      "worker": "omp.5bd6fa30",
+      "generation": "846b4177-e058-4cfd-ad04-7d6557ae2ce0",
+      "sandbox_id": "250e9daa-9841-4245-a0a0-f3761bf3d50e",
+      "worker": "omp.3735d092",
       "workspace": "default"
     },
     "wait_rc": 3,
-    "wait": "{\"attempt_after_id\":364,\"detail\":\"sandbox worker stopped without a durable final report; guest transcript recovery is unavailable\",\"generation\":\"d64d8df9-ad8e-4883-9b93-c45b104e258d\",\"outcome\":\"missing_result\",\"request\":{\"origin\":{\"generation\":\"host-41dac6aaec926962\",\"incarnation\":\"c34f483f-97dd-4654-bc02-e2b4a6ee18ff\",\"worker\":\"omp-requester\"},\"sequence\":18},\"request_event\":366,\"thread\":\"section84-terminated-65b89309\",\"worker\":\"omp.5bd6fa30\"}\n",
+    "wait": "{\"attempt_after_id\":351,\"detail\":\"sandbox worker stopped without a durable final report; guest transcript recovery is unavailable\",\"generation\":\"846b4177-e058-4cfd-ad04-7d6557ae2ce0\",\"outcome\":\"missing_result\",\"request\":{\"origin\":{\"generation\":\"host-41dac6acb9683b94\",\"incarnation\":\"a713866d-c322-47b7-a338-658683ed9f63\",\"worker\":\"omp-requester\"},\"sequence\":18},\"request_event\":353,\"thread\":\"section84-terminated-aeec3047\",\"worker\":\"omp.3735d092\"}\n",
     "wait_err": "",
     "ledger": [
       null,
@@ -818,22 +908,22 @@
   },
   "worker_termination_after_stop": {
     "stop_rc": 0,
-    "stop": "{\"worker\":\"omp.5bd6fa30\",\"generation\":\"d64d8df9-ad8e-4883-9b93-c45b104e258d\",\"gateway\":\"section83\",\"workspace\":\"default\",\"sandbox_id\":\"65152b54-7760-40c2-ba00-5e96cd5a2c43\",\"gateway_phase\":\"Stopped\",\"run_state\":\"stopped\",\"pending_requests\":[{\"request_event\":366,\"thread\":\"section84-terminated-65b89309\"}]}\n",
+    "stop": "{\"worker\":\"omp.3735d092\",\"generation\":\"846b4177-e058-4cfd-ad04-7d6557ae2ce0\",\"gateway\":\"section83\",\"workspace\":\"default\",\"sandbox_id\":\"250e9daa-9841-4245-a0a0-f3761bf3d50e\",\"gateway_phase\":\"Stopped\",\"run_state\":\"stopped\",\"pending_requests\":[{\"request_event\":353,\"thread\":\"section84-terminated-aeec3047\"}]}\n",
     "stop_err": "",
     "wait_rc": 3,
-    "wait": "{\"attempt_after_id\":364,\"detail\":\"sandbox worker stopped without a durable final report; guest transcript recovery is unavailable\",\"generation\":\"d64d8df9-ad8e-4883-9b93-c45b104e258d\",\"outcome\":\"missing_result\",\"request\":{\"origin\":{\"generation\":\"host-41dac6aaec926962\",\"incarnation\":\"c34f483f-97dd-4654-bc02-e2b4a6ee18ff\",\"worker\":\"omp-requester\"},\"sequence\":18},\"request_event\":366,\"thread\":\"section84-terminated-65b89309\",\"worker\":\"omp.5bd6fa30\"}\n"
+    "wait": "{\"attempt_after_id\":351,\"detail\":\"sandbox worker stopped without a durable final report; guest transcript recovery is unavailable\",\"generation\":\"846b4177-e058-4cfd-ad04-7d6557ae2ce0\",\"outcome\":\"missing_result\",\"request\":{\"origin\":{\"generation\":\"host-41dac6acb9683b94\",\"incarnation\":\"a713866d-c322-47b7-a338-658683ed9f63\",\"worker\":\"omp-requester\"},\"sequence\":18},\"request_event\":353,\"thread\":\"section84-terminated-aeec3047\",\"worker\":\"omp.3735d092\"}\n"
   },
   "relay_peer": {
     "local_control_imported": true,
     "sandbox_markers": {
-      "REV-65b89309": 0,
-      "FLOOD-65b89309": 0,
-      "IN-65b89309": 0,
-      "CTRL-65b89309": 0,
-      "65b89309] Run": 0,
-      "omp.5bd6fa30": 0,
-      "hcom-5ca2a235ad8b46": 0,
-      "d64d8df9-ad8e-4883-9b93-c45b104e258d": 0
+      "REV-aeec3047": 0,
+      "FLOOD-aeec3047": 0,
+      "IN-aeec3047": 0,
+      "CTRL-aeec3047": 0,
+      "aeec3047] Run": 0,
+      "omp.3735d092": 0,
+      "hcom-5f3dea0232e04f": 0,
+      "846b4177-e058-4cfd-ad04-7d6557ae2ce0": 0
     },
     "event_types": [
       [
@@ -846,117 +936,121 @@
       ],
       [
         "status",
-        27
+        26
       ]
     ],
     "instances": [
-      "omp-requester:SEHI",
-      "relay-control:SEHI"
+      "omp-requester:GETA",
+      "relay-control:GETA"
     ]
   },
   "relay": {
-    "bytes": 318217,
+    "bytes": 290460,
     "topics": [
       "",
-      "\u0000",
-      "\u0000\u0000\u0000\u0000k\u001a\ufffd:8\u0015\ufffd\ufffd\ufffd\ufffd\ufffd\b\ufffd\u0002\ufffdL'0\ufffd\ufffd$F&\ufffd\u001e6:\u01e9\u0013\ufffd\ufffd\ufffd;\ufffd.K\ufffd>\u0007\u0004\ufffdi\ufffd\u0010\ufffd\u0019\ufffd\ufffd\ufffd)!\ufffd\ufffd\ufffd&\u001dd\ufffd\u001b\ufffd\ufffdr\ufffdIp\bWg,|W;ndG(J\u001a\ufffd\ufffdJ~\ufffd&\ufffdT+W\ufffdt\uc426\ufffd\u0014\ufffd\ufffd\ucedd\ufffdQSZ\ufffdZs/(\ufffd\ufffd#|\u0013\ufffd\ufffd\ufffd|\ufffd\u0119\ufffdq1\ufffd\u0012W&K\ufffd\u00064rAF$|Y7\ufffd\ufffdn*h\ufffd#qw\ufffd\ufffd\\\ufffd\ufffd\ufffd3\ufffdv\ufffd\ufffd\ufffdl\ufffd\ufffd\ufffd\u0019\ufffd\b\u007fX\ufffdWlU\u0006\f[\ufffd\ufffd",
-      "\u0000'\ufffdHi\u0014\ufffdg)\ufffd|\ufffd7T\ufffd\ufffd\ufffd'\ufffdE\u007fa#c\ufffd\ufffd\u001aN\ufffd\ufffd\u000e\ufffd\ufffd\u008cj\ufffdby%q\u0010\bw\ufffd\ufffd\ufffd\u001cP\ufffd\ufffd\ufffd_F\ufffd\ufffdi\ufffdH\u001ctks\ufffd\ufffdzp\ufffd\u0003\ufffd\ufffd\ufffd\ufffd\ufffdV\u007f\ufffd\\w\ufffd\u0724\ufffd\u0003\u000fF>)\ufffd\ufffdq\u0019\ufffd\ufffd\ufffd\ufffdzO",
-      "\u0000-\f\ufffdw\ufffd\ufffd\ufffd\ufffd/\ufffdG$|P+l\ufffd\u0505/\ufffd\ufffdn/\u0017\ufffd\u001b\ufffdc\ufffd\ufffd\u0001[\ufffd\"\ufffdo\ufffd\ufffd\ufffd\ufffd\ufffd\ufffdM\ufffd\ufffd\ufffd\u0001'",
-      "\u00007\ufffd\ufffd\u001d\ufffdB\ufffdaM\ufffd<\ufffdd\u0007\ufffd^o\u0006\ufffdH{5\ufffd",
-      "\u0000n\ufffd\ufffdR\f\ufffdS\ufffd\ub727\ufffd\u001c\ufffd\ufffd\ufffd\ufffd>\u0013\ufffdk\ufffd\ufffd$\ufffd\u0004\ufffd\ufffd\ufffd:US\u0005\u0002-h]\ufffd\ufffd\ufffd",
-      "\u0000\u007f\"\ufffdl",
-      "\u0000\ufffd\u0016\ufffd\ufffd\ufffd\ufffd\ufffd/i\u000b&iI:\ufffd2\u00038\ufffd\ufffd\ufffd\ufffd$",
-      "\u0000\ufffd)\\\ufffd02\ufffd]N\u001c@\ufffd\ufffd\f\u0016\ufffd\fh\ufffd\ufffd3\ufffdyP\u0010&?\ufffd\u001c\ufffdt\"!a\ufffd\ufffd\ufffd\ufffd\ufffd$\u0645\u0006\ufffd\ufffd\u0017\ufffd\\\ufffd\ufffd\u0006\ufffd?\ufffd\u001b\u00120\ufffd&?B\u05d4\ufffd\ufffd\ufffd\ufffd\u0014\ufffd+/7\ufffd\ufffdn\ufffd$\u0014xD_\t\ufffd\ufffd_\ufffd\ufffd\ufffd/\u079bc\ufffd",
-      "\u0000\ufffdp\ufffd\ufffd$O\ufffd\ufffd'w(\\n_\ufffd.\ufffd\ufffd\u0005gd\u0493;\ufffd\u01ac\u0016\u076a4\ufffdF\ufffd\"`\ufffd\ufffdI\ufffd/\u0015\ufffd\ufffd~\u0002{\ufffd\ufffd8\ufffd2\u001a\ufffd>\ufffdq,}\ufffd\ufffdg\ufffd`\ufffd]",
-      "\u0000\ufffd\u0136cv1\ufffd^\ufffd\ufffd\ufffdX\u001cGA\\n}\ufffd\ufffdl\ufffd\ufffd\u37f6V\u0017\ufffdQ\ufffd\ufffd\ufffd\ufffd\ufffd\ufffdq\ufffdG\ufffd",
-      "\u0001\u0000\t'\ufffd\ufffd~\ufffd\ufffd\ufffd?-P\ufffd\u0013h$1\ufffd\ufffd\ufffd~ia\ufffd|P\u0382~N\ufffd\ufffd|\ufffd|\ufffd\ufffd\ufffd\ufffd}q\ufffdnWD\u0011\ufffd0\ufffd\u02ae\u0001\ufffdQ\ufffd\\\ufffd\u0011\u0000z\ufffd\u000f\ufffdk>\u0011G\ufffd",
-      "\u0001\u0003\ufffd\ufffdu\ufffd\u0007\u0017\ufffdG\ufffd{}\ufffd\ufffd\ufffdH\ufffdg\ufffd\u0003\ufffd\ufffd\ufffd\u017a#\ufffd`j\u0000Y\ufffd\ufffd\u0002,\ufffd\u001f`\ufffd\ufffd\ufffd%",
-      "\u00019\ufffd@\ufffd\ufffd\ufffd\ufffd^\ufffdQ\b\ufffd$\ufffd\u0003\ufffd!u1\ufffd\"\ufffd\u001d\u0016\ufffd\ufffdp\ufffd",
-      "\u0001F(\ufffd\ufffd\ufffd\u00075\ufffd\ufffdPl\u001f8K\ufffd\ufffd\ufffdA\ufffd\ufffd\ufffd\ufffd}V\ufffd\u000bam\ufffd\b=u\ufffd\ufffd\ufffd",
-      "\u0001g\ufffd\ufffd\ufffdY\ufffd\ufffdr\ufffd2\ufffd\u00109=\ufffd-U\ufffd\ufffd\u001b8\ufffdP\ufffd\u00061\ufffd>\ufffdHt\ufffd\u0012\ufffdB\u0283E\u07fc\ufffd\ufffd\ufffd\ufffdP\ufffd8fM\ufffd\ufffdR\ufffd\u0006^\u0014\ufffd\ufffd\u000e\u042bu\ufffdm\ufffd>\ufffd?\ufffd\ufffd\ufffd\ufffd\ufffdZ7\u0018\ufffd$\ufffd\ufffd5Y\ufffd\ufffd\ufffd%\ufffd\ufffd\ufffd\ufffd\ufffdb\ufffdh9\ufffd\u001c\ufffd\ufffd\ufffd\ufffd\ufffdi{R\u0013\ufffdj\ufffd\u001d\ufffdNh\ufffdw:\ufffd\u0000\ufffd\ufffd\u0007\ufffd\\+>DfDh\u007f?\"",
-      "\u0001o\ufffd\ufffdZ\ufffd\ufffd\ufffd@\u001a\ufffd\ufffdw\"\ufffdn!\ufffdm\ufffd\ufffd\ufffdl",
-      "\u0001\ufffd*\ufffd\u001e?\ufffdT\ufffd;UK\ufffdQI\ufffdt\ufffdo\ufffd\ufffd/\u0000*\ufffd&\u0017\u0015\ufffd\ufffd&\ufffd\ufffdHPg\ufffd[\ufffd\u0010b\ufffdQ\ufffd\u001d\ufffdw\ufffd\u0010{\ufffd1\ufffd\ufffd\ufffdr\ufffd\ufffd)Y\u0017\ufffd\ufffd\ufffd&\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\t\ufffd\ufffd\ufffd\b|l\ufffd\ufffdK\ufffd\u0004?=\ufffdM\ufffd\ufffd\u0015\ufffdjr\ufffd\ufffdL.\ufffd_4\ufffdOv0\ufffd;%\u001b\ufffd\u001fT\ufffd\ufffd;s\ufffdU,w\ufffdSY\ufffd\ufffd\u0013\ufffd\ufffdh\ufffd\ufffd\ufffd\t\u001f\ufffd\ufffd\ufffdP\fAG\ufffd\ufffd\u0005p\ufffdk\u0006&\u0005f+\ufffd\ufffd\u0013E?&\b\u0594\ufffd\ufffd\u0001e\u0014\ufffdij\ufffd\u0703\ufffd2\ufffd\ufffdXN}\ufffd^\ufffd\ufffdE\u0016\uc90b\ufffd2\ufffd\ufffd]\ufffd\ufffdk!\ufffd\u000f'\ufffd0\ufffd\u0015-&t\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\u007fI\ufffd\ufffdg\ufffdh\ufffd\ufffd\ufffdK\ufffd\ufffd\u001f=\ufffd\u0003\ufffd\ufffd\ufffd\ufffd|~2_\ufffd\u0356E\ufffd\u0258\u0016\ufffd\ufffd\ufffd!GH\ufffdJ\ufffd\ufffd2D\ufffd\ufffdg\b\ufffd9H|\ufffdA\ufffd\u037ae\ufffd{|\ufffd\ufffd\ufffd\ufffdJ\ufffdr`\u000e\u0007\ufffd\ufffdf\ufffd%\ufffd2\u03b2\ufffd\u0000IV\ufffd4q\ufffd\ufffd\ufffd8\ufffd?\ufffd\ufffd\ufffd\ufffd\ufffdf\u0003\ufffd%SRe\ufffd\fX\ufffd\u001a\ufffd;\ufffd\ufffd\ufffdaS\ufffd\u01b6\ufffd\ufffdV\ufffdR\ufffd~kE\ufffdC\u020c\\k\u0016\u0010N\ufffd\u0018\ufffd(\u0015V\u0015\ufffd\ufffd\ufffd\u0011\u0006\u0019A\ufffd\ufffd\ufffd'*@u\ufffd\ufffd\ufffd\u07a8}&\u001b\u053c(\ufffdf\ufffdn\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\t0\ufffdy]\ufffd\u0003\ufffd\ufffd%\ufffd|\ufffd\u0002\ufffd\ufffd\ufffd\ufffd\ufffd-\u001a\ufffd~\ufffd\ufffdO\u0011\u0012G\ufffdZy)\u0000:\b\u0014,\ufffd\ufffd'\ufffdg\u0015`3\ufffd\ufffd\ufffd#\ufffd\ufffd\u0019'5M\ufffd;\u0012",
-      "\u0001\ufffd7%2y5\ufffdO\ufffd\ufffdc\ufffd_X\ufffd(",
-      "\u0001\ufffdP\ufffd\u0002g\ufffd=\ufffdz\u0511\ufffd\ufffd\ufffdq\u0017\ufffd\ufffdZU5\ufffdR\ufffd\ufffd~\ufffd\\\ufffd\ufffd\ufffd\u01c2t\u0019s\ufffdq\ufffdu\ufffd\ufffdL\ufffdi\u000eW\ufffdq\ufffdj\ufffd\ufffdr\ufffd\ufffd\ufffd\ufffd\ufffd\u0016GfiS\ufffdF\u0016\u000e\u0010\u06ab\ufffdq\ufffd\ufffd\ufffd\u000b4!z\ufffd&+\ufffdh\ufffdX\ufffd(\u01c8\ufffd\u001b\ufffd\ufffd\u0019\ufffd\ufffd\ufffd\u0007\ufffdW*\ufffd\ufffda\ufffd\ufffd\ufffd@\u007fm\ufffdWh\ufffd{S\ufffd!\b\u0016\ufffd\ufffd\ufffdk\ufffdko\ufffd\ufffd\t\ufffd\u0013\ufffd\ufffd\u0014\u0004\ufffdV\ufffd\ufffd%",
-      "\u0001\ufffde\u0000\ufffd\ufffdD\ufffd\ufffdq\u0013.\ufffd\ufffd\u0002R~\ufffd\ufffdB\ufffd6\ufffdoc\u001f\ufffd\u03c8\ufffdi\u001c",
-      "\u0001\ufffde\ufffd\u0006/\u000f\ufffdz\u0007\ufffd0\u0012\b\ufffd5\u0006BMN\u0004\u000bW*\ufffd$\ufffdz\u00044",
-      "\u0001\ufffdf\ufffd%\ufffd7\ufffd\ufffd[~$uR\ufffd\ufffd\ufffd\ufffd\ufffdM(\uef5c\ufffd-1AJ\ufffd\u000eA\u0013\ufffd\u00aeI\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffdby\ufffdJR\ufffd\u0018\ufffdA\ufffd\u0001\ufffdI\ufffd9",
-      "\u0001\ufffd\ufffd)\u0003e\ufffdwNZ\u0017\ufffd^\u0017Ck\ufffd\ufffd`\u00060Y=C\ufffdF\u0005Z`\u0015\ufffd\u0003MjP\ufffd\u0297\ufffdhk\u0627\ufffd|Q\ufffd]o@\ufffd\ufffd\u0015\f\ufffd\u0006u\ufffda\u000f\ufffd-\ufffd\ufffd\u0204\ufffd\ufffd?\u001e\ufffd.\u007f\ufffd'=\ufffdA!\ufffd",
-      "\u0001\ufffd\ufffd7\ufffdA\ufffd,\ufffd>HCg",
-      "\u0001\ufffd\ufffdk\u001d\ufffd\ufffd\ufffd\ufffdm;~\ufffd\u000f\u000e\ufffdH+\ft\u000f\ufffd\ufffdw\ufffd.\ufffd'\ufffd\ufffd\ufffd\ufffd\ufffd\ufffdv/\ufffdN\ufffd\ufffd\ufffdH\ufffd+,\ufffd/\ufffd\u001f\fl~\u0014U`\ufffdQ\ufffd\ufffd\ufffd7\ufffd\u0002WwW\ufffd\ufffd*\ufffdB<\u078b\u0018\ufffdZ\u001e\ufffd\u07a8\u057f$\ufffd&0\ufffdUM\u001b\ufffdM\ufffd\u0017M\u0018.\ufffd\ufffdK\u0371\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\u0014\f\ufffdP\u001c\ufffdMs#\ufffd\ufffd\ufffd\u01f5\u0015\u007fl@\ufffd@\u000f\ufffdr\ufffdo\u000b\ufffd\u00033\ufffd\ufffdJ\ufffdQy3\ufffdNp\t\ufffd\ufffdKV\ufffdC\ufffduYI\ufffd",
-      "\u0002\u0013f\ufffdW\ufffd\u015e\ufffd6o\ufffd#\u07a3\ufffd\\\u000fzX8p\u0003I\ufffd\ufffdc\ufffd\";\ufffd|#S\u0001]f\\\u00c2\ufffdS8^5\ufffd\u051e\ufffd\ufffd\ufffd\ufffd\ufffdN~\u0005\ufffd\ufffd`\u0007\ufffd\ufffd",
-      "\u00020*\ufffd}+\ufffdu\ufffd\ufffd|\ufffd\ufffd\ufffd\ufffdz\ufffd\u07a1\ufffds#\b\u0017\ufffd}\ufffd\u0003\ufffdj\ufffd\u00123\ufffd\ufffdzf\u1af2\ufffdt\ufffdhO-(\ufffda\ufffd\ufffd3\u007f\ufffdm\ufffd\ufffdf\ufffd\ufffd2\ufffd\ufffd\u001e\u0010\ufffd\ufffds:Jg\ufffdz\ufffdB\ufffds\ufffd\ufffd\u000ep\ufffd\ufffd+O\ufffdN\u00172\ufffd\u5a57\u0019\ufffd:",
-      "\u000282t\u0711\ufffdjGV\ufffd\ufffdB\u0002\ufffd\u001d\ufffd\ufffd\ufffd9\ufffd0\u0018x\ufffd\ufffd\ufffd\ufffd1\ufffd1)=\ufffd\ufffd\ufffd\ufffd6\ufffd\u0013\ufffd9B\ufffd\ufffdB\ufffd0\b\ufffd\\\ufffd",
-      "\u0002Dg",
-      "\u0002x\ufffd\ufffde(\ufffd0cV.\ufffdR\ufffd\u0016o\ufffd\ufffd\ufffd9\u001e\ufffd\ufffd\u05c5\ufffd\u0015I\ufffd\u000b\u0012[O\u0012e8\ufffd)\u05ff\ufffdnW\ufffd\ufffd\u0013\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\u001e\ufffd\ufffd\ufffdr4\ufffd\ufffd]*Ra\u001a\ufffd\ufffd43\ufffd\ufffd\ufffd\ufffd/\ufffd",
-      "\u0002\ufffd\u001a\ufffd\u001cl\u0003O[\ufffd\u000bd\u0542\ufffd\u000e[qN\u001d+e\u0006(F\ufffdVho,\ufffd\b\ufffd\u0002\u4dc9~\ufffdu\u0006\ufffd}\ufffd$i%n7\u001aXS\ufffd\ufffdP\ufffde>u\\j\ufffd",
-      "\u0003*;\ufffd|\ufffd\u0401A\ufffdV\ufffd\ufffd\ufffd\uad861KL\u0015\ufffd\ufffd\ufffd\ufffd\ufffdK\ufffd[\ufffd\u0002\ufffd\ufffd\ufffd\ufffd\ufffd\ufffdAS\ufffd\ufffd|\ufffd\"|\ufffd\ufffd7|\ufffd0\ufffd3n\ufffdcg\ufffd>\ufffd\ufffdD4",
-      "\u0003Nk\ufffd3\ufffd#\u0010\ufffd\u0002(s\ufffd\ufffd\u00cf\ufffd\f\u007f\ufffdV\ufffd\ufffdL\ufffd\ufffdf\ufffd\ufffdQ\ufffd\ufffd\u0011\ufffd\ufffd\ufffd\ufffd\ufffd>\u007fPQ\ufffdA15T\ufffd\ufffdu\ufffd\u001a\ufffd\ufffd\u0018p\ufffd\ufffdq\u0003\ufffd\u001b\u000eM\ufffd",
-      "\u0003he\ufffdx\tE\ufffd\ufffd.\ufffd\ufffd\ufffdw\ufffd\u0002\b\ufffd\ufffd\b\ufffd:\ufffd\ufffd\ufffd\ufffd\ufffdc\u0485\ufffd\u0019t\ufffdhI\ufffdN\ufffd\ufffdW{(7\ufffd\ufffd=\ufffd\t[~\ufffd\u0007N\\\u0007\ufffdD/j\ufffdn\ufffdE\ufffd\ufffd\u001e\ufffdP\ufffd}/F\ufffd\ufffd\ufffd",
-      "\u0003j\ufffdBO\ufffd\\\u001a'\ufffd\ufffd\ufffdfC\ufffd\ufffd\u0012-\ufffd\u051b\u0000\ufffd\ufffd\ufffd\u07c7\ufffd\ufffd\ufffd>jReJTPk\ufffd\u0004\ufffd\ufffd<",
-      "\u0003{\ufffde\ufffd\ufffd\ufffd\ufffd\ufffd\u001b\ufffd\ufffd\ufffd\ufffd4\ufffd\ufffd\u0007~m?/\ufffd\ufffd\ufffd\ufffd",
-      "\u0003\ufffd,\u0010\ufffd\ufffd\ufffd\ufffd)\ufffd\u0001\ufffd\u0012_\ufffd\ufffd:\u0004\ufffd\ufffd.cl\ufffdm)\u000b\ufffd\ufffd\b\ufffd5\ufffd\u0014P\ufffd\bt\ufffd\ufffdCa\u0002\ufffd\ufffd\ufffdg\ufffdA\ufffd\ufffdV\ufffd\u0014\ufffdp\ufffd\u0017\ufffd\ufffd\u0003\u0011\u0012\ufffd",
-      "\u0003\ufffd.s\ufffd\ufffdyQ\ufffd\ufffdM\ufffd\ufffd\u0006\ufffd\u00e3tZ\ufffd\u0013\ufffd\ufffd\u000b\ufffd\ufffd\u00a5~\ufffd\u001f\ufffd\ufffd\u001d94\ufffdW\ufffdj\ufffd\u0012\ufffd]\ufffd{\ufffd\ufffdzFjk\b\u00053\u00f6f\ufffd\u0001\ufffd^is\ufffdHk\ufffdJ"
+      "\u0000\u0000\u0000\u0000k\u001a\ufffd_\ufffd9>\ufffd\u045f\ufffdOq\ufffd\ufffd3\ufffd1]ez\ufffdx\ufffd\ufffdrb\ufffd\ufffd\ufffd\ufffd\ufffdY:\ufffd5\ufffd\ufffd2T\ufffd\u022c\ufffd\ufffd\ufffdq\ufffd\ufffd\ufffd\u000ea;\u000be\ufffdk\ufffd\ufffd\ufffd$\u0000\ufffd\ufffd\ufffd!m\ufffd\ufffd\\6j\ufffdQ\ufffd\ufffd\u010b\ufffdmR\ufffd\ufffd4\ufffd\ufffd_\u0018\ufffdm\ufffd\ufffd\f\ufffd\ufffd}\ufffdwp\ufffd\ufffdb\u0015d\ufffd,'d\ufffd\ufffd}o\ufffd\ufffd\u001aZ\ufffd?g\ufffdk\ufffd\ufffd\ufffd%\ufffd\ufffdH\ufffd\u0015\ufffd(\ufffd\u0013\ufffd",
+      "\u0000\u0000\u0000\u0000k\u001a\ufffdj\ufffdi\u0000\ufffd^A\u001f\"\ufffd\ufffdL\ufffd",
+      "\u0000-KZ\ufffde\ufffd^q\ufffdS\u001bL4\ufffd\ufffd\ufffd\ufffd\ufffd\u000f\ufffd_\ufffd\ufffd!\u068b\ufffd[\ufffd5P\ufffdB\ufffd\ufffd\ufffdT`\ufffd\ufffd=\ufffd\u007f0*\ufffdt\ufffdd)=\ufffd\ufffd\ufffdO\ufffdpV4\ufffd\ufffd\ufffd\ufffdXi*\u001d\ufffdVb\ufffd\ufffd\ufffd\bcM\ufffd\ufffdD\ufffd\u0014!\ufffd\ufffdB\ufffd\ufffd\ufffd\ufffdI$\ufffd\ufffd`y\ufffd\ufffd\ufffd>.o\u9e68\u02e5\ufffd\ufffd\ufffda\ufffd\ufffdh\ufffd\ufffd\ufffd`i\ufffd\u0001-\ufffd\ufffd|\ufffd1\ufffd\ufffd\u007fN\ufffd\u0018\ufffdJ]\ufffd\ufffd\u009d\u0004\ufffd\u0223\u04b4\u0002\ufffdf\ufffd\ufffdr\ufffd\ufffd2\u0001,}(@\ufffda\ufffd\ufffd\ufffd\u001c7\ufffd\u03b8n\ufffd'\ufffd\f\ufffd2\ufffd\ufffd\ufffd\ufffd\ufffd\ufffdE\ufffd\ufffd\ufffd\ufffdF/\ufffd\u001f\ufffd\u0132t\ufffdE\ufffd%\ufffd\ufffd\u0003i\u0017\u0010=ed$f\u0597a\u0006!}\ufffd\ufffdM\ufffd9l\u0589f>\ufffd\u001f\ufffd\ufffd\ufffd\ufffd\ufffd9\ufffd\ufffd\ufffdg\u00050\ufffd\u0004\u0010\u001ej\u0001{?\ufffd>\u0010\u009df\ufffd\ufffd\ufffd\ufffd\ufffd\u0017",
+      "\u0000B\ufffd\u001d\ufffd\ufffd_c\ufffde\u07b8\ufffd&?Wb\ufffd\u0011e\ufffd\u000b\ufffd\ufffd\u0006\ufffd`?\ufffd\ufffd\ufffdP\ufffdh7u\u0013L\ufffd>)dI\ufffd1ZAq@\ufffdO\u061a9\u0013J\u0456\ufffd\ufffd\ufffd\u0012\ufffdnW\u042a\ufffd\u028cM\ufffd\u04f2\ufffd\ufffd\u001c\ufffd[\ufffd\ufffd2:p\u0014\ufffd\ufffd\u001e\ufffd\ufffdaA{\ufffd\ufffd(\ufffd2\u0240\ufffd\ufffd",
+      "\u0000H\\q\u0010pY\ufffdv&\ufffd\ufffd\u0017\bJ\ufffd^\ufffdy\b\ufffdl\u075f\ufffd.\u0013\u0011b\u0000",
+      "\u0000Y\ufffd\ufffd]\u0785U\ufffd\ufffdD\ufffd@\ufffd\ufffd\ufffd\ufffdX\u000e}?\u05ae+X\ufffd\u0013\ufffd\ufffd\ufffd\ufffd\ufffdk\ufffd\ufffd&\ufffd\ufffd]\u0017",
+      "\u0000c\ufffdV\ufffdF\ufffd0\ufffd\ufffd\u02d7\ufffd\ufffd\ufffdO\u0006\ufffd`3\ufffdQ\ufffd\t\u0005X\ufffd~\\a\ufffdM\ufffd+\u0017\ufffd\ufffd\bo)4\ufffd",
+      "\u0000\ufffd-2\ufffd\u001d\ufffd",
+      "\u0000\ufffdB+\ufffdzu\ufffd\ufffd\ufffd\u007f\ufffd\ufffd\u0005\ufffdO\ufffd\ufffd\ufffd\ufffd\u0005\u0001\ufffdd\ufffdF\ufffd\ufffd\ufffd\ufffdjS`\ufffd\ufffd\ufffd7\ufffd\ufffd\ufffd\ufffd6\ufffd\ufffd\u03d2H\u00018\\\u0011\ufffd\ufffda-\u0003Z&\ufffd\ufffd\ufffd\u0002\ufffda\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\u0016y(",
+      "\u0000\ufffds\ufffdLOB\ufffd\ufffd}D0\u036cz\b\ufffd\ufffd\u001d\u001f\b\ufffd\"r\ufffd@^\ufffdR\ufffd#\ufffd\ufffdi\ufffd\ufffd\ufffd\u0011\ufffd\u0003?PO\u001c\ufffd#\u0000t;\ufffd\ufffd3a\t",
+      "\u0000\ufffd\ufffd0xm,\ufffd\ufffd\ufffd:bDe\ufffd\ufffd\u0001\ufffd\ufffd\u0012\ufffd\ufffd\ufffd\ufffd\u0775-\ufffdLh\ufffd\ufffd\ufffd%\ufffdI\ufffd;\t\ufffdb\u0002\ufffdr\ufffd\ufffdo\ufffdH\b!6\ufffd\ufffd\u0260\ufffd\ufffdD$$\ufffd\u007f[\u0016\ufffd\ufffd\ufffd\ufffd\u0017Co\u0013@\ufffd\ufffd'\ufffd\u001a@w\u9002w9\u03a3\ufffdK\ufffd\ufffd\u0017\u001f\ufffd\ufffdg\ufffd\ufffd2G\ufffdx#\ufffd\ufffdq{.;\u0012\ufffd\ufffd\ufffdw\ufffd\ufffdq0R\ufffd.\ufffd:a5\u0003\u001dpW2\ufffdiB\ufffd;(!\ufffdw\ufffd!\ufffd\ufffde\ufffd\ufffd\ufffd\ufffdJ\ufffd\ufffdv'l~\ufffd)!y9s\ufffda\u0013\u0019\ufffd\ufffd\u0005/\u001bX\ufffdk\ufffd\ufffd\ufffd\ufffd\ufffd\"~\u0607\ufffd\ufffd\u000b\u001bP\u001c\ufffd\ufffdP\ufffd\ufffdj\u0004\ufffd\ufffd<\ufffd\ufffd\ufffd\ufffd\ufffdwWC\ufffd\ufffd_\u007f5\u001f9V\ufffd\u0011\u001a\ufffd\ufffd_lU\ufffd\u02f3\ufffdDc\ufffd\ufffd$2\u000f<\ufffdm\ufffd\ufffdN\ufffd\ufffd\ufffdbO.\ufffdQA\ufffdj\ufffd:",
+      "\u0000\ufffd\ufffdd\ufffd\ufffd$\ufffd\u075bZ\ufffdo\ufffd\ufffdZ\u0509\ufffd\ufffdV\ufffd-/2\ufffd\u02c8\ub787G1\ufffd&\u001b\ufffdL\ufffd5z\ufffd\ufffdP",
+      "\u0000\ufffd\ufffd\ufffdK\ufffd_\ufffdsQ\ufffd\ufffd\ufffd\u0002.\ufffd\u0013$\ufffdq\ufffd\ufffd}\u0018@j\ufffd\ufffd\ufffd\u0018\u001f-p\u0568\ufffd\ufffd\ufffd\ufffd74\ufffd`\u001e\ufffd\u0017\ufffd\ufffd\ufffdU~\ufffd\u000e0\ufffdFp\ufffdN\ufffdy\u0004\ufffd\ufffd\ufffdk\ufffdD\u0000\ufffdaB\ufffd\u039au9\ufffd@-\u001bF7@\u007f3\ufffd\ufffd",
+      "\u0000\ufffd\ufffd\ufffd\u007f\u5bd2\ufffdg\ufffd\ufffd7v\u0002\ufffd\ufffd\ufffd9b\u03c1e\u0001B}u\ufffd\ufffd\ufffd\ufffd\u000fd\ufffdPQR\ufffd\u000f[\ufffd\ufffdl\ufffd<\u02242\ufffdz@\b\ufffdKy\ufffd|\ufffd\ufffd\ufffd\u0000\ufffd1\u0212C[\ufffd\ufffdG\ufffdT\ufffd\ufffd\ufffd\u000b\ufffd?\ufffd\u0013\u0013\ufffd\u0003\ufffdKVA\ufffd\u0018\ufffd\ufffd$\u0013\ufffd\u0005xBv\ufffd~Vo\\\ufffd<\ufffd\u000e\u0265\ufffd\ufffd\"\ufffd\ufffd8\ufffd\u05fa+",
+      "\u0001\u0006\ufffd;]\u0013\ufffd\f\b\u0002\ufffdJ\ufffd\ufffdI\th\u0557\ufffd\ufffd\u0018\ufffd\ufffd\b\ufffd?.\ufffd\u000f\f",
+      "\u0001,\u00139\ufffdx\ufffdey\ufffd/\ufffd\ufffd\u00d3\ufffd\u0214\ufffd[.<u-\ufffd\u0015%\ufffd\u0017\ufffdK\ufffdy\u0000#s1E\ufffd\u000e\ufffd\u0227\ufffd\u0012\u001e\ufffd\ufffdt\u0005\u0014\u001b\ufffd\ufffd\f\ufffd\ufffd\ufffdQ\ufffdjM\b",
+      "\u0001=T\u000e&\ufffdc\ufffd\ufffd-C\ufffd\ufffd\b\b\ufffd\u0015\ufffd\ufffd\u0018u\ufffd9\b\ufffd\ufffd\ufffdkW\ufffdi\u0308DIP\ufffd\ufffd\ufffd\ufffd\ufffdQ\ufffd\u0019\ufffdc>\ufffd-\t\ufffdIZ\ufffd\ufffd\"z\fPSV\ufffd\ufffd\ufffd\u0012\u001a\ufffd",
+      "\u0001L\ufffd\ufffdDo~\u0018\ufffd\ufffdV\ufffd\ufffdy\ufffdB\ufffd\ufffd\ufffd\ufffdI\ufffd1\ufffd\ufffd\ufffd\ufffd\ufffd\t\u022a\u001a\ufffd\ufffdo\ufffd<m\ufffdC\ufffd0\u0002\ufffda\ufffd\ufffd\u001a,l\ufffd\u001c\ufffd\ufffd\u0003u\ufffd\ufffd\u001bO\u0007\ufffdG\ufffdW>\ufffd\ufffd\u007fy\ufffd\u0001o\ufffd]J\ufffd\u017c@'\ufffd\ufffd\u0003%\u000e\u000e\ufffd]\ufffd\ufffdx\ufffd\ufffd\ufffdZ\ufffd\ufffd\ufffd\ufffdYJ\ufffd)\ufffdM\ufffdh\ufffd\u001aR\u0017:\ufffd\u0017*\ufffd\ufffd\u0015aB\ufffdi\ufffd\u0018O\u0011\u001d.\ufffd\ufffd]r\f\ufffd2[`\ufffd\u00161?\u0017i?\ufffdr\ufffd\ufffdP\u0018\ufffdak\ufffd\ufffd$@\ufffdHg\u06c0",
+      "\u0001j\u000b\ufffd\ufffde\ufffd\ufffd\ufffd\ufffdwt2\u0016\ufffd\\&\ufffd0\u0007GE\ufffd\t\ufffd\u0002V\ufffda\ufffd\ufffdW\ufffd\ufffd\u06e3j\u03e0\ufffd\ufffd\ufffd*1=\ufffd\u0003\ufffdzh\ufffd*\ufffd\ufffdO1\ufffd\ufffd|\ufffdg\f\ufffd:\u001e\ufffd\ufffd\ufffd7\ufffdz\ufffd\ufffd(\ufffd'^V\u000b|6\ufffd\ufffd/\u0001\ufffd\u0511V\ufffd\f'\ufffd\ufffd\\\u0012N9x\ufffd3\ufffd:7\ufffd?\u001c\ufffdZm)\ufffd\ufffd\ufffd",
+      "\u0001\ufffd",
+      "\u0001\ufffd\t\ufffdg\ufffd\ufffdM\ufffdM\ufffd/\ufffd",
+      "\u0001\ufffdb\ufffd8\\[\u02dd\u0012\ufffd\ufffd\u001e\ufffdI+\ufffd\ufffd\"\ufffdL\ufffd<Q~\ufffd\u04bb\u001b1b\ufffd\ufffd\ufffd`\ufffd\ufffd\ufffd\ufffd\ufffd\u001d=\ufffd\u06b3\ufffd\ufffd\u001dE\ufffd\f\ufffd\u0111-UT\ufffd\ufffde\b\ufffd\ufffd\ufffdfnfbL\ufffd\"\ufffddB\ufffdQ7R\t\ufffd>>\u09c1\ufffd6j3k\ufffd",
+      "\u0002D\u0019\u0012]7\ufffd`\u0004\ufffd!0\ufffd\ufffdK3\ufffd\u035a\ufffd\u001b{\u0007\ufffdmW\ufffdQ#\ufffdN\ufffdG>\ufffd\u0006",
+      "\u0002WOP}\ufffd:\ufffd&'\u0017\u0014\ufffd\ufffd\u0001Q+\\!\ufffdjI\ufffdm\ufffd^\u029cw=OW*K\u000f^:8\u0018\ufffd\ufffd\ufffdA\ufffd\ufffd\u0010\ufffd\ufffd\ufffdg\u0016^|%\ufffd\ufffd\u0014dP\ufffd\u076e\u20e6E^`L\ufffd\ufffd\ufffdSbC\uc31dg\ufffd\u0006%\ufffd\ufffd\ufffd9\u001f\u000bC\ufffd\ufffd\u0004N\ufffd\ufffd\ufffd",
+      "\u0002~B\ufffd3\u0002f\ufffd\ufffd\ufffd\u837c7,\u007f+*\ufffd\u0628uh\ufffd\ufffd4}\ufffd\ufffd\u0010\u0013?!\ufffd\u0002z\ufffdN\ufffd\ufffdN\ufffd,\u001avL\ufffd\u06694\u000e\ufffd\ufffdfD\ufffd\ufffd\u0011P\ufffd\u001d\u000e\ufffd7\ufffd1",
+      "\u0002\ufffd@\ufffd\u000f\ufffd\ufffd\ufffd\ufffd[\ufffd.\ufffd\ufffd\ufffdCZF\ufffdj\ufffdh,-ni\u0004\u001e\ufffd\ufffd\ufffdm\ufffd\ufffd5\u000e\ufffdQR4!E\ufffd7\ufffds\ufffd\u001a\ufffd(\ufffd\ufffd2\ufffd&\u0000o\u001d\u007f\u001c\ufffd\ufffd+\ufffd\ufffd\ufffd\ufffd\ufffd\u001e\ufffd\ufffd\u0011}#\ufffdb\"\ufffd\u0018\\\ufffd\ufffd\ufffd\ufffd",
+      "\u0002\ufffdj_?\ufffdo\u001f\ufffd\ufffd\ufffds\u0129\ufffd\ufffdP\ufffdDG`2\t\ufffd",
+      "\u0002\ufffd\u0240N\u0001T\\0]]$.\ufffd\ufffd\ufffd\ufffd\ufffd&\ufffd+\ufffdz\ufffd\u0015!\u0017P{\ufffd49\ufffd\ufffd",
+      "\u0002\ufffd\ufffdk\u0006\ufffdgj\u001es\ufffd\u0014\ufffd\ufffd\u0005n'\ufffd\u056cw\ufffd\ufffd\ufffd\ufffd5\ufffd\ufffd}U\ufffd@\ufffd\ufffdB!2\ufffdiuW\ufffdf\ufffdUT\u001e\u0015?-=q\ufffd\ufffd\ufffd=\ufffd\ufffd\ufffd\ufffd\u0007\ufffd[=|z\u0006e\ufffd\ufffd\ufffdlr\ufffd\ufffd\u0505w\ufffd\ufffd\ufffd\ufffd\ufffd!p",
+      "\u0002\ufffd\ufffd\ufffdg\ufffd\ufffd\ufffdm\u0018K\ufffd*<\ufffd0\ufffd\ufffdx\ufffd\ufffdQ\ufffd\u0001\u0012\ufffd\ufffd\u0003\ufffd\ufffd\u017e\u001f\u0003\ufffd\ufffd-p\u0011\ufffd\ufffdi\ufffd\u05f9\ufffd\ufffd\ufffdX+w:\u001c\u007fu\ufffd{\ufffd~\f\ufffdI",
+      "\u0002\ufffd\ufffd\ufffd\ufffd\u001f\ufffd6\ufffd*\ufffdh\ufffdB\ufffd\u0012\ufffdS\u0011\u05d4\ufffd,\ufffd\u0507*\u03b6\t\ufffd\ufffd[\ufffd4jb\ufffd\ufffdb\ufffd\\\ufffd/\ufffd\ufffd\u001e\ufffdb9/\ufffdz\u009a\u0019\ufffd\ufffdR\ufffd\ufffd\u0005\ufffd}\ufffd\ufffd9`tH\u001f\u0012\ufffd+\f8\ufffd\u000eB%\u0010\ufffd\ufffd\u0447Z\ufffd\u007f\u037c\u001a\ufffd\ufffd\ufffd\u06f4LKv\ufffd.d<\ufffd\ufffd\ufffd\ufffd\u0010\ufffd\t\ufffdb\ufffd\u0019$M\ufffdO/\ufffd\ufffd<\u001d\ufffd^\ufffd\ufffd\u000e\ufffd!h\ufffd#\u0012K<\u0593\ufffd;\u0006r/\u0001\ufffdtY&\\-h\u0003]XJB\ufffdk\ufffd\u0017\u000f\ufffdK\u007f\u0016\ufffd\ufffd\ufffd{&s\ufffd)",
+      "\u0003\u0004\ufffd\u0000\ufffd\ufffdU\ufffd\ufffd0d\ufffd\ufffd'\ufffd\u0017L\ufffd\ufffdQ\ufffd\u001b\ufffd\ufffd\ufffdx\ufffd",
+      "\u0003FGB\ufffd\ufffd\ufffd)\ufffd=",
+      "\u0003R\ufffd\ufffd\u000e\ufffd`\ufffd\ufffd\u0000",
+      "\u0003vV\ufffd\u0013=\ufffd\ufffd\ufffdv\u0010\ufffd\ufffd\ufffdYG^\ufffd<\ufffd\u001e\ufffd\ufffd\ufffd`\ufffd\ufffd\u001fL\ufffd\ufffd\u0006\u0017\ufffd\ufffd\ufffd5u\ufffd\ufffd\u0000x]\ufffd\ufffd\u0003+N\ufffd3\ufffd-\u001f\ufffdU$\ufffd3{\ufffd\ubc39\u000fv\ufffd&\ufffd\u0006\ufffd#WC\ufffd.!\u0018y\ufffdK{\ufffd\ufffd\ufffdg\ufffd\ufffd\ufffd\u000b\ufffd\ufffd\ufffd\ufffd\u0019\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\f\ufffd\ufffd\ufffd4\u0016\u0006\u0763\u0006\ufffdZe\ufffd\ufffd\ufffd(\u001c\ufffd\ufffdh@\ufffd\ufffda`\ufffd\ufffd\ufffd:\ufffdM\u001fFG\ufffdZ\ufffd\ufffd&\ufffd\ufffd\u04a7\ufffd\ufffd:\ufffd9\u0007\ufffd\u0004\u0004\u0774\ufffd\ufffd/\ufffd`\ufffd\ufffdR\ufffdx\ufffd\u0223)!\u0148qV\ufffd\u000f\ufffd\ufffd\ufffd\u6be2\ufffdm\ufffd{\ufffdp\u0011/\ufffd\ufffd\u02a9Wb\fR\ufffdB\ufffd\ufffd@Y>\ufffd\u07a5fv\ufffdL\ufffdJ\ufffd\u0007\ufffd9",
+      "\u0003\ufffdd\ufffd\ufffd\ufffd\u0018\ufffd\u001f\ufffd\ufffd\ufffdD\u0010\ufffd\ufffd",
+      "\u0003\ufffd\ufffd\u001bT\ufffd,\ufffd\u0018'\ufffdW\ufffdI$\ufffd\ufffdtF\ufffd\ufffdF\ufffd\ufffd\u0394\ufffd\ufffd\u001fn\ufffd\ufffd\ufffdb\u0013\ufffdh",
+      "\u0003\ufffd\ufffd$}%xz\u0383\u0003\ufffd\ufffd\u000f\ufffd\ufffd\"\t\u007f\ufffd\ufffd\"\u000f\ufffd\ufffd\ufffd\u0016A\ufffd\u001dp\u0002\ufffd\u001d\\\ufffd(\ufffd0Q\ufffd\ufffd\ufffdg\ufffd\u000f\ufffd\ufffd$\ufffd\ufffdn!\ufffd>\ufffd\u05f4\ufffd\ufffdb(\ufffdnyD\u0010|\ufffd\ufffde\ufffd\ufffd\ufffdU-\ufffd_\ufffd4\u0533\ufffd%0b\u001e\ufffd\t\u0017*\ufffd\ufffd\ufffdl\u00187@",
+      "\u0003\ufffd\ufffds\ufffd\t\"\ufffdj65\ufffd\ufffd\ufffd\ufffd\ufffd\u0011*\ufffd\u047a\ufffdj\ufffd:\ufffd)\u000f"
     ],
     "local_control_replicated": false,
     "sandbox_markers_seen": {
-      "REV-65b89309": false,
-      "FLOOD-65b89309": false,
-      "IN-65b89309": false,
-      "CTRL-65b89309": false,
-      "65b89309] Run": false,
-      "omp.5bd6fa30": false,
-      "hcom-5ca2a235ad8b46": false
+      "REV-aeec3047": false,
+      "FLOOD-aeec3047": false,
+      "IN-aeec3047": false,
+      "CTRL-aeec3047": false,
+      "aeec3047] Run": false,
+      "omp.3735d092": false,
+      "hcom-5f3dea0232e04f": false
     }
   },
   "route_backoff_log": [
     [
-      "2026-12-10T13:42:37Z",
-      "d64d8df9-ad8e-4883-9b93-c45b104e258d: Broken pipe (os error 32)"
+      "2026-12-10T14:12:49Z",
+      "846b4177-e058-4cfd-ad04-7d6557ae2ce0: Broken pipe (os error 32)"
     ],
     [
-      "2026-12-10T13:42:56Z",
-      "d64d8df9-ad8e-4883-9b93-c45b104e258d: sandbox guest pacing quota exhausted"
+      "2026-12-10T14:13:08Z",
+      "846b4177-e058-4cfd-ad04-7d6557ae2ce0: sandbox guest pacing quota exhausted"
     ],
     [
-      "2026-12-10T13:43:08Z",
-      "d64d8df9-ad8e-4883-9b93-c45b104e258d: sandbox guest pacing quota exhausted"
+      "2026-12-10T14:13:20Z",
+      "846b4177-e058-4cfd-ad04-7d6557ae2ce0: sandbox guest pacing quota exhausted"
     ],
     [
-      "2026-12-10T13:43:32Z",
-      "d64d8df9-ad8e-4883-9b93-c45b104e258d: sandbox guest pacing quota exhausted"
+      "2026-12-10T14:13:37Z",
+      "846b4177-e058-4cfd-ad04-7d6557ae2ce0: sandbox guest pacing quota exhausted"
     ],
     [
-      "2026-12-10T13:43:44Z",
-      "d64d8df9-ad8e-4883-9b93-c45b104e258d: sandbox guest pacing quota exhausted"
+      "2026-12-10T14:13:49Z",
+      "846b4177-e058-4cfd-ad04-7d6557ae2ce0: sandbox guest pacing quota exhausted"
     ],
     [
-      "2026-12-10T13:43:56Z",
-      "d64d8df9-ad8e-4883-9b93-c45b104e258d: sandbox guest pacing quota exhausted"
+      "2026-12-10T14:14:01Z",
+      "846b4177-e058-4cfd-ad04-7d6557ae2ce0: sandbox guest pacing quota exhausted"
     ],
     [
-      "2026-12-10T13:44:08Z",
-      "d64d8df9-ad8e-4883-9b93-c45b104e258d: sandbox guest pacing quota exhausted"
+      "2026-12-10T14:14:13Z",
+      "846b4177-e058-4cfd-ad04-7d6557ae2ce0: sandbox guest pacing quota exhausted"
     ],
     [
-      "2026-12-10T13:44:19Z",
-      "d64d8df9-ad8e-4883-9b93-c45b104e258d: sandbox guest pacing quota exhausted"
+      "2026-12-10T14:14:24Z",
+      "846b4177-e058-4cfd-ad04-7d6557ae2ce0: sandbox guest pacing quota exhausted"
     ],
     [
-      "2026-12-10T13:44:31Z",
-      "d64d8df9-ad8e-4883-9b93-c45b104e258d: sandbox guest pacing quota exhausted"
+      "2026-12-10T14:14:36Z",
+      "846b4177-e058-4cfd-ad04-7d6557ae2ce0: sandbox guest pacing quota exhausted"
     ],
     [
-      "2026-12-10T13:44:43Z",
-      "d64d8df9-ad8e-4883-9b93-c45b104e258d: sandbox guest pacing quota exhausted"
+      "2026-12-10T14:14:48Z",
+      "846b4177-e058-4cfd-ad04-7d6557ae2ce0: sandbox guest pacing quota exhausted"
     ],
     [
-      "2026-12-10T13:44:55Z",
-      "d64d8df9-ad8e-4883-9b93-c45b104e258d: sandbox guest pacing quota exhausted"
+      "2026-12-10T14:15:00Z",
+      "846b4177-e058-4cfd-ad04-7d6557ae2ce0: sandbox guest pacing quota exhausted"
     ],
     [
-      "2026-12-10T13:47:02Z",
-      "d64d8df9-ad8e-4883-9b93-c45b104e258d: sandbox bridge exec failed (exit status: 143)"
+      "2026-12-10T14:15:18Z",
+      "846b4177-e058-4cfd-ad04-7d6557ae2ce0: sandbox guest pacing quota exhausted"
+    ],
+    [
+      "2026-12-10T14:17:06Z",
+      "846b4177-e058-4cfd-ad04-7d6557ae2ce0: sandbox bridge exec failed (exit status: 143)"
     ]
   ]
 }

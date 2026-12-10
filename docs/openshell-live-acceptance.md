@@ -135,24 +135,32 @@ The run used the three fixes described below.
   had already exited, so this shows the controller outlives the launching
   terminal. It does not test a hang-up while a launch is in progress.
 - **Bridge interruption.** The controller was killed with SIGKILL right after
-  an artifact request was sent. The requester's result wait restarted it
-  within a second. Request 13 resolved to exactly one final 15, which the
-  waiter returned. The guest inbox held one copy of the request, and the
+  an artifact request was sent. The requester's result wait restarted it.
+  The fixture asserted the restart and recorded its time as 1.0 seconds.
+  Request 13 resolved to exactly one final 15, which the waiter returned. The guest inbox held one copy of the request, and the
   artifact was collected.
 - **Sustained reverse output and slow reader.** The guest sent fourteen
-  180 KiB messages to the host. The controller was stopped with SIGSTOP for
-  20 seconds and the count held at 1. After SIGCONT it was killed mid-stream
+  180 KiB messages to the host. A slow reader was emulated by freezing the
+  host controller with SIGSTOP for 20 seconds. The recorded count held at 2,
+  which the fixture did not assert. After SIGCONT it was killed mid-stream
   and recovered. Each message arrived exactly once.
 - **Input rotation.** Fourteen 180 KiB host messages reached the live
-  worker's guest inbox exactly once. The bridge epoch moved from 16 to 17.
-- **Valid-frame flooding.** The guest sent 300 small messages over 21
-  seconds, and all were queued. The host had admitted 88 when the last send
-  finished and all 300 within another 80 seconds, with no duplicates. In an earlier run, before the pacing retry change, the
-  pending quota rejected 16 sends with `sandbox pending queue quota
-  exhausted`. Host sandbox usage ended at 320 messages and 6.1 MB, against a
-  run budget of 2,000 messages and 32 MiB. The host database grew to 14 MB
-  over the whole run. These values were recorded, not asserted against a
-  storage bound. Guest-side storage was not measured.
+  worker's guest inbox exactly once. The bridge epoch moved from 17 to 18.
+- **Valid-frame flooding and bounded storage.** The guest sent 450 small
+  messages in under ten seconds. Its pending queue peaked at exactly the
+  256-message budget. The other 163 sends failed immediately with `sandbox
+  pending queue quota exhausted`. The host admitted the 287 queued messages
+  under pacing with no duplicates, and the guest queue then held nothing.
+  The fixture asserted these bounds:
+  - The pending-queue cap held, and every overflow failed explicitly.
+  - Host sandbox usage stayed at 307 messages and 6.0 MB, within the run,
+    team and host budgets.
+  - The flood produced 8 route warnings and the host log reached 21 KB.
+  - The guest database stayed under 64 MiB, ending at 13.8 MB.
+
+  The 90-second drain and the host database size (6.0 MB after the flood,
+  14 MB at the end) were recorded only.
+  [Storage bounds](openshell-live-evidence/evidence84/faults.json)
 - **Denied access and host control.** Guest connections to Strata directly, to
   the provider relay from an unapproved executable, to 1.1.1.1:443 and to the
   WSL resolver all failed with `PermissionError`. The host home was absent.
@@ -201,11 +209,11 @@ Earlier full runs led to three fixes, each verified by the run above:
 
 Host-rejected finals are still not reported to the worker or the requester
 (`hcom-981.4`). That is within the specification and is filed for
-follow-up. Task 8.4 stays open because storage bounds were recorded rather
-than asserted.
+follow-up.
 
 [Earlier attempts](openshell-live-evidence/evidence84/earlier-attempts.json)
-record how each was found. The `relay` entry in the results searched
+record how each was found. Earlier complete runs were superseded because
+they predate a fix or lacked the asserted storage bounds. The `relay` entry in the results searched
 encrypted MQTT payloads and is superseded by `relay_peer`.
 
 ## Quality gates at the 8.1 checkpoint

@@ -135,7 +135,7 @@ runtime = {json.dumps(str(runtime))}
 image = "{image}"
 policy = {json.dumps(str(policy))}
 providers = ["strata-test"]
-provider_route = {{ provider_type = "fixture-strata-omp", binary = "/usr/local/bin/omp", host = "host.openshell.internal", port = 42194 }}
+provider_route = {{ provider_type = "fixture-strata-omp", binary = "/usr/local/bin/omp", host = "host.openshell.internal", port = 42372 }}
 guest_tool = "omp"
 guest_args = ["--model", "strata/qwen4-35b-a3b-gsq-rco-iq3_xxs", "--thinking", "off", "--no-title"]
 source = "committed-only"
@@ -148,7 +148,7 @@ guest_env = {{ LANG = "C.UTF-8", TZ = "UTC" }}
 
     # ---- Section 8.4: complete workflow under faults (spliced after common setup) ----
     import signal, uuid
-    PROVIDER_PORT = 42194
+    PROVIDER_PORT = 42372
     run_id = uuid.uuid4().hex[:8]
     probes = {}
 
@@ -457,19 +457,29 @@ guest_env = {{ LANG = "C.UTF-8", TZ = "UTC" }}
             host_copies=counts))
         record("reverse-output-exact", messages=14, stall=[stalled_at, stalled_end], killed_at=killed_mid)
 
-        # -- valid-frame flooding --
+        # -- valid-frame flooding with asserted storage bounds --
+        FLOOD_N = 450
+        MIB = 1024 * 1024
+        # Limits::default(): pending 256 msgs / 16 MiB; run 2,000 / 32 MiB;
+        # team 8,000 / 128 MiB; host 32,000 / 512 MiB.
+        BUDGETS = {"run": (2000, 32 * MIB), "team": (8000, 128 * MIB), "host": (32000, 512 * MIB)}
         flood = f"FLOOD-{run_id}"
+        def route_lines():
+            log = state / ".tmp/logs/hcom.log"
+            return sum('"bridge.route"' in line for line in log.read_text(errors="replace").splitlines())
+        route_before = route_lines()
         flooder = GUEST + (
-            "import time\nres=[]\nstart=time.monotonic()\n"
-            "for i in range(300):\n"
+            "import time\nres=[]\nstart=time.monotonic()\npeak=[0,0]\n"
+            f"for i in range({FLOOD_N}):\n"
             f"    t=subprocess.run(['/usr/local/bin/hcom','send','@{requester}','--name',local,'--',f'{flood}-{{i:03d}} '],capture_output=True,text=True)\n"
             "    res.append([i,t.returncode,(t.stderr or '')[-160:]])\n"
-            "print(json.dumps({'elapsed':time.monotonic()-start,'results':res}))\n")
-        flooded = json.loads(guest_py(flooder, timeout=900))
+            "    n,b=db.execute('SELECT COUNT(*), COALESCE(SUM(wire_bytes),0) FROM sandbox_outbox WHERE accepted=0').fetchone()\n"
+            "    peak=[max(peak[0],n),max(peak[1],b)]\n"
+            "print(json.dumps({'elapsed':time.monotonic()-start,'results':res,'peak_pending':peak}))\n")
+        flooded = json.loads(guest_py(flooder, timeout=1200))
         failures = [r for r in flooded["results"] if r[1] != 0]
         accepted_10s = host_count(flood)
-        queued = 300 - len(failures)
-        # Guest order is preserved per sender, so later guest traffic waits for this drain.
+        queued = FLOOD_N - len(failures)
         samples, last_progress, start_drain = [], time.monotonic(), time.monotonic()
         while time.monotonic() - start_drain < 900:
             got = host_count(flood)
@@ -479,17 +489,43 @@ guest_env = {{ LANG = "C.UTF-8", TZ = "UTC" }}
             if got >= queued or time.monotonic() - last_progress > 120:
                 break
             time.sleep(5)
+        drain_seconds = time.monotonic() - start_drain
         accepted_20s = host_count(flood)
         save("flood_drain", dict(queued=queued, samples=samples))
         with host_db() as db:
             usage = db.execute("SELECT * FROM sandbox_usage").fetchall()
-        dupes = [i for i in range(300) if host_count(f"{flood}-{i:03d} ") > 1]
-        assert not dupes, dupes
-        save("flood", dict(sent=300, guest_elapsed=flooded["elapsed"], guest_failures=len(failures),
+        dupes = [i for i in range(FLOOD_N) if host_count(f"{flood}-{i:03d} ") > 1]
+        guest_store = json.loads(guest_py(GUEST + (
+            "import os\n"
+            "n,b=db.execute('SELECT COUNT(*), COALESCE(SUM(wire_bytes),0) FROM sandbox_outbox WHERE accepted=0').fetchone()\n"
+            "files=[p for p in os.listdir('/sandbox/hcom-run/state') if p.startswith('hcom.db')]\n"
+            "print(json.dumps({'pending':[n,b],'db_bytes':sum(os.path.getsize('/sandbox/hcom-run/state/'+p) for p in files)}))\n")))
+        route_during = route_lines() - route_before
+        host_log_bytes = (state / ".tmp/logs/hcom.log").stat().st_size
+        bounds = dict(
+            guest_peak_pending=flooded["peak_pending"], pending_budget=[256, 16 * MIB],
+            explicit_rejections=len([f for f in failures if "pending queue quota exhausted" in f[2]]),
+            usage_rows=usage, budgets=BUDGETS, host_db_bytes=(state / "hcom.db").stat().st_size,
+            guest_after_drain=guest_store, route_warnings_during_flood=route_during,
+            drain_seconds=round(drain_seconds, 1), host_log_bytes=host_log_bytes)
+        save("flood", dict(sent=FLOOD_N, guest_elapsed=flooded["elapsed"], guest_failures=len(failures),
             failure_samples=failures[:5], host_accepted_after=accepted_10s, host_accepted_10s_later=accepted_20s,
             usage_rows=usage, db_bytes=(state / "hcom.db").stat().st_size))
-        record("flood-bounded", guest_failures=len(failures), host_accepted=accepted_20s)
+        save("storage_bounds", bounds)
+        assert not dupes, dupes
         assert accepted_20s == queued, (accepted_20s, queued, samples[-5:])
+        # The guest queue never exceeds its pending budget; overflow fails explicitly.
+        assert flooded["peak_pending"][0] <= 256 and flooded["peak_pending"][1] <= 16 * MIB, bounds
+        assert failures and len(failures) == bounds["explicit_rejections"], failures[:3]
+        # Accepted history stays inside every aggregate budget.
+        for scope, _key, messages, size in usage:
+            assert messages <= BUDGETS[scope][0] and size <= BUDGETS[scope][1], (scope, messages, size)
+        # The guest queue drains completely; diagnostics stay proportional to time, not traffic.
+        assert guest_store["pending"][0] == 0, guest_store
+        assert route_during <= drain_seconds / 10 + 10, (route_during, drain_seconds)
+        assert host_log_bytes < 16 * MIB and guest_store["db_bytes"] < 64 * MIB, bounds
+        record("flood-bounded", guest_failures=len(failures), host_accepted=accepted_20s,
+               peak_pending=flooded["peak_pending"], route_warnings=route_during)
 
         # -- denied host/network access and host-control attempts --
         marker_file = evidence / f"pwned-{run_id}"

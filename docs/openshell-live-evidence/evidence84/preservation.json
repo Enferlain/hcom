@@ -1,14 +1,14 @@
 {
   "host": {
     "before": {
-      "head": "57a676e48935c433deccc08ad5e9c3e956c3cf78",
-      "status": " M src/sandbox/admission.rs\n M src/sandbox/controller/routes.rs\n",
-      "index_sha256": "df342e85a845f0af3823e19a0706b23adde3a5ce954c6c70b0be022dab94dbca"
+      "head": "b5256018207e2b86e9cde19c48a46b007b3697b4",
+      "status": "",
+      "index_sha256": "68bacb522dc1186a4e010fbf7fc5c95e79097f2e94802a1ae05ef0a9ee199594"
     },
     "after": {
-      "head": "57a676e48935c433deccc08ad5e9c3e956c3cf78",
-      "status": " M src/sandbox/admission.rs\n M src/sandbox/controller/routes.rs\n",
-      "index_sha256": "df342e85a845f0af3823e19a0706b23adde3a5ce954c6c70b0be022dab94dbca"
+      "head": "b5256018207e2b86e9cde19c48a46b007b3697b4",
+      "status": "",
+      "index_sha256": "68bacb522dc1186a4e010fbf7fc5c95e79097f2e94802a1ae05ef0a9ee199594"
     }
   },
   "fixture": {

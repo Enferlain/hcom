@@ -1,12 +1,12 @@
 {
   "fingerprint": {
     "gateway": "section83",
-    "endpoint": "http://127.0.0.1:43648",
+    "endpoint": "http://127.0.0.1:43172",
     "workspace": "default",
     "cli_sha256": "38edc8ed881a2f3628d4ddf0409e2e24c7c2df4dc1a115c2d8fc3f02d05b20d7",
     "gateway_sha256": "1485f4abdcb4f54416a5ee8a01c0e312b2e21246f925136657a425f2847d8919",
     "driver_sha256": "593e0c31175f461950e061cf839b2a25be2a717b5ce4f09711fffa1fbc33eaa5",
-    "configuration_sha256": "4b8e17eb774db24036509e4531cb4b817c085d41e7a3adf695d21ff78b7abf19",
+    "configuration_sha256": "0e9832a335519ff4825f8ea1f4c48fad01e2231bccd0e996fe0f21794ecf63a8",
     "cli_version": "openshell 0.1.11",
     "gateway_version": "0.1.11",
     "driver_name": "openshell-driver-vm",

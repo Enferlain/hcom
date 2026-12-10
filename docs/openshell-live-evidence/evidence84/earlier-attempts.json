@@ -151,5 +151,22 @@
         "state_removed": true
       }
     ]
+  },
+  {
+    "attempt": "managed-omp-faults-jho4pu40",
+    "last_stage": "faults-complete",
+    "observation": "Full pass with all three fixes. Its 300-message flood drained before the pending queue filled, so it showed no explicit rejection. Storage bounds were recorded, not asserted. The next run raised the flood to 450 and asserted the bounds.",
+    "confirmed_cleanup": [
+      {
+        "stage": "cleanup",
+        "sandbox_id": "88f2ce11-7b73-4a31-9e5a-ad2223db9163",
+        "state_removed": true
+      },
+      {
+        "stage": "cleanup",
+        "sandbox_id": "65152b54-7760-40c2-ba00-5e96cd5a2c43",
+        "state_removed": true
+      }
+    ]
   }
 ]
