@@ -1,0 +1,48 @@
+{
+  "gateway": "section83",
+  "workspace": "default",
+  "driver": "vm",
+  "image": "localhost/hcom-section83-omp@sha256:a77a6ecdaa7764036c5bd037ca0273a01add5f0e4b44af5ca4c565b9e1bc8ec6",
+  "providers": [
+    "strata-test"
+  ],
+  "provider_route": {
+    "provider_type": "fixture-strata-omp",
+    "binary": "/usr/local/bin/omp",
+    "host": "host.openshell.internal",
+    "port": 40872
+  },
+  "guest_tool": "omp",
+  "guest_args": [
+    "--model",
+    "strata/qwen4-35b-a3b-gsq-rco-iq3_xxs",
+    "--thinking",
+    "off",
+    "--no-title"
+  ],
+  "source": "committed-only",
+  "vm": {
+    "vcpus": 3,
+    "mem_mib": 2560
+  },
+  "provision_timeout_secs": 180,
+  "guest_env": {
+    "LANG": "C.UTF-8",
+    "TZ": "UTC"
+  },
+  "omp_models_yml": "providers:\n  strata:\n    baseUrl: http://host.openshell.internal:40872/v1\n    auth: none\n    api: openai-completions\n    models:\n      - id: qwen4-35b-a3b-gsq-rco-iq3_xxs\n        name: Strata Qwen\n        contextWindow: 32768\n        maxTokens: 4096\n",
+  "omp_config_yml": "startup:\n  setupWizard: false\n",
+  "policy_source": "docs/openshell-claude-zai/policy.yaml",
+  "image_adjustments": [
+    "Create /sandbox/.omp/agent owned by the sandbox user.",
+    "Install the private OMP config.yml (setup wizard off) and models.yml under the guest home.",
+    "Copy the candidate hcom build into /usr/local/bin/hcom."
+  ],
+  "relay": {
+    "listen": "127.0.0.1:40872",
+    "upstream": "127.0.0.1:47831",
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "uses_upstream_host_header": true
+  }
+}

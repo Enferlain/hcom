@@ -14,6 +14,7 @@ pub(crate) enum GuestTool {
     Claude,
     OpenCode,
     Codex,
+    Omp,
 }
 
 impl GuestTool {
@@ -22,8 +23,11 @@ impl GuestTool {
             Tool::Claude => Ok(Self::Claude),
             Tool::OpenCode => Ok(Self::OpenCode),
             Tool::Codex => Ok(Self::Codex),
+            Tool::Omp => Ok(Self::Omp),
             _ => {
-                anyhow::bail!("sandbox launch currently supports Claude Code, OpenCode, and Codex")
+                anyhow::bail!(
+                    "sandbox launch currently supports Claude Code, OpenCode, Codex, and OMP"
+                )
             }
         }
     }
@@ -38,6 +42,7 @@ impl GuestTool {
             Self::Claude => Tool::Claude,
             Self::OpenCode => Tool::OpenCode,
             Self::Codex => Tool::Codex,
+            Self::Omp => Tool::Omp,
         }
     }
 
@@ -60,6 +65,11 @@ impl GuestTool {
                 crate::tools::opencode_preprocessing::reject_foreign_server(args)?;
             }
             Self::Codex => validate_codex_interactive_args(args)?,
+            // The OMP launch path has no system-prompt channel; refuse rather than drop it.
+            Self::Omp => ensure!(
+                system_prompt.is_none(),
+                "OMP sandbox launch does not support --hcom-system-prompt"
+            ),
         }
         let errors = crate::launcher::validate_tool_args(&tool, args);
         ensure!(errors.is_empty(), "{}", errors.join("\n"));
@@ -101,6 +111,7 @@ impl GuestTool {
                 params.system_prompt = system_prompt;
                 Tool::Codex.into()
             }
+            Self::Omp => Tool::Omp.into(),
         };
         params.tool = tool.as_str().into();
         params
@@ -110,7 +121,7 @@ impl GuestTool {
     pub(super) fn delivery_endpoint(self) -> &'static str {
         match self {
             Self::Claude | Self::Codex => "inject",
-            Self::OpenCode => "plugin",
+            Self::OpenCode | Self::Omp => "plugin",
         }
     }
 }
@@ -185,6 +196,9 @@ mod tests {
     fn managed_launch_rejects_tool_arguments_that_prevent_session_binding() {
         let print = ["--print".into()];
         let server = ["--server=http://localhost:3333".into()];
+        let rpc_mode = ["--mode=rpc".into()];
+        let omp_print = ["-p".into(), "hello".into()];
+        let omp_acp = ["acp".into()];
         let cases = [
             (
                 GuestTool::Claude,
@@ -203,6 +217,30 @@ mod tests {
                 server.as_slice(),
                 None,
                 "--server is not supported",
+            ),
+            (
+                GuestTool::Omp,
+                rpc_mode.as_slice(),
+                None,
+                "can disable the interactive extension host",
+            ),
+            (
+                GuestTool::Omp,
+                omp_print.as_slice(),
+                None,
+                "runs non-interactively and exits",
+            ),
+            (
+                GuestTool::Omp,
+                omp_acp.as_slice(),
+                None,
+                "starts an ACP stdio server",
+            ),
+            (
+                GuestTool::Omp,
+                &[],
+                Some("system prompt"),
+                "does not support --hcom-system-prompt",
             ),
         ];
         for (tool, args, system_prompt, expected) in cases {
@@ -281,5 +319,10 @@ mod tests {
         assert!(codex.env.is_none());
         assert_eq!(codex.system_prompt.as_deref(), Some("system prompt"));
         assert_eq!(GuestTool::Codex.delivery_endpoint(), "inject");
+
+        let omp = GuestTool::Omp.configure_launch(LaunchParams::default(), None);
+        assert_eq!(omp.tool, "omp");
+        assert!(omp.system_prompt.is_none());
+        assert_eq!(GuestTool::Omp.delivery_endpoint(), "plugin");
     }
 }

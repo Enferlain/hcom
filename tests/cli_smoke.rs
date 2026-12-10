@@ -2837,6 +2837,33 @@ guest_env = { LANG = "C.UTF-8", TZ = "Etc/UTC" }
     let (code, _, err) = h.run(["codex", "--hcom-sandbox", "coding", "--headless", "exec"]);
     assert_ne!(code, 0);
     assert!(err.contains("requires a new interactive session"), "{err}");
+    std::fs::write(
+        &profile,
+        config.replace("guest_tool = \"claude\"", "guest_tool = \"omp\""),
+    )
+    .unwrap();
+    let (code, out, err) = h.run(["omp", "--hcom-sandbox", "coding", "--headless", "--json"]);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&out).unwrap()["location"],
+        "openshell"
+    );
+    for (extra, expected) in [
+        (
+            ["--mode", "rpc"],
+            "can disable the interactive extension host",
+        ),
+        (
+            ["--hcom-system-prompt", "Fixture"],
+            "does not support --hcom-system-prompt",
+        ),
+    ] {
+        let mut args = vec!["omp", "--hcom-sandbox", "coding", "--headless"];
+        args.extend(extra);
+        let (code, _, err) = h.run(args);
+        assert_ne!(code, 0);
+        assert!(err.contains(expected), "{err}");
+    }
     std::fs::write(&profile, config).unwrap();
     for (args, expected) in [
         (
@@ -2845,7 +2872,7 @@ guest_env = { LANG = "C.UTF-8", TZ = "Etc/UTC" }
         ),
         (
             vec!["agy", "--hcom-sandbox", "coding", "--headless"],
-            "Claude Code, OpenCode, and Codex",
+            "Claude Code, OpenCode, Codex, and OMP",
         ),
         (
             vec![

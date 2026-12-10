@@ -1,0 +1,30 @@
+{
+  "data": {
+    "_sandbox": {
+      "artifacts": {
+        "state": "not_required"
+      },
+      "id": {
+        "origin": {
+          "generation": "c0d0acec-00f4-4e89-a383-c6ee9fcf421b",
+          "incarnation": "da5d8c9b-b095-43e7-a92b-78dc98fafa9c",
+          "worker": "omp.b191ce35"
+        },
+        "sequence": 1
+      },
+      "recipient_created_at": 1796897028.2420282,
+      "result": "completed",
+      "team": "b191ce35838d4c1d8598d7061a51ae58"
+    },
+    "from": "omp.b191ce35",
+    "intent": "inform",
+    "message": "Section 8.3 OMP idle delivery fixture complete",
+    "reply_to_local": 3,
+    "text": "Section 8.3 OMP idle delivery fixture complete",
+    "thread": "launch-c0d0acec-00f4-4e89-a383-c6ee9fcf421b"
+  },
+  "id": 4,
+  "instance": "omp.b191ce35",
+  "ts": "2026-12-10T10:04:32",
+  "type": "message"
+}

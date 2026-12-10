@@ -49,6 +49,11 @@ such as `--model` or `-c key=value` as guest arguments. Install Codex and
 its provider configuration in the approved guest image. The Codex
 qualification records include the exact image, binary, and endpoint.
 [Codex profile used for qualification](openshell-live-evidence/evidence83-codex/fixture-profile.json)
+For a new managed OMP session, select a profile with `guest_tool = "omp"`.
+Provide native OMP options such as `--model` as guest arguments. hcom rejects
+modes such as `--mode=rpc` that disable the interactive extension host used
+for delivery. Install OMP and its `models.yml` in the approved guest image.
+[OMP profile used for qualification](openshell-live-evidence/evidence83-omp/fixture-profile.json)
 Use `--hcom-sandbox-source HEAD` or a full commit ID to select committed
 input, and `--hcom-sandbox-team <id>` to reuse an authorized team. Add
 `--go` to provision. Add `--json` for one handle or error per worker.

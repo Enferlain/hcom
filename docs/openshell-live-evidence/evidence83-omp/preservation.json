@@ -1,0 +1,26 @@
+{
+  "host": {
+    "before": {
+      "head": "a55344c0971e223c45c6a2cb4fd81ebd6d3b9d46",
+      "status": " M src/omp_plugin/hcom.ts\n M src/sandbox/guest_tool.rs\n M tests/cli_smoke.rs\n M tests/plugin_delivery.test.ts\n",
+      "index_sha256": "1688b3cbad06c351e1f268d5bc54c4df22abb1c19bf438c932e0815fa7ee1e4d"
+    },
+    "after": {
+      "head": "a55344c0971e223c45c6a2cb4fd81ebd6d3b9d46",
+      "status": " M src/omp_plugin/hcom.ts\n M src/sandbox/guest_tool.rs\n M tests/cli_smoke.rs\n M tests/plugin_delivery.test.ts\n",
+      "index_sha256": "1688b3cbad06c351e1f268d5bc54c4df22abb1c19bf438c932e0815fa7ee1e4d"
+    }
+  },
+  "fixture": {
+    "before": {
+      "head": "5f7bd3153aedca83d5f0c3a1efd5eb6a7245aae0",
+      "status": "",
+      "index_sha256": "7a5cb0329070e791935fe5cf980b4b4c69cca14ded3bc4199ab8773bfaaaa9a8"
+    },
+    "after": {
+      "head": "5f7bd3153aedca83d5f0c3a1efd5eb6a7245aae0",
+      "status": "",
+      "index_sha256": "7a5cb0329070e791935fe5cf980b4b4c69cca14ded3bc4199ab8773bfaaaa9a8"
+    }
+  }
+}

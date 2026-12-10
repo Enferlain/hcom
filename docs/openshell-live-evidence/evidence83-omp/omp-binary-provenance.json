@@ -1,0 +1,17 @@
+{
+  "guest": {
+    "image": "localhost/hcom-section83-omp@sha256:a77a6ecdaa7764036c5bd037ca0273a01add5f0e4b44af5ca4c565b9e1bc8ec6",
+    "base_preflight_image": "localhost/hcom-section83@sha256:86681ec0bd728af9ff4001750fb21217ee1a1f8401631ef0ae43c9a0ab5e4021",
+    "build_input": "image83/omp",
+    "build_input_sha256": "5e8071f9df103542ab61df939e217619e3bba63ad5289208d5f054cba1474134",
+    "guest_path": "/usr/local/bin/omp",
+    "version": "omp/18.12.6",
+    "staging": "Copied from the host Nix package on December 3 and rewritten with patchelf to load from /opt/hcom/omp-lib."
+  },
+  "host_source": {
+    "path": "/home/imi/.nix-profile/bin/omp",
+    "target": "/nix/store/jmw8sgcxwwzxxj9v88si91jc01mirlcf-omp-18.12.6/bin/omp",
+    "sha256": "cd673559c4e6c3a6678817c3a336ca2aab81da4542faf7b134d1e0de795615c0",
+    "version": "omp/18.12.6"
+  }
+}

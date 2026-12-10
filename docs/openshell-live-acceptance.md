@@ -28,7 +28,7 @@ The [canonical 8.2 workflow](openshell-live-evidence/evidence82/workflow.json) r
 
 ## 8.3 Executable preflight and candidate launch
 
-Codex CLI 0.163.0, OMP 18.12.6 and OpenCode 2.2.6 ran their version commands in a provider-free OpenShell VM. The December 3 preflight image copied a staged Codex executable from the 0.163.0 standalone host release into `/usr/local/bin/codex`. The current host launcher `~/.local/bin/codex` resolved to the 0.174.0 standalone release during qualification. A separate local OCI smoke check started the packaged Hermes executable from `d29f6663` with networking disabled. OMP and Hermes still need managed VM qualification. [Codex binary provenance](openshell-live-evidence/evidence83-codex/codex-binary-provenance.json)
+Codex CLI 0.163.0, OMP 18.12.6 and OpenCode 2.2.6 ran their version commands in a provider-free OpenShell VM. The December 3 preflight image copied a staged Codex executable from the 0.163.0 standalone host release into `/usr/local/bin/codex`. The current host launcher `~/.local/bin/codex` resolved to the 0.174.0 standalone release during qualification. A separate local OCI smoke check started the packaged Hermes executable from `d29f6663` with networking disabled. Hermes still needs managed VM qualification. [Codex binary provenance](openshell-live-evidence/evidence83-codex/codex-binary-provenance.json)
 
 On December 10, managed Codex 0.174.0 completed two turns against the local
 Strata model `qwen4-35b-a3b-gsq-rco-iq3_xxs` on the patched OpenShell 0.1.11
@@ -48,6 +48,32 @@ the host header Strata expects. OpenShell independently enforces the
 exact guest executable and relay endpoint. The guest image contained
 the earlier launch candidate. The final CLI argument checks were verified
 with focused tests. [Fixture settings](openshell-live-evidence/evidence83-codex/fixture-profile.json) and [earlier attempts](openshell-live-evidence/evidence83-codex/earlier-attempts.json)
+
+On December 10, managed OMP 18.12.6 completed two turns against the same
+local Strata model on the patched OpenShell 0.1.11 VM. The guest session
+recorded three `bash` tool calls by that model. Startup request 3 resolved
+to final 4. The independent idle request 7 had an observed plugin delivery
+receipt and resolved to final 8. The OMP plugin's admission ACK now carries
+the exact delivered event IDs, matching OpenCode and Kilo. The correlated
+result moved from `artifacts_pending` to `ready` after collection. The
+independently replayed bundles advanced to commit
+`87962fefa14cd7fb0efc38b5d735c8bf1a945b15` on
+`section83-omp-result` and changed only `qualification.txt`. Host and
+fixture HEAD, index SHA-256, and status matched across the run. Both
+captured VMs and driver state directories were absent after cleanup.
+[Verified OMP records](openshell-live-evidence/evidence83-omp/)
+
+The OMP fixture uses a loopback-only relay for `POST /v1/chat/completions`.
+The guest executable is the host Nix OMP 18.12.6 package, rewritten on
+December 3 to load its libraries from `/opt/hcom/omp-lib`.
+[OMP binary provenance](openshell-live-evidence/evidence83-omp/omp-binary-provenance.json)
+The harness did not save the startup receipt during the run. The retained
+receipt was read afterwards from a copy of the host state, so its bridge
+shows `disconnected` and its agent delivery is `unknown`. Its transport
+is `accepted` for the same guest generation. Only the idle receipt is
+`observed`. The run used the working-tree build that this change commits.
+Managed OMP rejects `--hcom-system-prompt` because its launch path has no
+system-prompt channel. [Fixture settings](openshell-live-evidence/evidence83-omp/fixture-profile.json)
 
 On December 4, the managed OpenCode 2.2.6 profile passed on the patched
 OpenShell 0.1.11 VM. The guest session recorded successful GLM 5.3 inference

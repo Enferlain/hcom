@@ -80,7 +80,10 @@ for (const [tool, factory, mode] of [["pi", pi, "steer"], ["omp", omp, "aside"]]
 	test(`${tool} queues busy mail as ${mode} and ACKs only after admission`, async () => {
 		const r = runtime(factory);
 		await r.emit("session_start");
-		pending = [{ event_id: 42, from: "sender", message: "BUSY-MAIL", intent: "inform" }];
+		pending = [
+			{ event_id: 42, from: "sender", message: "BUSY-MAIL", intent: "inform" },
+			{ event_id: 45, from: "sender", message: "ALSO-UNREAD", intent: "inform" },
+		];
 		await r.emit("tool_result");
 		assert.deepEqual(r.sent[0].options, { deliverAs: mode });
 		assert.equal((calls.filter(c => c[0] === `${tool}-read` && c.includes("--ack"))).length, 0);
@@ -92,9 +95,27 @@ for (const [tool, factory, mode] of [["pi", pi, "steer"], ["omp", omp, "aside"]]
 		}
 		await r.emit("message_end", receipt);
 		await drain();
-		assert.equal((calls.filter(c => c[0] === `${tool}-read` && c.includes("--ack"))).length, 1);
+		const acks = calls.filter(c => c[0] === `${tool}-read` && c.includes("--ack"));
+		assert.equal(acks.length, 1);
+		if (tool === "omp") assert.deepEqual(acks[0].slice(-4), ["--up-to", "45", "--event-ids", "42,45"]);
 	});
 }
+
+test("OMP ACK identifies exactly the messages admitted through a PTY wake", async () => {
+	const r = runtime(omp);
+	await r.emit("session_start");
+	pending = [
+		{ event_id: 8, from: "sender", message: "FIRST" },
+		{ event_id: 10, from: "sender", message: "SECOND" },
+	];
+	const delivered = await r.emit("input", { text: "<hcom>", source: "interactive" });
+	assert.match(delivered.text, /FIRST.*SECOND/);
+	const acks = () => calls.filter(c => c[0] === "omp-read" && c.includes("--ack"));
+	assert.equal(acks().length, 0);
+	await r.emit("message_end", { message: { role: "user", content: delivered.text } });
+	await drain();
+	assert.deepEqual(acks()[0].slice(-4), ["--up-to", "10", "--event-ids", "8,10"]);
+});
 
 test("OMP depth-zero advisor and child callbacks cannot bind, stop, report, or consume parent mail", async () => {
 	const parent = runtime(omp), child = runtime(omp);

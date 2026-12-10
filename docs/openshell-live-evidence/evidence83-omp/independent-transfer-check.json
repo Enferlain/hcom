@@ -1,0 +1,11 @@
+{
+  "transfer_id": "f362d578b2f28dfcf60e6620c4f9e3c07952319e5bbc93fbdd366b89a150bb10",
+  "base_commit": "5f7bd3153aedca83d5f0c3a1efd5eb6a7245aae0",
+  "result_commit": "87962fefa14cd7fb0efc38b5d735c8bf1a945b15",
+  "base_bundle_sha256": "9c1c32877a1513b64a00e7ea197d044db4dcc3d7cebd476eeb8339e8920b7c6c",
+  "result_bundle_sha256": "bb0d066902c099b70d954fc75333b0eb6de298865208a835e14147621f522220",
+  "changed_paths": [
+    "qualification.txt"
+  ],
+  "qualification_contents": "OpenShell section 8.3 OMP fixture\n"
+}

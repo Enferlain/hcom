@@ -1,0 +1,28 @@
+{
+  "event_id": 7,
+  "id": {
+    "origin": {
+      "generation": "host-41dac69e410f7d64",
+      "incarnation": "35ef1160-7dc9-4c82-809e-4589855e8770",
+      "worker": "omp-requester"
+    },
+    "sequence": 2
+  },
+  "local_recipients": [],
+  "queued_locally": true,
+  "routes": [
+    {
+      "agent_delivery": "observed",
+      "bridge": {
+        "connection": "connected",
+        "epoch": 2,
+        "last_activity": "listening",
+        "last_seen": 1796897094
+      },
+      "generation": "c0d0acec-00f4-4e89-a383-c6ee9fcf421b",
+      "next_hop": "guest",
+      "transport": "accepted",
+      "worker": "omp.b191ce35"
+    }
+  ]
+}

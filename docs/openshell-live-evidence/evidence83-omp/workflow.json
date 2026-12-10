@@ -1,0 +1,90 @@
+[
+  {
+    "stage": "runtime-stdin",
+    "bytes": 4194304
+  },
+  {
+    "stage": "cleanup",
+    "sandbox_id": "cfeae315-b0fe-480a-a985-4593393fb5eb",
+    "state_removed": true
+  },
+  {
+    "stage": "omp-ready",
+    "worker": "omp.b191ce35",
+    "sandbox_id": "515f3904-4459-458b-ac62-ce65afcad392",
+    "generation": "c0d0acec-00f4-4e89-a383-c6ee9fcf421b",
+    "image": "localhost/hcom-section83-omp@sha256:a77a6ecdaa7764036c5bd037ca0273a01add5f0e4b44af5ca4c565b9e1bc8ec6"
+  },
+  {
+    "stage": "startup-completed",
+    "request_event": 3,
+    "final_event": 4
+  },
+  {
+    "stage": "omp-idle",
+    "placement": {
+      "bridge": {
+        "connection": "connected",
+        "epoch": 2,
+        "last_activity": "listening",
+        "last_seen": 1796897078
+      },
+      "gateway": "section83",
+      "generation": "c0d0acec-00f4-4e89-a383-c6ee9fcf421b",
+      "sandbox_id": "515f3904-4459-458b-ac62-ce65afcad392",
+      "worker": "omp.b191ce35",
+      "workspace": "default"
+    }
+  },
+  {
+    "stage": "workflow-ready",
+    "request_event": 7,
+    "final_event": 8,
+    "artifact": {
+      "base_commit": "5f7bd3153aedca83d5f0c3a1efd5eb6a7245aae0",
+      "report_event": 8,
+      "repository_id": "f61d79e6478f2ca341c02ecff3fc1ca6f9952524a4a587df83cd9e0a0af45438",
+      "result_commit": "87962fefa14cd7fb0efc38b5d735c8bf1a945b15",
+      "sha256": "bb0d066902c099b70d954fc75333b0eb6de298865208a835e14147621f522220",
+      "transfer_id": "f362d578b2f28dfcf60e6620c4f9e3c07952319e5bbc93fbdd366b89a150bb10"
+    },
+    "checkouts_preserved": true
+  },
+  {
+    "stage": "idle-delivery-confirmed",
+    "receipt": {
+      "event_id": 7,
+      "id": {
+        "origin": {
+          "generation": "host-41dac69e410f7d64",
+          "incarnation": "35ef1160-7dc9-4c82-809e-4589855e8770",
+          "worker": "omp-requester"
+        },
+        "sequence": 2
+      },
+      "local_recipients": [],
+      "queued_locally": true,
+      "routes": [
+        {
+          "agent_delivery": "observed",
+          "bridge": {
+            "connection": "connected",
+            "epoch": 2,
+            "last_activity": "listening",
+            "last_seen": 1796897094
+          },
+          "generation": "c0d0acec-00f4-4e89-a383-c6ee9fcf421b",
+          "next_hop": "guest",
+          "transport": "accepted",
+          "worker": "omp.b191ce35"
+        }
+      ]
+    },
+    "request_event": 7
+  },
+  {
+    "stage": "cleanup",
+    "sandbox_id": "515f3904-4459-458b-ac62-ce65afcad392",
+    "state_removed": true
+  }
+]

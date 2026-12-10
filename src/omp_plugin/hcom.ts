@@ -167,7 +167,14 @@ function serverPort(server: Server | null): number | null {
 
 // A batch handed to OMP. Acknowledge only after its user message reaches the
 // transcript, so rejected prompts and queued mail dropped by an abort stay unread.
-type Delivery = { text: string; ackId: number; hasMore: boolean; sentAt: number; admitted: boolean };
+type Delivery = {
+	text: string;
+	ackId: number;
+	eventIDs: number[];
+	hasMore: boolean;
+	sentAt: number;
+	admitted: boolean;
+};
 
 // How long an idle OMP with nothing queued may take to admit a delivery before it
 // is presumed rejected and released for redelivery.
@@ -294,7 +301,10 @@ export default function hcomExtension(pi: ExtensionAPI) {
 			if (batch.messages.length === 0) return;
 			const text = formatMessagesForInjection(batch.messages, name);
 			const idle = ctx.isIdle();
-			const sent: Delivery = { text, ackId: batch.ackId, hasMore: batch.hasMore, sentAt: Date.now(), admitted: false };
+			const sent: Delivery = {
+				text, ackId: batch.ackId, eventIDs: batch.messages.map(m => m.event_id),
+				hasMore: batch.hasMore, sentAt: Date.now(), admitted: false,
+			};
 			delivery = sent;
 			try {
 				// Returns void; OMP reports a rejected prompt only to its own error
@@ -346,7 +356,10 @@ export default function hcomExtension(pi: ExtensionAPI) {
 		const gen = generation;
 		if (!sent?.admitted || !name) return Promise.resolve();
 		const attempt = (async () => {
-			const reply = await rpc(["omp-read", "--name", name, "--ack", "--up-to", String(sent.ackId)], name);
+			const reply = await rpc(
+				["omp-read", "--name", name, "--ack", "--up-to", String(sent.ackId), "--event-ids", sent.eventIDs.join(",")],
+				name,
+			);
 			if (gen !== generation || delivery !== sent) return;
 			if (reply?.acked_to !== sent.ackId) {
 				if (reply) log("WARN", "plugin.rpc_failed", name, { command: "omp-read", error: "unexpected ack reply", reply });
@@ -537,7 +550,10 @@ export default function hcomExtension(pi: ExtensionAPI) {
 				if (!batch) lastPendingPollAt = 0;
 				if (!batch?.messages.length) return { handled: true };
 				const text = formatMessagesForInjection(batch.messages, name);
-				delivery = { text, ackId: batch.ackId, hasMore: batch.hasMore, sentAt: Date.now(), admitted: false };
+				delivery = {
+					text, ackId: batch.ackId, eventIDs: batch.messages.map(m => m.event_id),
+					hasMore: batch.hasMore, sentAt: Date.now(), admitted: false,
+				};
 				log("INFO", "plugin.delivery_sent", name, { count: batch.messages.length, ack_id: batch.ackId, via: "wake" });
 				return { text };
 			} finally {

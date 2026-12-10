@@ -13,6 +13,11 @@ pending and ready results, before-and-after checkout snapshots, both Git
 bundles, and cleanup. The same parent directory retains the earlier
 OpenCode failures.
 
+The [December 10 Codex](evidence83-codex/) and [OMP](evidence83-omp/)
+evidence use the local Strata model through a loopback relay. Each
+includes inference, startup and idle finals, delivery receipts, pending
+and ready results, checkout snapshots, both Git bundles, and cleanup.
+
 ## Check the transferred result
 
 Each evidence directory contains the original base and incremental result bundle from the named transfer row in the fixture's `sandbox_verified_bundles` table. Use a disposable Git repository to inspect them. From this directory, the following verifies the 8.2 receipt's checksum and commit IDs and displays the transferred paths.
