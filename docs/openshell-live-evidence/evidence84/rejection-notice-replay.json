@@ -1,0 +1,85 @@
+{
+  "attempt": "managed-omp-faults-seaioxe7",
+  "scope": "Shortened 8.4 replay through artifact failure, after the rejection notice change",
+  "workflow": [
+    {
+      "stage": "runtime-stdin",
+      "bytes": 4194304
+    },
+    {
+      "stage": "cleanup",
+      "sandbox_id": "7f18c222-79e1-4077-83d7-53dcd028b93e",
+      "state_removed": true
+    },
+    {
+      "stage": "relay-enabled",
+      "broker_port": 43724
+    },
+    {
+      "stage": "terminal-closed",
+      "worker": "omp.6c2b7491",
+      "sandbox_id": "051816a4-9a4a-4de6-aab3-098493ebccfe",
+      "generation": "7495a148-1b04-4241-b5c6-a139524e74e2",
+      "controller_pid": 1627002,
+      "controller_sid": 1627002,
+      "launch_session": 1625464
+    },
+    {
+      "stage": "startup-completed",
+      "request_event": 9
+    },
+    {
+      "stage": "controller-interrupted",
+      "killed_pid": 1627002,
+      "lazy_restart": true,
+      "new_pid": 1627682,
+      "seconds": 1.0
+    },
+    {
+      "stage": "interrupted-workflow-ready",
+      "request_event": 13,
+      "final_event": 15,
+      "guest_inbox_copies": 1,
+      "worker_messages_in_thread": 1
+    },
+    {
+      "stage": "artifact-failure-explicit",
+      "guest_send_rc": 0,
+      "host": 1
+    },
+    {
+      "stage": "rejection-notice",
+      "guest_notices": 1,
+      "host_logs": 1
+    },
+    {
+      "stage": "cleanup",
+      "sandbox_id": "051816a4-9a4a-4de6-aab3-098493ebccfe",
+      "state_removed": true
+    }
+  ],
+  "rejection_notice": {
+    "guest_notices": 1,
+    "host_log_lines": [
+      "{\"event\":\"final.rejected\",\"level\":\"WARN\",\"msg\":\"omp.6c2b7491: completed artifact report names a different launch snapshot base\",\"subsystem\":\"sandbox\",\"ts\":\"2026-12-10T14:49:33Z\"}"
+    ]
+  },
+  "artifact_failure_guest_send": [
+    0,
+    "{\"delivered_to\":[],\"event_id\":24,\"forwarding\":\"pending\",\"queued_to\":[\"omp-requester\"]}\n",
+    "",
+    {
+      "wrong_base": [
+        0,
+        "{\"delivered_to\":[],\"event_id\":22,\"forwarding\":\"pending\",\"queued_to\":[\"omp-requester\"]}\n",
+        ""
+      ],
+      "wrong_base_outbox": [
+        2,
+        1
+      ],
+      "base": "5f7bd3153aedca83d5f0c3a1efd5eb6a7245aae0",
+      "head": "c77fdd28a7c6a7d448a3b558d625659cb5c08743"
+    }
+  ]
+}
