@@ -227,38 +227,52 @@ The post-fix Linux run passed formatting, 3,041 serial binary tests, 134 integra
 
 ## 8.6 Final review and validation record
 
-On December 10, `review-mcp` was requested against `43fabf0..HEAD`, with the
-`add-openshell-sandbox-mode` change folder and an implementation summary. It
-failed before reviewing anything: the review server had no GLM API key
-(`AI_API_KEY`, `ZHIPU_API_KEY` or `GLM_API_KEY`). As the task requires, no
-other review route was used in its place. Each code commit in this work was
-reviewed separately by a Sonnet subagent before it landed.
+On December 10, `review-mcp` was requested with diff target `43fabf0`, the
+commit before this work, together with the `add-openshell-sandbox-mode`
+change folder and an implementation summary. It failed before reviewing
+anything: the review server had no GLM API key (`AI_API_KEY`,
+`ZHIPU_API_KEY` or `GLM_API_KEY`). As the task requires, no other review
+route was used in its place. No independent review of the final state
+exists.
 
-At `b28f20d`, all 3,050 binary tests passed, with three opt-in tests not
-run. The CLI smoke, plugin delivery and Hermes plugin suites also passed,
-along with formatting, strict all-target Clippy, a locked build and strict
-OpenSpec validation. The full 8.4 fault fixture passed every stage against
-that commit.
+`a55344c` was reviewed by the earlier Codex session's review agent. A Sonnet subagent
+reviewed each later commit before it landed, except `b28f20d`, which only
+adds documentation. `37efc17` was reviewed after it landed, and this
+section was corrected as a result.
+
+The binary suite passed 3,050 tests with none failing on code identical to
+`0b5bdac` and `b28f20d`; its three opt-in tests did not run. At the current
+HEAD, the 56 CLI smoke tests passed, along with the 26 plugin delivery
+tests and the Hermes plugin unit tests. Formatting, strict all-target Clippy, a locked
+build and strict OpenSpec validation also passed. The full 8.4 fault fixture
+passed every stage against `b28f20d`. Evidence:
+[final regression](openshell-live-evidence/evidence84/final-head-regression.json)
 
 **Achieved boundary.** The following ran on Linux under WSL2, on the
 patched OpenShell 0.1.11 VM driver:
 
-- Claude Code (8.1 and 8.2), OpenCode 2.2.6, Codex 0.174.0 and OMP 18.12.6
-  ran as managed guests.
-- Launch, idle delivery, correlated results and Git handoff were verified,
-  along with the 8.4 fault behaviors: interruption and restart, rotation,
-  pacing and storage bounds, denied access, artifact failure, worker exit
-  and relay isolation.
+- Claude Code 2.1.263 (8.1 and 8.2), OpenCode 2.2.6, Codex 0.174.0 and OMP
+  18.12.6 ran as managed guests.
+- Each guest was verified for launch, idle delivery, correlated results and
+  Git handoff.
+- The 8.4 fault behaviors were verified with OMP on the local Strata model:
+  interruption and restart, rotation, pacing and storage bounds, denied
+  access, artifact failure, worker exit and relay isolation.
 
 **Remaining limitations.**
 
+- No independent review of the final state took place (see above).
 - Managed Hermes is not qualified. The installed Hermes loads plugins in a
   gateway, and `hcom hermes` cannot bind (`hcom-zff`), so 8.3 stays open.
+  The Hermes plugin suite consists of host unit tests and is not live guest
+  evidence.
+- Fault behaviors were tested only with OMP. The other guest tools were
+  tested for the normal workflow only.
 - Inference came from Z.ai GLM and a local Strata model through a loopback
   relay. No other providers were qualified.
 - macOS, native Windows and non-VM OpenShell drivers were not tested.
-- A launching terminal was closed only after launch completed. A slow
-  reader was emulated by freezing the controller. Host database size and
-  drain time were recorded but not asserted.
+- Not tested: a hang-up while a launch is in progress, a slow socket reader
+  (the fixture froze the controller instead), and the three opt-in binary
+  tests. Host database size and drain time were recorded but not asserted.
 - A requester whose guest final is rejected keeps waiting. Only the worker
   gets a notice.

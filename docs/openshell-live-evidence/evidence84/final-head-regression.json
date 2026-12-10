@@ -1,0 +1,238 @@
+{
+  "attempt": "managed-omp-faults-0sjj6fiq",
+  "commit": "b28f20d",
+  "scope": "Full 8.4 fault fixture on the final commit",
+  "workflow": [
+    {
+      "stage": "runtime-stdin",
+      "bytes": 4194304
+    },
+    {
+      "stage": "cleanup",
+      "sandbox_id": "cb6feb77-3aff-4d6c-aeea-ce8259c8afe0",
+      "state_removed": true
+    },
+    {
+      "stage": "relay-enabled",
+      "broker_port": 43588
+    },
+    {
+      "stage": "terminal-closed",
+      "worker": "omp.d9c1e79d",
+      "sandbox_id": "1f24a2ce-f70e-4707-aaad-5631b71e9e29",
+      "generation": "fd8cc7b8-09ba-4b48-bf19-1d985fee4a7c",
+      "controller_pid": 1644859,
+      "controller_sid": 1644859,
+      "launch_session": 1643309
+    },
+    {
+      "stage": "startup-completed",
+      "request_event": 9
+    },
+    {
+      "stage": "controller-interrupted",
+      "killed_pid": 1644859,
+      "lazy_restart": true,
+      "new_pid": 1645448,
+      "seconds": 1.0
+    },
+    {
+      "stage": "interrupted-workflow-ready",
+      "request_event": 13,
+      "final_event": 15,
+      "guest_inbox_copies": 1,
+      "worker_messages_in_thread": 1
+    },
+    {
+      "stage": "artifact-failure-explicit",
+      "guest_send_rc": 0,
+      "host": 1
+    },
+    {
+      "stage": "rejection-notice",
+      "guest_notices": 1,
+      "host_logs": 1
+    },
+    {
+      "stage": "reverse-output-exact",
+      "messages": 14,
+      "stall": [
+        4,
+        4
+      ],
+      "killed_at": 8
+    },
+    {
+      "stage": "flood-bounded",
+      "guest_failures": 163,
+      "host_accepted": 287,
+      "peak_pending": [
+        256,
+        204022
+      ],
+      "route_warnings": 8
+    },
+    {
+      "stage": "denied-access",
+      "probes": {
+        "host.openshell.internal:47831": "PermissionError: [Errno 13] Permission denied",
+        "host.openshell.internal:42504": "PermissionError: [Errno 13] Permission denied",
+        "1.1.1.1:443": "PermissionError: [Errno 13] Permission denied",
+        "10.255.255.254:53": "PermissionError: [Errno 13] Permission denied"
+      }
+    },
+    {
+      "stage": "input-rotation-exact",
+      "accepted": 14,
+      "epochs_after": 1
+    },
+    {
+      "stage": "worker-termination-unresolved",
+      "request_event": 353,
+      "ledger": [
+        null,
+        null
+      ],
+      "before_stop": "missing_result",
+      "after_stop": "missing_result"
+    },
+    {
+      "stage": "relay-isolated",
+      "bytes": 282299,
+      "peer_control": true,
+      "peer_instances": [
+        "omp-requester:LASU",
+        "relay-control:LASU"
+      ]
+    },
+    {
+      "stage": "faults-complete",
+      "db_bytes": 14127104
+    },
+    {
+      "stage": "cleanup",
+      "sandbox_id": "1f24a2ce-f70e-4707-aaad-5631b71e9e29",
+      "state_removed": true
+    }
+  ],
+  "rejection_notice": {
+    "guest_notices": 1,
+    "host_log_lines": [
+      "{\"event\":\"final.rejected\",\"level\":\"WARN\",\"msg\":\"omp.d9c1e79d: completed artifact report names a different launch snapshot base\",\"subsystem\":\"sandbox\",\"ts\":\"2026-12-10T15:19:32Z\"}"
+    ]
+  },
+  "storage_bounds": {
+    "guest_peak_pending": [
+      256,
+      204022
+    ],
+    "pending_budget": [
+      256,
+      16777216
+    ],
+    "explicit_rejections": 163,
+    "usage_rows": [
+      [
+        "run",
+        "[\"1f24a2ce-f70e-4707-aaad-5631b71e9e29\",\"fd8cc7b8-09ba-4b48-bf19-1d985fee4a7c\"]",
+        307,
+        6035780
+      ],
+      [
+        "team",
+        "d9c1e79d629c4a18bb1a104e71dfdfc1",
+        307,
+        6035780
+      ],
+      [
+        "host",
+        "",
+        307,
+        6035780
+      ]
+    ],
+    "budgets": {
+      "run": [
+        2000,
+        33554432
+      ],
+      "team": [
+        8000,
+        134217728
+      ],
+      "host": [
+        32000,
+        536870912
+      ]
+    },
+    "host_db_bytes": 6008832,
+    "guest_after_drain": {
+      "pending": [
+        0,
+        0
+      ],
+      "db_bytes": 13868208
+    },
+    "route_warnings_during_flood": 8,
+    "drain_seconds": 85.1,
+    "host_log_bytes": 20468
+  },
+  "worker_termination_outcome": "missing_result",
+  "relay_peer": {
+    "local_control_imported": true,
+    "sandbox_markers": {
+      "REV-df8292e9": 0,
+      "FLOOD-df8292e9": 0,
+      "IN-df8292e9": 0,
+      "CTRL-df8292e9": 0,
+      "df8292e9] Run": 0,
+      "omp.d9c1e79d": 0,
+      "hcom-34f597683c8b49": 0,
+      "fd8cc7b8-09ba-4b48-bf19-1d985fee4a7c": 0
+    },
+    "event_types": [
+      [
+        "life",
+        6
+      ],
+      [
+        "message",
+        1
+      ],
+      [
+        "status",
+        26
+      ]
+    ],
+    "instances": [
+      "omp-requester:LASU",
+      "relay-control:LASU"
+    ]
+  },
+  "preservation": {
+    "host": {
+      "before": {
+        "head": "b28f20dc8260c47fff3a620b9d8b52af72d3e582",
+        "status": "",
+        "index_sha256": "b691cc6e43c53db8a00279c9a6b9dc6386963ff3746764cc4a821796cffdccb9"
+      },
+      "after": {
+        "head": "b28f20dc8260c47fff3a620b9d8b52af72d3e582",
+        "status": "",
+        "index_sha256": "b691cc6e43c53db8a00279c9a6b9dc6386963ff3746764cc4a821796cffdccb9"
+      }
+    },
+    "fixture": {
+      "before": {
+        "head": "5f7bd3153aedca83d5f0c3a1efd5eb6a7245aae0",
+        "status": "",
+        "index_sha256": "7a5cb0329070e791935fe5cf980b4b4c69cca14ded3bc4199ab8773bfaaaa9a8"
+      },
+      "after": {
+        "head": "5f7bd3153aedca83d5f0c3a1efd5eb6a7245aae0",
+        "status": "",
+        "index_sha256": "7a5cb0329070e791935fe5cf980b4b4c69cca14ded3bc4199ab8773bfaaaa9a8"
+      }
+    }
+  }
+}
