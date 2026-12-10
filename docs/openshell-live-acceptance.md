@@ -109,6 +109,93 @@ both fixture VMs. [Guest tool replay](openshell-live-evidence/evidence83-opencod
 
 Evidence is under `.patch-artifacts/openshell-section8/run.q0vONy/evidence83/`, including `vm-binaries.log` and `hermes-version.log`.
 
+Managed Hermes is not qualified. A guest image with the host Hermes
+2026.9.24 package reached Strata inference in the VM, but the worker never
+bound its hcom session. The same failure occurs on the host without a
+sandbox. That Hermes release loads plugins in a background gateway, not
+in the CLI process. hcom's plugin still waits for the CLI it ran in, so
+`hcom hermes` stays `launch_blocked`. The fix needs a design decision and
+is tracked in bead `hcom-zff`. The managed Hermes guest code is kept
+outside the commit history until then. The Hermes admission ACK change that
+reports exact delivered IDs is committed.
+
+## 8.4 Complete workflow under faults
+
+On December 10, one managed OMP 18.12.6 worker on the local Strata model
+ran the complete workflow under faults on the patched OpenShell 0.1.11 VM.
+A local MQTT relay ran alongside it. The fixture drove the agent workflow
+through hcom and the guest-side faults through `openshell sandbox exec`.
+[Fault fixture](openshell-live-evidence/evidence84/fault-fixture.py) and
+[results](openshell-live-evidence/evidence84/faults.json)
+
+- **Launching-terminal closure.** The headless launch ran in its own PTY
+  session and exited once the worker was ready. That session was then closed.
+  The controller ran in a separate session and kept the same PID. The launcher
+  had already exited, so this shows the controller outlives the launching
+  terminal. It does not test a hang-up while a launch is in progress.
+- **Bridge interruption.** The controller was killed with SIGKILL right after
+  an artifact request was sent. No restart happened within 30 seconds, and
+  `hcom sandbox controller recover` started a new owner. Request 13 then
+  resolved to exactly one final 14. The guest inbox held one copy of the
+  request, and the artifact was collected.
+- **Sustained reverse output and slow reader.** The guest sent fourteen
+  180 KiB messages to the host. The controller was stopped with SIGSTOP for
+  20 seconds and the count held at 3. After SIGCONT it was killed mid-stream
+  and recovered. Each message arrived exactly once.
+- **Input rotation.** Fourteen 180 KiB host messages reached the live
+  worker's guest inbox exactly once. The bridge epoch moved from 18 to 19.
+- **Valid-frame flooding.** Of 300 small guest messages, 283 were queued and
+  17 failed immediately with `sandbox pending queue quota exhausted`. The host
+  admitted them under pacing over 420 seconds, with no duplicates. Host
+  sandbox usage ended at 303 messages and 6.0 MB, against a run budget of
+  2,000 messages and 32 MiB. The host database grew to 14 MB over the whole
+  run. These values were recorded, not asserted against a storage bound.
+  Guest-side storage was not measured.
+- **Denied access and host control.** Guest connections to Strata directly, to
+  the provider relay from an unapproved executable, to 1.1.1.1:443 and to the
+  WSL resolver all failed with `PermissionError`. The host home was absent.
+  Shell syntax in a message stayed inert text. Escape bytes reached the host
+  as `\u001b`. `hcom kill` in the guest could not reach the host requester
+  because the guest has no such identity (`No agent named`). The worker's own
+  messages were the only route to the host.
+- **Artifact failure.** A final naming a base other than the launch snapshot
+  was rejected at admission. The rejection shows only as `rejected` in the
+  guest outbox. A final with the right base and a mismatched bundle was
+  recorded as final 19. Collection failed, the result wait reported
+  `artifacts_failed`, and the host checkout was unchanged.
+- **Worker termination before result.** After the guest OMP process was
+  killed, the worker became `inactive`. The request stayed pending, reporting
+  `deadline` to a zero-second wait. Only after `hcom sandbox stop` did it
+  report `missing_result`.
+- **Relay coexistence.** A second hcom state joined the relay group. It
+  imported the host's local control message and its two local identities.
+  None of the sandbox messages, worker names, sandbox names or generation IDs
+  reached it.
+
+Host and fixture checkouts matched their before snapshots, and both captured
+VMs were absent after cleanup.
+[Preservation](openshell-live-evidence/evidence84/preservation.json) and
+[workflow](openshell-live-evidence/evidence84/workflow.json)
+
+The run exposed one specification gap. The *Worker stops before submitting
+its report* scenario requires missing result once the worker generation
+terminates. Here that required an operator stop (`hcom-981.5`). Task 8.4
+stays open for that and for an asserted storage bound.
+
+Three more behaviors stay within the specification but deserve follow-up:
+
+- A killed controller restarts only on a host send into a sandbox or on
+  `controller recover` (`hcom-981.2`).
+- Pacing exhaustion closes the route with backoff growing to minutes. The
+  flood drained at about six messages per ten seconds against a budget of
+  32 (`hcom-981.3`).
+- Host-rejected finals are not reported to the worker or the requester
+  (`hcom-981.4`).
+
+[Earlier attempts](openshell-live-evidence/evidence84/earlier-attempts.json)
+record how each was found. The `relay` entry in the results searched
+encrypted MQTT payloads and is superseded by `relay_peer`.
+
 ## Quality gates at the 8.1 checkpoint
 
 The post-fix Linux run passed formatting, 3,041 serial binary tests, 134 integration tests across CLI, messaging, delivery, event observation, progress and results, strict all-target Clippy and a locked build. Three binary tests were opt-in. The live result above covers the named Claude image and Z.ai route. Other guest tool profiles, non-Linux hosts and the remaining multi-worker and fault scenarios need their own evidence.

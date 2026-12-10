@@ -1,0 +1,121 @@
+[
+  {
+    "attempt": "managed-omp-faults-ms5r9_ny",
+    "last_stage": "flood-bounded",
+    "observation": "Control text waited behind the flood: guest order is preserved per sender and the drain took about 7 minutes. Fixture wait too short. Controller lazy restart did not occur without a host send (hcom-981.2).",
+    "confirmed_cleanup": [
+      {
+        "stage": "cleanup",
+        "sandbox_id": "71676315-e912-44a0-992c-720b7b3d7ee4",
+        "state_removed": true
+      },
+      {
+        "stage": "cleanup",
+        "sandbox_id": "f7400b10-a2b0-4cc0-b643-7b5f4b99ad03",
+        "state_removed": true
+      }
+    ]
+  },
+  {
+    "attempt": "managed-omp-faults-bxlw67gm",
+    "last_stage": "denied-access",
+    "observation": "Pacing exhaustion closed the route with growing backoff (hcom-981.3). The artifact final waited behind it past the fixture deadline.",
+    "confirmed_cleanup": [
+      {
+        "stage": "cleanup",
+        "sandbox_id": "aa35b825-7de0-433d-9a50-5912319e9fee",
+        "state_removed": true
+      },
+      {
+        "stage": "cleanup",
+        "sandbox_id": "48519dcb-277a-430e-a3f0-9251506e477c",
+        "state_removed": true
+      }
+    ]
+  },
+  {
+    "attempt": "managed-omp-faults-qplekg91",
+    "last_stage": "denied-access",
+    "observation": "Same backoff interplay with a longer deadline. The final still did not arrive. Diagnosis continued in the next run.",
+    "confirmed_cleanup": [
+      {
+        "stage": "cleanup",
+        "sandbox_id": "1981d9a0-aedf-4931-9b79-b174b4bc26e3",
+        "state_removed": true
+      },
+      {
+        "stage": "cleanup",
+        "sandbox_id": "3021fa24-ca5e-4dd8-8bbf-52b8e79cf5dc",
+        "state_removed": true
+      }
+    ]
+  },
+  {
+    "attempt": "managed-omp-faults-85boxysv",
+    "last_stage": "interrupted-workflow-ready",
+    "observation": "Guest outbox showed the final rejected=1. The fixture named the checkout HEAD (the earlier result commit) instead of the launch base, so the host rejected it with InvalidFinal. Becomes the wrong-base case. Rejected finals are not surfaced (hcom-981.4).",
+    "confirmed_cleanup": [
+      {
+        "stage": "cleanup",
+        "sandbox_id": "eec96f60-47e2-4394-9964-3ef46e86ef82",
+        "state_removed": true
+      },
+      {
+        "stage": "cleanup",
+        "sandbox_id": "a1ec2aad-1bc8-4ab3-996b-5860d76b6e21",
+        "state_removed": true
+      }
+    ]
+  },
+  {
+    "attempt": "managed-omp-faults-7avstv6v",
+    "last_stage": "denied-access",
+    "observation": "Both artifact cases passed. readlink of /proc/*/exe is unavailable in the guest, so the fixture now matches OMP by cmdline.",
+    "confirmed_cleanup": [
+      {
+        "stage": "cleanup",
+        "sandbox_id": "429fdefc-654d-4afd-a581-17008c20e33a",
+        "state_removed": true
+      },
+      {
+        "stage": "cleanup",
+        "sandbox_id": "8823783c-c1fa-48d2-a4f8-f7f3b4ca266a",
+        "state_removed": true
+      }
+    ]
+  },
+  {
+    "attempt": "managed-omp-faults-lyln51uv",
+    "last_stage": "worker-termination-unresolved",
+    "observation": "After the agent was killed, the request stayed pending (deadline), not missing_result (hcom-981.5). The guest bridge refused reconnects, so input sent to the dead worker stayed queued. Rotation moved before termination, and an operator stop was added.",
+    "confirmed_cleanup": [
+      {
+        "stage": "cleanup",
+        "sandbox_id": "1d93834d-9d26-4efc-b4f7-07d0d6f3969f",
+        "state_removed": true
+      },
+      {
+        "stage": "cleanup",
+        "sandbox_id": "f28cdd7d-f8d6-457b-8706-e57d10014b5c",
+        "state_removed": true
+      }
+    ]
+  },
+  {
+    "attempt": "managed-omp-faults-lby9a74s",
+    "last_stage": "faults-complete",
+    "observation": "All stages passed, but the relay check searched encrypted MQTT payloads, so its positive control could not succeed. Replaced by a joined relay peer.",
+    "confirmed_cleanup": [
+      {
+        "stage": "cleanup",
+        "sandbox_id": "25c10322-7109-4d82-99e0-9291055463e7",
+        "state_removed": true
+      },
+      {
+        "stage": "cleanup",
+        "sandbox_id": "72c8524a-6b4e-4ede-a103-fd9e82d5cd0d",
+        "state_removed": true
+      }
+    ]
+  }
+]

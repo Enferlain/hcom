@@ -1,0 +1,26 @@
+{
+  "host": {
+    "before": {
+      "head": "b2da3afabb7075a4189fe282d77aa90a98d496e2",
+      "status": "",
+      "index_sha256": "a6f6de8a683ad8e3bab521087c49786359db14f946e24f364e26ca485d2adb7a"
+    },
+    "after": {
+      "head": "b2da3afabb7075a4189fe282d77aa90a98d496e2",
+      "status": "",
+      "index_sha256": "a6f6de8a683ad8e3bab521087c49786359db14f946e24f364e26ca485d2adb7a"
+    }
+  },
+  "fixture": {
+    "before": {
+      "head": "5f7bd3153aedca83d5f0c3a1efd5eb6a7245aae0",
+      "status": "",
+      "index_sha256": "7a5cb0329070e791935fe5cf980b4b4c69cca14ded3bc4199ab8773bfaaaa9a8"
+    },
+    "after": {
+      "head": "5f7bd3153aedca83d5f0c3a1efd5eb6a7245aae0",
+      "status": "",
+      "index_sha256": "7a5cb0329070e791935fe5cf980b4b4c69cca14ded3bc4199ab8773bfaaaa9a8"
+    }
+  }
+}

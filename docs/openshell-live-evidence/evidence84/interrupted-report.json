@@ -1,0 +1,44 @@
+{
+  "data": {
+    "_sandbox": {
+      "artifacts": {
+        "base_commit": "5f7bd3153aedca83d5f0c3a1efd5eb6a7245aae0",
+        "repository_id": "f61d79e6478f2ca341c02ecff3fc1ca6f9952524a4a587df83cd9e0a0af45438",
+        "result_commit": "f5541eeef49c1bcae5a9982b5d8e82976dc89029",
+        "sha256": "4206f3ceef09826176384f4a42cc64ece685c3f63462202a8137d2d8ad47e547",
+        "state": "ready",
+        "transfer_id": "a3a9eb57a47c8b2a7daf55610cf0e04d76017eb24f69a532253e26002cc8d03d"
+      },
+      "id": {
+        "origin": {
+          "generation": "43c35d77-df9c-4ac4-9421-293097df9f2c",
+          "incarnation": "31c89302-2179-404b-8f98-3fddda8f78ad",
+          "worker": "omp.55e260c9"
+        },
+        "sequence": 2
+      },
+      "recipient_created_at": 1796906060.1567488,
+      "reported_artifact": {
+        "descriptor": {
+          "base_commit": "5f7bd3153aedca83d5f0c3a1efd5eb6a7245aae0",
+          "bytes": 499,
+          "result_commit": "f5541eeef49c1bcae5a9982b5d8e82976dc89029",
+          "sha256": "4206f3ceef09826176384f4a42cc64ece685c3f63462202a8137d2d8ad47e547"
+        },
+        "source": "worker_reported"
+      },
+      "result": "completed",
+      "team": "55e260c9224843e5b236e66ffc263198"
+    },
+    "from": "omp.55e260c9",
+    "intent": "inform",
+    "message": "Section 8.3 OMP fixture complete",
+    "reply_to_local": 13,
+    "text": "Section 8.3 OMP fixture complete",
+    "thread": "section84-interrupted-cae4cdc0"
+  },
+  "id": 14,
+  "instance": "omp.55e260c9",
+  "ts": "2026-12-10T12:36:00",
+  "type": "message"
+}

@@ -181,6 +181,12 @@ reports and artifacts are available on the host before arranging VM
 cleanup. The retained attempts record the gateway, workspace, and
 sandbox ID for checking the resource with the OpenShell operator.
 
+If the controller process exits unexpectedly while forwarding is enabled,
+the next sandbox-targeted send starts a new one. Until then, guest
+messages and final reports wait in the guest. Run
+`hcom sandbox controller recover` to restart it without sending.
+`hcom sandbox controller status` shows whether it is alive.
+
 ## Committed source input
 
 An implicit source selects the current `HEAD` of a clean Git worktree. If
