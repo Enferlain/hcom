@@ -182,9 +182,10 @@ cleanup. The retained attempts record the gateway, workspace, and
 sandbox ID for checking the resource with the OpenShell operator.
 
 If the controller process exits unexpectedly while forwarding is enabled,
-the next sandbox-targeted send starts a new one. Until then, guest
-messages and final reports wait in the guest. Run
-`hcom sandbox controller recover` to restart it without sending.
+the next sandbox-targeted send starts a new one. A sandbox result wait
+(`hcom events --wait ... --result-from <worker>`) also restarts it, so a
+pending final report still arrives. Otherwise guest messages wait in the
+guest. Run `hcom sandbox controller recover` to restart it directly.
 `hcom sandbox controller status` shows whether it is alive.
 
 ## Committed source input

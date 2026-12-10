@@ -15,6 +15,10 @@ pub(super) fn require_ordinary_result_worker(db: &HcomDb, worker: &str) -> Resul
     Ok(())
 }
 
+/// How often a sandbox result wait makes sure enabled forwarding has a live
+/// controller.
+const FORWARDING_RECHECK: std::time::Duration = std::time::Duration::from_secs(15);
+
 pub(super) fn result_wait(
     db: &HcomDb,
     args: &EventsArgs,
@@ -43,7 +47,18 @@ pub(super) fn result_wait(
         },
     );
     let start = Instant::now();
+    // A crashed controller otherwise restarts only on the next sandbox send,
+    // leaving guest finals queued while this waits for one.
+    // Best effort: a disabled controller stays disabled.
+    let forwarding_store = crate::sandbox::store::Store::initialize(db).ok();
+    let mut forwarding_checked: Option<Instant> = None;
     loop {
+        if forwarding_checked.is_none_or(|at| at.elapsed() >= FORWARDING_RECHECK) {
+            forwarding_checked = Some(Instant::now());
+            if let Some(store) = &forwarding_store {
+                let _ = crate::sandbox::controller::forwarding_after_commit(store);
+            }
+        }
         let (outcome, detail, report, exit_code) = match wait
             .poll(db)
             .map_err(|error| error.to_string())?
@@ -80,7 +95,9 @@ pub(super) fn result_wait(
             state @ (ReportState::Pending | ReportState::ArtifactsPending(_)) => {
                 let remaining = Duration::from_secs(timeout).saturating_sub(start.elapsed());
                 if !remaining.is_zero() {
-                    listener.wait_tick(listener.bounded_recheck_duration(Some(remaining)));
+                    listener.wait_tick(
+                        listener.bounded_recheck_duration(Some(remaining.min(FORWARDING_RECHECK))),
+                    );
                     continue;
                 }
                 match state {

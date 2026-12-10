@@ -188,10 +188,13 @@ resolves the open request as missing on that report. The run above used
 this fix. Task 8.4 stays open because storage bounds were recorded rather
 than asserted.
 
-Three more behaviors stay within the specification but deserve follow-up:
+Three more behaviors stay within the specification and were filed for follow-up:
 
-- A killed controller restarts only on a host send into a sandbox or on
-  `controller recover` (`hcom-981.2`).
+- A killed controller restarted only on a host send into a sandbox or on
+  `controller recover` (`hcom-981.2`). A sandbox result wait now also
+  restarts it. A shortened replay killed the controller while a requester
+  waited and saw it restart within a second. The waiter returned the
+  workflow's final. [Restart replay](openshell-live-evidence/evidence84/controller-restart-replay.json)
 - Pacing exhaustion closes the route with backoff growing to minutes. The
   flood drained at about six messages per ten seconds against a budget of
   32 (`hcom-981.3`).

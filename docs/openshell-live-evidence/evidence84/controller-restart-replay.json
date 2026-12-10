@@ -1,0 +1,95 @@
+{
+  "attempt": "managed-omp-faults-a1kz33hp",
+  "scope": "Shortened 8.4 replay through the interrupted workflow",
+  "workflow": [
+    {
+      "stage": "runtime-stdin",
+      "bytes": 4194304
+    },
+    {
+      "stage": "cleanup",
+      "sandbox_id": "71fac7f7-ed85-4add-a710-2115b778525b",
+      "state_removed": true
+    },
+    {
+      "stage": "relay-enabled",
+      "broker_port": 42546
+    },
+    {
+      "stage": "terminal-closed",
+      "worker": "omp.5241f47f",
+      "sandbox_id": "1f55d30f-e785-4fc7-a450-89654bb20274",
+      "generation": "93106a0c-3962-418d-8693-17374e44e7fb",
+      "controller_pid": 1542288,
+      "controller_sid": 1542288,
+      "launch_session": 1540748
+    },
+    {
+      "stage": "startup-completed",
+      "request_event": 9
+    },
+    {
+      "stage": "controller-interrupted",
+      "killed_pid": 1542288,
+      "lazy_restart": true,
+      "new_pid": 1542904,
+      "seconds": 1.0
+    },
+    {
+      "stage": "interrupted-workflow-ready",
+      "request_event": 13,
+      "final_event": 15,
+      "guest_inbox_copies": 1,
+      "worker_messages_in_thread": 1
+    },
+    {
+      "stage": "cleanup",
+      "sandbox_id": "1f55d30f-e785-4fc7-a450-89654bb20274",
+      "state_removed": true
+    }
+  ],
+  "waiter": {
+    "data": {
+      "_sandbox": {
+        "artifacts": {
+          "base_commit": "5f7bd3153aedca83d5f0c3a1efd5eb6a7245aae0",
+          "repository_id": "f61d79e6478f2ca341c02ecff3fc1ca6f9952524a4a587df83cd9e0a0af45438",
+          "result_commit": "248d20bbbc7bc7991fc52c347bdaea293a395fd4",
+          "sha256": "3fbb877ffea12ec9dc541684ab566cdef0cec9d1b4d85ce70d0d55b323d7540e",
+          "state": "ready",
+          "transfer_id": "0e4081bbb42affe871d1189ac585370a0a2b925d3a35d438c3ba0eb70cdf7173"
+        },
+        "id": {
+          "origin": {
+            "generation": "93106a0c-3962-418d-8693-17374e44e7fb",
+            "incarnation": "5a84e2ad-9464-4857-9ed5-b291382a7596",
+            "worker": "omp.5241f47f"
+          },
+          "sequence": 2
+        },
+        "recipient_created_at": 1796909622.5910912,
+        "reported_artifact": {
+          "descriptor": {
+            "base_commit": "5f7bd3153aedca83d5f0c3a1efd5eb6a7245aae0",
+            "bytes": 499,
+            "result_commit": "248d20bbbc7bc7991fc52c347bdaea293a395fd4",
+            "sha256": "3fbb877ffea12ec9dc541684ab566cdef0cec9d1b4d85ce70d0d55b323d7540e"
+          },
+          "source": "worker_reported"
+        },
+        "result": "completed",
+        "team": "5241f47f7e0d49bd8daa828be564efff"
+      },
+      "from": "omp.5241f47f",
+      "intent": "inform",
+      "message": "Section 8.3 OMP fixture complete",
+      "reply_to_local": 13,
+      "text": "Section 8.3 OMP fixture complete",
+      "thread": "section84-interrupted-aa29afa8"
+    },
+    "id": 15,
+    "instance": "omp.5241f47f",
+    "ts": "2026-12-10T13:34:50",
+    "type": "message"
+  }
+}
