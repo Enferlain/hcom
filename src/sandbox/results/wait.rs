@@ -159,7 +159,9 @@ impl ReportWait {
         let Some(id) = final_event else {
             return Ok(if declined {
                 ReportState::AssignmentDeclined
-            } else if stopped {
+            } else if stopped
+                || crate::sandbox::receipts::guest_reported_stopped(db.conn(), &route)?
+            {
                 ReportState::Missing
             } else {
                 ReportState::Pending

@@ -9,7 +9,7 @@ use crate::sandbox::protocol::{
     validate_message_text,
 };
 use crate::sandbox::results::MissingReturnReservation;
-use crate::sandbox::store::{ForwardRoute, Store, UnavailableRecipient};
+use crate::sandbox::store::{ForwardRoute, Store, UnavailableRecipient, WorkerEnded};
 use crate::shared::time::now_epoch_i64;
 
 use super::{Inbound, LocalWorker};
@@ -444,14 +444,49 @@ impl<'a> GuestInbox<'a> {
     }
 
     pub(super) fn check_local_worker(&self, tx: &Transaction<'_>) -> Result<()> {
+        ensure!(
+            !self.local_worker_ended(tx)?,
+            "sandbox guest inbox worker is missing"
+        );
+        Ok(())
+    }
+
+    /// The host treats a reported stop as the end of any open request, so it
+    /// is reported only after every guest send on this route was settled.
+    /// A final sent just before exit is accepted first.
+    fn stopped_after_outbox(&self, tx: &Transaction<'_>) -> Result<Option<Activity>> {
+        let pending: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sandbox_outbox WHERE route = ? AND accepted = 0)",
+            [serde_json::to_string(self.binding)?],
+            |row| row.get(0),
+        )?;
+        Ok(Some(if pending {
+            Activity::Inactive
+        } else {
+            Activity::Stopped
+        }))
+    }
+
+    /// Whether this generation's launched worker has exited: its instance row
+    /// is gone after the guest started it. A row missing before launch stays
+    /// an error, so an early bridge never reports a worker that never ran.
+    pub(super) fn local_worker_ended(&self, tx: &Transaction<'_>) -> Result<bool> {
         let local: bool = tx.query_row(
             "SELECT EXISTS(SELECT 1 FROM instances WHERE name = ? AND created_at = ?
               AND COALESCE(origin_device_id, '') = '')",
             params![self.worker.name, self.worker.created_at],
             |row| row.get(0),
         )?;
-        ensure!(local, "sandbox guest inbox worker is missing");
-        Ok(())
+        if local {
+            return Ok(false);
+        }
+        let started = crate::sandbox::directory::guest_preparation(tx)?.is_some_and(|prepared| {
+            prepared.name == self.worker.name
+                && prepared.created_at == self.worker.created_at
+                && prepared.started_at.is_some()
+        });
+        ensure!(started, "sandbox guest inbox worker is missing");
+        Ok(true)
     }
 
     /// Retain verifiable conversation membership evidence in the import
@@ -519,7 +554,10 @@ impl Inbound for GuestInbox<'_> {
         tx: &Transaction<'_>,
         key: Option<&ObservationKey>,
     ) -> Result<(bool, Option<Activity>)> {
-        self.check_local_worker(tx)?;
+        if self.local_worker_ended(tx)? {
+            // The exited generation stays stopped; delivery is never observed.
+            return Ok((false, self.stopped_after_outbox(tx)?));
+        }
         let (status, context): (String, String) = tx.query_row(
             "SELECT status, COALESCE(status_context, '') FROM instances WHERE name = ? AND created_at = ?",
             params![self.worker.name, self.worker.created_at],
@@ -531,7 +569,7 @@ impl Inbound for GuestInbox<'_> {
             "blocked" => Some(Activity::Blocked),
             "inactive" if context.starts_with("failure:") => Some(Activity::Error),
             "inactive" => Some(Activity::Inactive),
-            "stopped" => Some(Activity::Stopped),
+            "stopped" => self.stopped_after_outbox(tx)?,
             "launching" => Some(Activity::Launching),
             "error" => Some(Activity::Error),
             _ => None,
@@ -592,12 +630,23 @@ impl Inbound for GuestInbox<'_> {
             !(message.payload.is_thread_expansion() && message.id.origin == self.binding.worker),
             "sandbox expansion cannot target its own sender"
         );
-        self.check_local_worker(tx)?;
+        let ended = self.local_worker_ended(tx)?;
+        if ended {
+            // Work and returns need a live worker; the host may record the
+            // decline. Ordinary mail is queued without a wake, as it would
+            // be for a stopped local agent.
+            ensure!(
+                !(message.payload.expects_result
+                    || message.payload.assigned_result
+                    || message.payload.result.is_some()),
+                WorkerEnded
+            );
+        }
         validate_message_text(&message.payload.text)?;
         self.retain_conversation(tx, message)?;
         let publication =
             self.inbox
-                .insert_single(tx, &self.binding.team, &self.worker.name, true, message)?;
+                .insert_single(tx, &self.binding.team, &self.worker.name, !ended, message)?;
         let event = publication.event_id;
         self.inbox.arm(publication);
         Ok(event)
@@ -612,7 +661,8 @@ impl Inbound for GuestInbox<'_> {
         tx: &Transaction<'_>,
         peers: Option<&[TeamPeer]>,
     ) -> Result<()> {
-        self.check_local_worker(tx)?;
+        // The enrollment stays valid after the worker exits.
+        self.local_worker_ended(tx)?;
         let changed = tx.execute(
             "INSERT INTO sandbox_guest_directory VALUES (1, ?1, ?2, ?3, ?4)
              ON CONFLICT(singleton) DO UPDATE SET peers = excluded.peers

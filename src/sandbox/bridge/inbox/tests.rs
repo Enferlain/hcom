@@ -4764,3 +4764,254 @@ fn guest_thread_only_dispatch_expands_to_current_members() {
         "stale and replacement members are excluded: {fanout}"
     );
 }
+
+#[test]
+fn exited_guest_worker_reports_stopped_declines_work_and_keeps_mail() {
+    let root = tempfile::tempdir().unwrap();
+    let host = HcomDb::open_at(&root.path().join("host.db")).unwrap();
+    let store = Store::initialize(&host).unwrap();
+    let team = store.create_team(None).unwrap();
+    let access = Access::Controller(team.external_controller.as_ref().unwrap());
+    let guest = GuestNode::new(
+        root.path(),
+        "guest.db",
+        &store,
+        &team.id,
+        access,
+        "worker",
+        1.0,
+    );
+    let binding = &guest.worker.binding;
+    let sender = Origin {
+        worker: "host".into(),
+        generation: "one".into(),
+        incarnation: uuid::Uuid::new_v4().to_string(),
+    };
+    let outcome = |message: &Message| guest.store().write(|tx| guest.inbox().insert(tx, message));
+
+    // Before the guest launches its worker, a missing row stays an error.
+    guest
+        .db
+        .conn()
+        .execute("DELETE FROM instances WHERE name = 'guest'", [])
+        .unwrap();
+    let missing = guest
+        .store()
+        .write(|tx| guest.inbox().observe(tx, None))
+        .unwrap_err();
+    assert!(
+        missing.to_string().contains("worker is missing"),
+        "{missing}"
+    );
+
+    // Another generation's launch does not end this worker.
+    guest
+        .db
+        .conn()
+        .execute(
+            "INSERT INTO sandbox_guest_preparation VALUES (1, 'guest', 9.0, 5)",
+            [],
+        )
+        .unwrap();
+    assert!(
+        guest
+            .store()
+            .write(|tx| guest.inbox().observe(tx, None))
+            .is_err()
+    );
+
+    // Launched, then exited, with a final still waiting for the host:
+    // the stop is held back until that send is settled.
+    guest
+        .db
+        .conn()
+        .execute(
+            "UPDATE sandbox_guest_preparation SET local_created_at = 1.0",
+            [],
+        )
+        .unwrap();
+    let route = serde_json::to_string(binding).unwrap();
+    guest
+        .db
+        .conn()
+        .execute(
+            "INSERT INTO sandbox_outbox (sequence, origin_worker, origin_generation, route, digest,
+                 message, event_id, wire_bytes, expires_at)
+             VALUES (1, ?1, ?2, ?3, zeroblob(32), '{}', 1, 1, 9223372036854775807)",
+            params![binding.worker.worker, binding.worker.generation, route],
+        )
+        .unwrap();
+    assert_eq!(
+        guest
+            .store()
+            .write(|tx| guest.inbox().observe(tx, None))
+            .unwrap(),
+        (false, Some(Activity::Inactive))
+    );
+    guest
+        .db
+        .conn()
+        .execute("UPDATE sandbox_outbox SET accepted = 1", [])
+        .unwrap();
+    assert_eq!(
+        guest
+            .store()
+            .write(|tx| guest.inbox().observe(tx, None))
+            .unwrap(),
+        (false, Some(Activity::Stopped))
+    );
+
+    let mut work = addressed(
+        message(sender.clone(), 1, &binding.worker.worker),
+        &binding.worker.generation,
+    );
+    work.payload.assigned_result = true;
+    work.payload.sender_routing_generation = Some("host-routing".into());
+    let work = Message::new(work.id, work.payload).unwrap();
+    assert!(
+        outcome(&work)
+            .unwrap_err()
+            .is::<crate::sandbox::store::WorkerEnded>()
+    );
+    let mut request = addressed(
+        message(sender.clone(), 2, &binding.worker.worker),
+        &binding.worker.generation,
+    );
+    request.payload.expects_result = true;
+    let request = Message::new(request.id, request.payload).unwrap();
+    assert!(
+        outcome(&request)
+            .unwrap_err()
+            .is::<crate::sandbox::store::WorkerEnded>()
+    );
+
+    // Ordinary mail waits in the inbox, as it would for a stopped local agent.
+    let mail = addressed(
+        message(sender, 3, &binding.worker.worker),
+        &binding.worker.generation,
+    );
+    let event_id = outcome(&mail).unwrap();
+    let stored = event(&guest.db, event_id);
+    assert_eq!(stored["text"], json!("hello"));
+    assert_eq!(stored["delivered_to"], json!([]));
+    assert_eq!(stored["queued_to"], json!(["guest"]));
+}
+
+#[test]
+fn guest_reported_worker_exit_resolves_the_open_request_as_missing() {
+    use crate::sandbox::{ReportState, ReportWait};
+
+    let root = tempfile::tempdir().unwrap();
+    let db = HcomDb::open_at(&root.path().join("host.db")).unwrap();
+    db.conn()
+        .execute(
+            "INSERT INTO instances (name, created_at) VALUES ('owner', 1)",
+            [],
+        )
+        .unwrap();
+    let identity = crate::identity::resolve_from_name(&db, "owner").unwrap();
+    let owner = HostIdentity::capture(&db, &identity).unwrap();
+    let host = Store::initialize(&db).unwrap();
+    let team = host.create_team(Some(&owner)).unwrap();
+    let guest = GuestNode::new(
+        root.path(),
+        "guest.db",
+        &host,
+        &team.id,
+        Access::Host(&owner),
+        "worker",
+        2.0,
+    );
+    let binding = &guest.worker.binding;
+    let cursor = db.get_last_event_id();
+    let target = format!("@{}", binding.worker.worker);
+    assert_eq!(
+        run_cmd_send(
+            &db,
+            "owner",
+            &[
+                "send", "--intent", "request", "--thread", "work", &target, "--", "do work"
+            ],
+        ),
+        0
+    );
+    let wait = ReportWait::resolve(&db, &binding.worker.worker, "work", cursor, Some(&identity))
+        .unwrap()
+        .unwrap();
+    let attached = host.attach_bridge(binding, 3).unwrap();
+    attached
+        .record_bridge_observation(binding, 3, None, false, Some(Activity::Listening))
+        .unwrap();
+    assert!(matches!(wait.poll(&db).unwrap(), ReportState::Pending));
+    attached
+        .record_bridge_observation(binding, 3, None, false, Some(Activity::Stopped))
+        .unwrap();
+    assert!(matches!(wait.poll(&db).unwrap(), ReportState::Missing));
+}
+
+#[test]
+fn exited_guest_worker_declines_a_new_assignment_over_the_bridge() {
+    use crate::sandbox::{ReportState, ReportWait};
+
+    let root = tempfile::tempdir().unwrap();
+    let db = HcomDb::open_at(&root.path().join("host.db")).unwrap();
+    db.conn()
+        .execute(
+            "INSERT INTO instances (name, created_at) VALUES ('owner', 1)",
+            [],
+        )
+        .unwrap();
+    let identity = crate::identity::resolve_from_name(&db, "owner").unwrap();
+    let owner = HostIdentity::capture(&db, &identity).unwrap();
+    let host = Store::initialize(&db).unwrap();
+    let team = host.create_team(Some(&owner)).unwrap();
+    let guest = GuestNode::new(
+        root.path(),
+        "guest.db",
+        &host,
+        &team.id,
+        Access::Host(&owner),
+        "worker",
+        2.0,
+    );
+    let binding = &guest.worker.binding;
+    guest
+        .db
+        .conn()
+        .execute_batch(
+            "DELETE FROM instances WHERE name = 'guest';
+             INSERT INTO sandbox_guest_preparation VALUES (1, 'guest', 2.0, 5);",
+        )
+        .unwrap();
+    let cursor = db.get_last_event_id();
+    let target = format!("@{}", binding.worker.worker);
+    assert_eq!(
+        run_cmd_send(
+            &db,
+            "owner",
+            &[
+                "send", "--intent", "request", "--thread", "work", &target, "--", "do work"
+            ],
+        ),
+        0
+    );
+    let wait = ReportWait::resolve(&db, &binding.worker.worker, "work", cursor, Some(&identity))
+        .unwrap()
+        .unwrap();
+    let mut inbox = HostInbox::new(&db, &host, binding);
+    bridge_step(&host, &guest, 2, &mut inbox, false, true);
+    assert!(matches!(
+        wait.poll(&db).unwrap(),
+        ReportState::AssignmentDeclined
+    ));
+    let guest_messages: i64 = guest
+        .db
+        .conn()
+        .query_row(
+            "SELECT COUNT(*) FROM events WHERE type = 'message'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(guest_messages, 0);
+}

@@ -117,5 +117,22 @@
         "state_removed": true
       }
     ]
+  },
+  {
+    "attempt": "managed-omp-faults-e99cfx1t",
+    "last_stage": "faults-complete",
+    "observation": "Full pass before the worker-exit fix. The killed worker's request reported deadline until an operator ran hcom sandbox stop, then missing_result (hcom-981.5).",
+    "confirmed_cleanup": [
+      {
+        "stage": "cleanup",
+        "sandbox_id": "241b9d29-6196-495f-8873-60ae4479cfdb",
+        "state_removed": true
+      },
+      {
+        "stage": "cleanup",
+        "sandbox_id": "ef433b99-d9b2-4b82-a0e9-d5412d5a9a1c",
+        "state_removed": true
+      }
+    ]
   }
 ]

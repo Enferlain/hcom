@@ -66,7 +66,7 @@ pub(super) fn result_wait(
             ReportState::Missing => (
                 "missing_result",
                 Some(
-                    "sandbox stopped without a durable final report; guest transcript recovery is unavailable",
+                    "sandbox worker stopped without a durable final report; guest transcript recovery is unavailable",
                 ),
                 None,
                 crate::core::result_wait::RESULT_UNAVAILABLE_EXIT,

@@ -236,6 +236,20 @@ impl Store<'_> {
     }
 }
 
+/// Whether the guest last reported this route's launched worker as exited.
+/// It is the guest's claim. It marks the request as lacking a result and never
+/// establishes that any work completed.
+pub(super) fn guest_reported_stopped(conn: &Connection, route: &str) -> Result<bool> {
+    if !has_table(conn, "sandbox_bridge_activity")? {
+        return Ok(false);
+    }
+    Ok(conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sandbox_bridge_activity WHERE route = ? AND activity = ?)",
+        params![route, Activity::Stopped.as_str()],
+        |row| row.get(0),
+    )?)
+}
+
 pub(super) fn bridge_activity(conn: &Connection, route: &str, now: i64) -> Result<Value> {
     if has_table(conn, "sandbox_bridge_activity")? {
         let row = conn

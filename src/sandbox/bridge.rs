@@ -551,7 +551,8 @@ pub(crate) fn guest_main(args: &[String]) -> Result<()> {
     if let Some(local_worker) = &manifest.local_worker {
         let inbox = inbox::GuestInbox::new(&db, &manifest.binding, local_worker)?;
         if let Some(key) = &manifest.startup_key {
-            store.write(|tx| inbox.check_local_worker(tx))?;
+            // An exited worker still answers, so the host can observe it stopped.
+            store.write(|tx| inbox.local_worker_ended(tx))?;
             proof::answer(&mut input, &mut output, key, &manifest.binding, epoch)?;
         }
         return drive_guest(&mut input, &mut output, &mut peer, inbox);

@@ -140,14 +140,14 @@ through hcom and the guest-side faults through `openshell sandbox exec`.
   request, and the artifact was collected.
 - **Sustained reverse output and slow reader.** The guest sent fourteen
   180 KiB messages to the host. The controller was stopped with SIGSTOP for
-  20 seconds and the count held at 3. After SIGCONT it was killed mid-stream
+  20 seconds and the count held at 4. After SIGCONT it was killed mid-stream
   and recovered. Each message arrived exactly once.
 - **Input rotation.** Fourteen 180 KiB host messages reached the live
   worker's guest inbox exactly once. The bridge epoch moved from 18 to 19.
-- **Valid-frame flooding.** Of 300 small guest messages, 283 were queued and
-  17 failed immediately with `sandbox pending queue quota exhausted`. The host
+- **Valid-frame flooding.** Of 300 small guest messages, 284 were queued and
+  16 failed immediately with `sandbox pending queue quota exhausted`. The host
   admitted them under pacing over 420 seconds, with no duplicates. Host
-  sandbox usage ended at 303 messages and 6.0 MB, against a run budget of
+  sandbox usage ended at 304 messages and 6.0 MB, against a run budget of
   2,000 messages and 32 MiB. The host database grew to 14 MB over the whole
   run. These values were recorded, not asserted against a storage bound.
   Guest-side storage was not measured.
@@ -164,9 +164,10 @@ through hcom and the guest-side faults through `openshell sandbox exec`.
   recorded as final 19. Collection failed, the result wait reported
   `artifacts_failed`, and the host checkout was unchanged.
 - **Worker termination before result.** After the guest OMP process was
-  killed, the worker became `inactive`. The request stayed pending, reporting
-  `deadline` to a zero-second wait. Only after `hcom sandbox stop` did it
-  report `missing_result`.
+  killed, the guest bridge kept answering and reported the worker `stopped`.
+  The open request reported `missing_result` without an operator stop. Mail
+  sent afterwards was accepted into the guest inbox with delivery `unknown`.
+  `hcom sandbox stop` left the outcome unchanged.
 - **Relay coexistence.** A second hcom state joined the relay group. It
   imported the host's local control message and its two local identities.
   None of the sandbox messages, worker names, sandbox names or generation IDs
@@ -177,10 +178,15 @@ VMs were absent after cleanup.
 [Preservation](openshell-live-evidence/evidence84/preservation.json) and
 [workflow](openshell-live-evidence/evidence84/workflow.json)
 
-The run exposed one specification gap. The *Worker stops before submitting
-its report* scenario requires missing result once the worker generation
-terminates. Here that required an operator stop (`hcom-981.5`). Task 8.4
-stays open for that and for an asserted storage bound.
+An earlier full run exposed a specification gap. A killed guest agent left
+its request pending until an operator stopped the sandbox, because the guest
+bridge refused to start without the worker's instance row (`hcom-981.5`).
+The guest now answers for an exited worker. It reports `stopped` once its
+outbox has no unsettled sends, so a final sent just before exit is accepted
+first. It declines new assignments and keeps ordinary mail. The host
+resolves the open request as missing on that report. The run above used
+this fix. Task 8.4 stays open because storage bounds were recorded rather
+than asserted.
 
 Three more behaviors stay within the specification but deserve follow-up:
 

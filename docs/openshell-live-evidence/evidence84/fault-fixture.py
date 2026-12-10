@@ -135,7 +135,7 @@ runtime = {json.dumps(str(runtime))}
 image = "{image}"
 policy = {json.dumps(str(policy))}
 providers = ["strata-test"]
-provider_route = {{ provider_type = "fixture-strata-omp", binary = "/usr/local/bin/omp", host = "host.openshell.internal", port = 40900 }}
+provider_route = {{ provider_type = "fixture-strata-omp", binary = "/usr/local/bin/omp", host = "host.openshell.internal", port = 41236 }}
 guest_tool = "omp"
 guest_args = ["--model", "strata/qwen4-35b-a3b-gsq-rco-iq3_xxs", "--thinking", "off", "--no-title"]
 source = "committed-only"
@@ -148,7 +148,7 @@ guest_env = {{ LANG = "C.UTF-8", TZ = "UTC" }}
 
     # ---- Section 8.4: complete workflow under faults (spliced after common setup) ----
     import signal, uuid
-    PROVIDER_PORT = 40900
+    PROVIDER_PORT = 41236
     run_id = uuid.uuid4().hex[:8]
     probes = {}
 
@@ -572,13 +572,22 @@ guest_env = {{ LANG = "C.UTF-8", TZ = "UTC" }}
             sample = host_json("list", worker, "--json")
             return sample if sample.get("status") not in ("active", "listening") else None
         after_kill = until("worker termination observed", stopped, 180)
-        time.sleep(10)
-        report3 = host(*wait_args(thread3, cursor3), check=False)
+        def missing():
+            out = host(*wait_args(thread3, cursor3), check=False)
+            return out if '"missing_result"' in out.stdout else None
+        report3 = until("missing_result without an operator stop", missing, 300)
         with host_db() as db:
             row3 = db.execute("SELECT final_event, outcome FROM sandbox_result_requests WHERE thread=?",
                               (thread3,)).fetchone()
         assert row3 is not None and row3[0] is None, row3
-        assert '"completed"' not in report3.stdout, report3.stdout
+        late_mark = f"LATE-{run_id}"
+        late = host_json("send", f"@{worker}", "--name", requester, "--json", "--", late_mark)
+        def late_receipt():
+            receipt = host_json("sandbox", "receipt", str(late["event_id"]))
+            return receipt if receipt["routes"][0]["transport"] == "accepted" else None
+        late_receipt = until("mail to an exited worker is accepted", late_receipt, 240)
+        save("mail_after_exit", late_receipt)
+        assert late_receipt["routes"][0]["agent_delivery"] != "observed", late_receipt
         save("worker_termination", dict(request_event=req3["event_id"], killed=killed,
             status=after_kill.get("status"), status_context=after_kill.get("status_context"),
             openshell=after_kill.get("openshell"), wait_rc=report3.returncode, wait=report3.stdout[-1500:],

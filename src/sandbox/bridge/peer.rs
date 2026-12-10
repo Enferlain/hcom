@@ -11,7 +11,7 @@ use crate::sandbox::protocol::{
     TeamPeer, VERSION, write_frame,
 };
 use crate::sandbox::results::{InvalidFinal, MissingReturnReservation};
-use crate::sandbox::store::{Import, Store};
+use crate::sandbox::store::{Import, Store, WorkerEnded};
 use crate::shared::time::now_epoch_i64;
 
 use super::Inbound;
@@ -568,7 +568,8 @@ impl<'store, 'db> Peer<'store, 'db> {
                                     .is_some_and(QuotaExceeded::is_history)
                                 || (message.payload.result.is_some()
                                     && (error.is::<MissingReturnReservation>()
-                                        || error.is::<InvalidFinal>()))) =>
+                                        || error.is::<InvalidFinal>()))
+                                || error.is::<WorkerEnded>()) =>
                     {
                         Import::Rejected
                     }

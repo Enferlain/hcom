@@ -1,14 +1,14 @@
 {
   "host": {
     "before": {
-      "head": "b2da3afabb7075a4189fe282d77aa90a98d496e2",
-      "status": "",
-      "index_sha256": "a6f6de8a683ad8e3bab521087c49786359db14f946e24f364e26ca485d2adb7a"
+      "head": "3973a6089d5dd7d5ca6943f7e03e012d97cf28f0",
+      "status": " M src/commands/events/sandbox_adapter.rs\n M src/sandbox/bridge.rs\n M src/sandbox/bridge/inbox.rs\n M src/sandbox/bridge/inbox/tests.rs\n M src/sandbox/bridge/peer.rs\n M src/sandbox/receipts.rs\n M src/sandbox/results/wait.rs\n M src/sandbox/store.rs\n",
+      "index_sha256": "c987e131fe31fe77b119cf1b002291d4e93d32d48216a26fae8f0a515bbb6ce5"
     },
     "after": {
-      "head": "b2da3afabb7075a4189fe282d77aa90a98d496e2",
-      "status": "",
-      "index_sha256": "a6f6de8a683ad8e3bab521087c49786359db14f946e24f364e26ca485d2adb7a"
+      "head": "3973a6089d5dd7d5ca6943f7e03e012d97cf28f0",
+      "status": " M src/commands/events/sandbox_adapter.rs\n M src/sandbox/bridge.rs\n M src/sandbox/bridge/inbox.rs\n M src/sandbox/bridge/inbox/tests.rs\n M src/sandbox/bridge/peer.rs\n M src/sandbox/receipts.rs\n M src/sandbox/results/wait.rs\n M src/sandbox/store.rs\n",
+      "index_sha256": "c987e131fe31fe77b119cf1b002291d4e93d32d48216a26fae8f0a515bbb6ce5"
     }
   },
   "fixture": {

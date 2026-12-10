@@ -127,6 +127,12 @@ pub enum Import {
 #[error("{0}")]
 pub(super) struct UnavailableRecipient(pub &'static str);
 
+/// The guest's launched worker generation has exited, so it cannot take an
+/// assignment or return a final report.
+#[derive(Debug, thiserror::Error)]
+#[error("sandbox guest worker has ended")]
+pub(super) struct WorkerEnded;
+
 impl<'db> Store<'db> {
     /// Called by opted-in sandbox participation, outside upstream migrations.
     pub fn initialize(db: &'db HcomDb) -> Result<Self> {
