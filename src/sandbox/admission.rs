@@ -3,6 +3,8 @@ use rusqlite::{OptionalExtension, Transaction, params};
 
 use super::protocol::Binding;
 
+const PACING_SCOPE: &str = "guest pacing";
+
 #[derive(Debug, thiserror::Error)]
 #[error("sandbox {scope} quota exhausted")]
 pub(super) struct QuotaExceeded {
@@ -12,6 +14,18 @@ pub(super) struct QuotaExceeded {
 impl QuotaExceeded {
     pub(super) fn is_history(&self) -> bool {
         matches!(self.scope, "run" | "team" | "host")
+    }
+
+    #[cfg(test)]
+    pub(super) fn pacing() -> Self {
+        Self {
+            scope: PACING_SCOPE,
+        }
+    }
+
+    /// The guest's fixed pacing window, which reopens on its own.
+    pub(super) fn is_pacing(&self) -> bool {
+        self.scope == PACING_SCOPE
     }
 }
 
@@ -154,7 +168,7 @@ impl Limits {
         } else {
             (start, used)
         };
-        let charged = self.pace.charge(used, bytes, "guest pacing")?;
+        let charged = self.pace.charge(used, bytes, PACING_SCOPE)?;
         tx.execute(
             "INSERT INTO sandbox_pacing VALUES (?, ?, ?, ?)
              ON CONFLICT (run_key) DO UPDATE SET started_at = excluded.started_at,

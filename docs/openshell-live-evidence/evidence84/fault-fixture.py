@@ -135,7 +135,7 @@ runtime = {json.dumps(str(runtime))}
 image = "{image}"
 policy = {json.dumps(str(policy))}
 providers = ["strata-test"]
-provider_route = {{ provider_type = "fixture-strata-omp", binary = "/usr/local/bin/omp", host = "host.openshell.internal", port = 41236 }}
+provider_route = {{ provider_type = "fixture-strata-omp", binary = "/usr/local/bin/omp", host = "host.openshell.internal", port = 42194 }}
 guest_tool = "omp"
 guest_args = ["--model", "strata/qwen4-35b-a3b-gsq-rco-iq3_xxs", "--thinking", "off", "--no-title"]
 source = "committed-only"
@@ -148,7 +148,7 @@ guest_env = {{ LANG = "C.UTF-8", TZ = "UTC" }}
 
     # ---- Section 8.4: complete workflow under faults (spliced after common setup) ----
     import signal, uuid
-    PROVIDER_PORT = 41236
+    PROVIDER_PORT = 42194
     run_id = uuid.uuid4().hex[:8]
     probes = {}
 
@@ -309,6 +309,10 @@ guest_env = {{ LANG = "C.UTF-8", TZ = "UTC" }}
         os.kill(owner, signal.SIGKILL)
         killed_at = time.monotonic()
         until("controller death observed", lambda: not controller()["alive"], 20)
+        # A requester waiting on the result restarts enabled forwarding.
+        waiter = subprocess.Popen([binary, "events", "--wait", "600", "--name", requester,
+            "--thread", thread, "--after-id", cursor, "--result-from", worker],
+            env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         lazy = None
         deadline = time.monotonic() + 30
         while time.monotonic() < deadline:
@@ -317,8 +321,7 @@ guest_env = {{ LANG = "C.UTF-8", TZ = "UTC" }}
                 lazy = status
                 break
             time.sleep(1)
-        if lazy is None:
-            host("sandbox", "controller", "recover")
+        assert lazy is not None, "waiting on the result did not restart the controller"
         recovered = controller()
         assert recovered["alive"] and recovered["owner"]["pid"] != owner, recovered
         record("controller-interrupted", killed_pid=owner, lazy_restart=lazy is not None,
@@ -333,6 +336,9 @@ guest_env = {{ LANG = "C.UTF-8", TZ = "UTC" }}
         artifact = host_json("sandbox", "artifact", "collect", str(final_event), str(base.resolve()))
         report = host_json(*wait_args(thread, cursor))
         assert report["id"] == final_event and report["data"]["reply_to_local"] == request["event_id"], report
+        waited, _ = waiter.communicate(timeout=120)
+        (evidence / "interrupted-waiter.json").write_text(waited)
+        assert waiter.returncode == 0 and json.loads(waited)["id"] == final_event, waited[-800:]
         with host_db() as db:
             finals = db.execute("SELECT COUNT(*) FROM events WHERE type='message' AND "
                 "json_extract(data,'$.thread')=? AND json_extract(data,'$.from')=?",
@@ -345,6 +351,8 @@ guest_env = {{ LANG = "C.UTF-8", TZ = "UTC" }}
         record("interrupted-workflow-ready", request_event=request["event_id"], final_event=final_event,
                guest_inbox_copies=guest_requests, worker_messages_in_thread=finals)
         (evidence / "interrupted-report.json").write_text(json.dumps(report, indent=2) + "\n")
+        if os.environ.get("HCOM_FAULTS_STOP_AFTER_INTERRUPT"):
+            raise SystemExit(0)
         until("worker idle after workflow", idle, 180)
 
         # -- artifact failure: a final whose descriptor does not match its bundle --

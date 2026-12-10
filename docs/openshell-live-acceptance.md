@@ -125,6 +125,7 @@ On December 10, one managed OMP 18.12.6 worker on the local Strata model
 ran the complete workflow under faults on the patched OpenShell 0.1.11 VM.
 A local MQTT relay ran alongside it. The fixture drove the agent workflow
 through hcom and the guest-side faults through `openshell sandbox exec`.
+The run used the three fixes described below.
 [Fault fixture](openshell-live-evidence/evidence84/fault-fixture.py) and
 [results](openshell-live-evidence/evidence84/faults.json)
 
@@ -134,23 +135,24 @@ through hcom and the guest-side faults through `openshell sandbox exec`.
   had already exited, so this shows the controller outlives the launching
   terminal. It does not test a hang-up while a launch is in progress.
 - **Bridge interruption.** The controller was killed with SIGKILL right after
-  an artifact request was sent. No restart happened within 30 seconds, and
-  `hcom sandbox controller recover` started a new owner. Request 13 then
-  resolved to exactly one final 14. The guest inbox held one copy of the
-  request, and the artifact was collected.
+  an artifact request was sent. The requester's result wait restarted it
+  within a second. Request 13 resolved to exactly one final 15, which the
+  waiter returned. The guest inbox held one copy of the request, and the
+  artifact was collected.
 - **Sustained reverse output and slow reader.** The guest sent fourteen
   180 KiB messages to the host. The controller was stopped with SIGSTOP for
-  20 seconds and the count held at 4. After SIGCONT it was killed mid-stream
+  20 seconds and the count held at 1. After SIGCONT it was killed mid-stream
   and recovered. Each message arrived exactly once.
 - **Input rotation.** Fourteen 180 KiB host messages reached the live
-  worker's guest inbox exactly once. The bridge epoch moved from 18 to 19.
-- **Valid-frame flooding.** Of 300 small guest messages, 284 were queued and
-  16 failed immediately with `sandbox pending queue quota exhausted`. The host
-  admitted them under pacing over 420 seconds, with no duplicates. Host
-  sandbox usage ended at 304 messages and 6.0 MB, against a run budget of
-  2,000 messages and 32 MiB. The host database grew to 14 MB over the whole
-  run. These values were recorded, not asserted against a storage bound.
-  Guest-side storage was not measured.
+  worker's guest inbox exactly once. The bridge epoch moved from 16 to 17.
+- **Valid-frame flooding.** The guest sent 300 small messages over 21
+  seconds, and all were queued. The host had admitted 88 when the last send
+  finished and all 300 within another 80 seconds, with no duplicates. In an earlier run, before the pacing retry change, the
+  pending quota rejected 16 sends with `sandbox pending queue quota
+  exhausted`. Host sandbox usage ended at 320 messages and 6.1 MB, against a
+  run budget of 2,000 messages and 32 MiB. The host database grew to 14 MB
+  over the whole run. These values were recorded, not asserted against a
+  storage bound. Guest-side storage was not measured.
 - **Denied access and host control.** Guest connections to Strata directly, to
   the provider relay from an unapproved executable, to 1.1.1.1:443 and to the
   WSL resolver all failed with `PermissionError`. The host home was absent.
@@ -161,7 +163,7 @@ through hcom and the guest-side faults through `openshell sandbox exec`.
 - **Artifact failure.** A final naming a base other than the launch snapshot
   was rejected at admission. The rejection shows only as `rejected` in the
   guest outbox. A final with the right base and a mismatched bundle was
-  recorded as final 19. Collection failed, the result wait reported
+  recorded as final 20. Collection failed, the result wait reported
   `artifacts_failed`, and the host checkout was unchanged.
 - **Worker termination before result.** After the guest OMP process was
   killed, the guest bridge kept answering and reported the worker `stopped`.
@@ -178,28 +180,29 @@ VMs were absent after cleanup.
 [Preservation](openshell-live-evidence/evidence84/preservation.json) and
 [workflow](openshell-live-evidence/evidence84/workflow.json)
 
-An earlier full run exposed a specification gap. A killed guest agent left
-its request pending until an operator stopped the sandbox, because the guest
-bridge refused to start without the worker's instance row (`hcom-981.5`).
-The guest now answers for an exited worker. It reports `stopped` once its
-outbox has no unsettled sends, so a final sent just before exit is accepted
-first. It declines new assignments and keeps ordinary mail. The host
-resolves the open request as missing on that report. The run above used
-this fix. Task 8.4 stays open because storage bounds were recorded rather
+Earlier full runs led to three fixes, each verified by the run above:
+
+- **Exited guest worker (`hcom-981.5`, a specification gap).** A killed
+  guest agent left its request pending until an operator stopped the
+  sandbox, because the guest bridge refused to start without the worker's
+  instance row. The guest now answers for an exited worker. It reports
+  `stopped` once its outbox has no unsettled sends, so a final sent just
+  before exit is accepted first. It declines new assignments and keeps
+  ordinary mail. The host resolves the open request as missing on that
+  report.
+- **Controller restart (`hcom-981.2`).** A killed controller restarted only
+  on a host send into a sandbox or on `controller recover`. A sandbox result
+  wait now also restarts it. [Restart replay](openshell-live-evidence/evidence84/controller-restart-replay.json)
+- **Pacing backoff (`hcom-981.3`).** Each pacing exhaustion closed the route
+  and grew its reconnect backoff to a minute. A flood drained at about six
+  messages per ten seconds, and a valid final waited minutes behind it. A
+  pacing failure now retries when the ten-second window reopens, without
+  growing the backoff.
+
+Host-rejected finals are still not reported to the worker or the requester
+(`hcom-981.4`). That is within the specification and is filed for
+follow-up. Task 8.4 stays open because storage bounds were recorded rather
 than asserted.
-
-Three more behaviors stay within the specification and were filed for follow-up:
-
-- A killed controller restarted only on a host send into a sandbox or on
-  `controller recover` (`hcom-981.2`). A sandbox result wait now also
-  restarts it. A shortened replay killed the controller while a requester
-  waited and saw it restart within a second. The waiter returned the
-  workflow's final. [Restart replay](openshell-live-evidence/evidence84/controller-restart-replay.json)
-- Pacing exhaustion closes the route with backoff growing to minutes. The
-  flood drained at about six messages per ten seconds against a budget of
-  32 (`hcom-981.3`).
-- Host-rejected finals are not reported to the worker or the requester
-  (`hcom-981.4`).
 
 [Earlier attempts](openshell-live-evidence/evidence84/earlier-attempts.json)
 record how each was found. The `relay` entry in the results searched

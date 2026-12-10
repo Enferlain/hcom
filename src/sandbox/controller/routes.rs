@@ -20,6 +20,8 @@ use super::{Owner, Store};
 
 const RETRY: Duration = Duration::from_secs(2);
 const MAX_RETRY: Duration = Duration::from_secs(60);
+/// One default guest pacing window (`Limits::pace_seconds`).
+const PACING_RETRY: Duration = Duration::from_secs(10);
 // Leave time for the controller to release its lock before stop's five-second wait.
 const DRAIN: Duration = Duration::from_secs(4);
 pub(super) const STEP: Duration = Duration::from_millis(5);
@@ -920,13 +922,23 @@ fn start_probe(
 }
 
 fn failed(retry: &mut BTreeMap<String, Retry>, generation: &str, error: anyhow::Error) {
-    let delay = retry
-        .get(generation)
-        .map_or(RETRY, |retry| (retry.delay * 2).min(MAX_RETRY));
+    // Pacing closes a working connection until its window reopens. Retry then,
+    // without growing the backoff that guards against inadmissible traffic.
+    let paced = error
+        .downcast_ref::<QuotaExceeded>()
+        .is_some_and(QuotaExceeded::is_pacing);
+    let (wait, delay) = if paced {
+        (PACING_RETRY, RETRY)
+    } else {
+        let delay = retry
+            .get(generation)
+            .map_or(RETRY, |retry| (retry.delay * 2).min(MAX_RETRY));
+        (delay, delay)
+    };
     retry.insert(
         generation.into(),
         Retry {
-            until: Instant::now() + delay,
+            until: Instant::now() + wait,
             delay,
         },
     );
@@ -943,6 +955,26 @@ mod tests {
     use crate::sandbox::controller::RunState;
     use crate::sandbox::directory::{Access, Placement};
     use crate::sandbox::openshell::{Fingerprint, VmAllocation};
+
+    #[test]
+    fn pacing_failures_retry_after_the_window_without_growing_the_backoff() {
+        let mut retry = BTreeMap::new();
+        let paced = || anyhow::Error::from(QuotaExceeded::pacing()).context("route");
+        for _ in 0..4 {
+            let before = Instant::now();
+            failed(&mut retry, "g", paced());
+            let entry = &retry["g"];
+            assert_eq!(entry.delay, RETRY);
+            assert!(entry.until >= before + PACING_RETRY);
+            assert!(entry.until <= Instant::now() + PACING_RETRY);
+        }
+        failed(&mut retry, "g", anyhow::anyhow!("exec failed"));
+        assert_eq!(retry["g"].delay, RETRY * 2);
+        failed(&mut retry, "g", anyhow::anyhow!("exec failed"));
+        assert_eq!(retry["g"].delay, RETRY * 4);
+        failed(&mut retry, "g", paced());
+        assert_eq!(retry["g"].delay, RETRY);
+    }
 
     #[test]
     fn eligible_probes_continue_after_the_last_attempt_even_if_earlier_retries_are_due() {

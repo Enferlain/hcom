@@ -134,5 +134,22 @@
         "state_removed": true
       }
     ]
+  },
+  {
+    "attempt": "managed-omp-faults-_gh5uzpv",
+    "last_stage": "faults-complete",
+    "observation": "Full pass with the worker-exit fix and before the pacing retry change. Of the 300-message flood, 284 were queued and 16 failed immediately with the pending queue quota. The host admitted them over 420 s, with route backoff growing to 60 s (hcom-981.3). The controller kill still needed controller recover.",
+    "confirmed_cleanup": [
+      {
+        "stage": "cleanup",
+        "sandbox_id": "2ff5d1c2-b789-42b9-8423-d84bb116c4b5",
+        "state_removed": true
+      },
+      {
+        "stage": "cleanup",
+        "sandbox_id": "5ced5cd2-f117-4aa5-ba2f-263e393cfa54",
+        "state_removed": true
+      }
+    ]
   }
 ]
