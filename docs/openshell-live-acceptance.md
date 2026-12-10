@@ -207,9 +207,11 @@ Earlier full runs led to three fixes, each verified by the run above:
   pacing failure now retries when the ten-second window reopens, without
   growing the backoff.
 
-Host-rejected finals are still not reported to the worker or the requester
-(`hcom-981.4`). That is within the specification and is filed for
-follow-up.
+Host-rejected finals used to show only as `rejected` in the guest outbox
+(`hcom-981.4`). After this run, the guest posts a system notice to its
+worker once per rejected final, and the host logs `final.rejected` with the
+reason. Bridge tests cover both rejection cases. The requester's request
+stays pending, as the specification allows.
 
 [Earlier attempts](openshell-live-evidence/evidence84/earlier-attempts.json)
 record how each was found. Earlier complete runs were superseded because

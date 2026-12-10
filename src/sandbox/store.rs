@@ -642,7 +642,86 @@ impl<'db> Store<'db> {
             message.origin == route.worker,
             "sandbox rejection sender mismatch"
         );
-        self.settle(route, message, digest, now, true)
+        let already: bool = self.db.conn().query_row(
+            "SELECT EXISTS(SELECT 1 FROM sandbox_outbox
+             WHERE origin_worker = ? AND origin_generation = ? AND sequence = ? AND rejected = 1)",
+            params![
+                message.origin.worker,
+                message.origin.generation,
+                message.sequence
+            ],
+            |row| row.get(0),
+        )?;
+        self.settle(route, message, digest, now, true)?;
+        // Best effort, once per rejection: the outbox already records it.
+        if already {
+            return Ok(());
+        }
+        if let Err(error) = self.notify_rejected_final(route, message) {
+            crate::log::log_warn("sandbox", "final.reject_notice", &format!("{error:#}"));
+        }
+        Ok(())
+    }
+
+    /// Tell the guest worker that the host refused one of its final reports.
+    /// Otherwise the refusal shows only in the outbox, and the worker cannot
+    /// tell it from a final still on its way.
+    fn notify_rejected_final(&self, route: &Binding, message: &MessageId) -> Result<()> {
+        let conn = self.db.conn();
+        let directory: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'sandbox_guest_directory')",
+            [],
+            |row| row.get(0),
+        )?;
+        if !directory {
+            return Ok(());
+        }
+        let route_key = serde_json::to_string(route)?;
+        let Some(local) = conn
+            .query_row(
+                "SELECT local_name FROM sandbox_guest_directory WHERE singleton = 1 AND binding = ?",
+                [&route_key],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()?
+        else {
+            return Ok(());
+        };
+        let Some(saved) = conn
+            .query_row(
+                "SELECT message FROM sandbox_outbox
+                 WHERE origin_worker = ? AND origin_generation = ? AND sequence = ?
+                   AND route = ? AND rejected = 1",
+                params![
+                    message.origin.worker,
+                    message.origin.generation,
+                    message.sequence,
+                    route_key
+                ],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()?
+        else {
+            return Ok(());
+        };
+        let saved: Message = serde_json::from_str(&saved)?;
+        if saved.payload.result.is_none() {
+            return Ok(());
+        }
+        let thread = saved
+            .payload
+            .thread
+            .as_deref()
+            .map_or(String::new(), |thread| format!(" in thread {thread}"));
+        self.db.send_system_message(
+            "hcom",
+            &format!(
+                "@{local} The host rejected your final report{thread}. It does not count \
+                 as the request's result. Check its artifact descriptor and send a \
+                 corrected final report."
+            ),
+        )?;
+        Ok(())
     }
 
     #[cfg(unix)]
@@ -901,6 +980,13 @@ impl<'db> Store<'db> {
                         tx.execute_batch(
                             "ROLLBACK TO sandbox_inbound_event; RELEASE sandbox_inbound_event",
                         )?;
+                        if final_report {
+                            crate::log::log_warn(
+                                "sandbox",
+                                "final.rejected",
+                                &format!("{}: {error:#}", binding.worker.worker),
+                            );
+                        }
                         // A final rejection carries only a receipt. Return it
                         // even at the pacing limit so it cannot block the queue.
                         match self.limits.pace_guest(tx, binding, wire_bytes, now) {

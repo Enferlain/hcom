@@ -2217,6 +2217,19 @@ fn exercise_required_artifacts(repository_id: Option<&str>) {
             args.extend(["--", "report"]);
             assert_eq!(run_cmd_send(&guest.db, "guest", &args), 0);
         };
+        let rejection_notices = || -> i64 {
+            guest
+                .db
+                .conn()
+                .query_row(
+                    "SELECT COUNT(*) FROM events WHERE type = 'message'
+                     AND json_extract(data, '$.from') = 'hcom'
+                     AND json_extract(data, '$.text') LIKE '@guest The host rejected your final report%'",
+                    [],
+                    |row| row.get(0),
+                )
+                .unwrap()
+        };
         let mut epoch = step + 1;
         if policy == "none" {
             submit(Some(&claim));
@@ -2226,17 +2239,24 @@ fn exercise_required_artifacts(repository_id: Option<&str>) {
                 request_event,
                 "host rejects an unsolicited artifact"
             );
+            assert_eq!(
+                rejection_notices(),
+                1,
+                "the guest worker learns of the rejection"
+            );
             epoch += 1;
         }
         if policy == "required" && repository_id.is_some() {
             let mut wrong_base = descriptor.clone();
             wrong_base["base_commit"] = json!("d".repeat(40));
             let wrong_base = wrong_base.to_string();
-            for artifact in [None, Some(wrong_base.as_str())] {
+            let notices_before = rejection_notices();
+            for (rejected, artifact) in [None, Some(wrong_base.as_str())].into_iter().enumerate() {
                 submit(artifact);
                 bridge_step(&host, &guest, epoch, &mut inbox, false, false);
                 assert_eq!(db.get_last_event_id(), request_event);
                 assert!(matches!(wait.poll(&db).unwrap(), ReportState::Pending));
+                assert_eq!(rejection_notices(), notices_before + rejected as i64 + 1);
                 epoch += 1;
             }
         }
