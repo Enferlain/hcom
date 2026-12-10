@@ -211,8 +211,10 @@ Earlier full runs led to three fixes, each verified by the run above:
 
 Host-rejected finals used to show only as `rejected` in the guest outbox
 (`hcom-981.4`). After this run, the guest posts a system notice to its
-worker once per rejected final, and the host logs `final.rejected` with the
-reason. Bridge tests cover both rejection cases. A shortened live replay
+worker on a best-effort basis, and the host logs `final.rejected` with the
+reason. Rejection settlement and notice insertion are separate operations.
+A crash between them can leave a settled rejection without a notice.
+Bridge tests cover both rejection cases. A shortened live replay
 showed one notice to the worker and the host reason `completed artifact
 report names a different launch snapshot base`.
 [Rejection notice replay](openshell-live-evidence/evidence84/rejection-notice-replay.json) The requester's request

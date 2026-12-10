@@ -102,10 +102,12 @@ impl ReportWait {
 
     pub(crate) fn poll(&self, db: &HcomDb) -> Result<ReportState> {
         ensure_current_database(db)?;
+        // The guest can report a stop immediately after forwarding a final.
+        // Both reads must use the same snapshot to preserve final precedence.
+        let view = db.conn().unchecked_transaction()?;
         let route = serde_json::to_string(&self.binding)?;
         let request = serde_json::to_string(&self.request)?;
-        let (stopped, declined, final_event, final_id, timestamp, data, artifact) = db
-            .conn()
+        let (stopped, declined, final_event, final_id, timestamp, data, artifact) = view
             .query_row(
                 "SELECT w.retired OR COALESCE(c.state IN ('stopped', 'terminal'), 0),
                         EXISTS(SELECT 1 FROM sandbox_outbox o
@@ -159,9 +161,7 @@ impl ReportWait {
         let Some(id) = final_event else {
             return Ok(if declined {
                 ReportState::AssignmentDeclined
-            } else if stopped
-                || crate::sandbox::receipts::guest_reported_stopped(db.conn(), &route)?
-            {
+            } else if stopped || crate::sandbox::receipts::guest_reported_stopped(&view, &route)? {
                 ReportState::Missing
             } else {
                 ReportState::Pending

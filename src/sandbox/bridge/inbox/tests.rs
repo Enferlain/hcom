@@ -4918,7 +4918,7 @@ fn exited_guest_worker_reports_stopped_declines_work_and_keeps_mail() {
 }
 
 #[test]
-fn guest_reported_worker_exit_resolves_the_open_request_as_missing() {
+fn result_wait_reads_guest_stop_and_final_from_one_snapshot() {
     use crate::sandbox::{ReportState, ReportWait};
 
     let root = tempfile::tempdir().unwrap();
@@ -4967,6 +4967,68 @@ fn guest_reported_worker_exit_resolves_the_open_request_as_missing() {
         .record_bridge_observation(binding, 3, None, false, Some(Activity::Stopped))
         .unwrap();
     assert!(matches!(wait.poll(&db).unwrap(), ReportState::Missing));
+
+    attached
+        .record_bridge_observation(binding, 3, None, false, Some(Activity::Listening))
+        .unwrap();
+    use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
+    let writer = HcomDb::open_at(db.path()).unwrap();
+    let binding = binding.clone();
+    let mut injected = false;
+    db.conn()
+        .authorizer(Some(move |context: AuthContext<'_>| {
+            if !injected
+                && matches!(
+                    context.action,
+                    AuthAction::Read {
+                        table_name: "sandbox_bridge_activity",
+                        ..
+                    }
+                )
+            {
+                injected = true;
+                // This statement is prepared after the waiter read its ledger.
+                // Another connection commits the final and then the stopped observation.
+                let id = json!({"origin": binding.worker, "sequence": 1});
+                writer
+                    .with_immediate_transaction(|tx| {
+                        tx.execute(
+                            "INSERT INTO events (timestamp, type, instance, data)
+                             VALUES (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), 'message', ?1, ?2)",
+                            params![
+                                binding.worker.worker,
+                                json!({"text": "finished", "_sandbox": {
+                                    "id": id, "result": "completed"
+                                }})
+                                .to_string()
+                            ],
+                        )?;
+                        tx.execute(
+                            "UPDATE sandbox_result_requests SET final_event = ?1, final_id = ?2",
+                            params![tx.last_insert_rowid(), id.to_string()],
+                        )?;
+                        Ok(())
+                    })
+                    .unwrap();
+                writer
+                    .conn()
+                    .execute(
+                        "UPDATE sandbox_bridge_activity SET activity = 'stopped'",
+                        [],
+                    )
+                    .unwrap();
+            }
+            Authorization::Allow
+        }))
+        .unwrap();
+    assert!(matches!(wait.poll(&db).unwrap(), ReportState::Pending));
+    db.conn()
+        .authorizer(None::<fn(AuthContext<'_>) -> Authorization>)
+        .unwrap();
+    let ReportState::Accepted(final_report) = wait.poll(&db).unwrap() else {
+        panic!("the next snapshot must see the final even when the guest has stopped");
+    };
+    assert_eq!(final_report["data"]["message"], "finished");
 }
 
 #[test]
