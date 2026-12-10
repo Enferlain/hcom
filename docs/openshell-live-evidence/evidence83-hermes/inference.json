@@ -1,0 +1,15 @@
+{
+  "models": [
+    "qwen4-35b-a3b-gsq-rco-iq3_xxs"
+  ],
+  "sessions": [
+    "local-8975839c23e3fde691da39e8767d452f99103c5fd5e6655a0997d0883930e26a"
+  ],
+  "session_tool_calls": 4,
+  "shell_tool_calls": 4,
+  "tool_names": {
+    "read_file": 1,
+    "terminal": 3
+  },
+  "version": "Hermes Agent v2026.9.24+44324.g0f7467b (2026.9.24) \u00b7 upstream 0f7467b4\nInstall directory: /nix/store/md9bklm4r8s0w9qv13xpr297s82l5g06-hermes-agent-0.0.0/lib/python3.14/site-packages\nInstall method: nix\nPython: 3.14.8\nOpenAI SDK: 2.54.0"
+}

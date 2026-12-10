@@ -1,0 +1,202 @@
+{
+  "attempt": "managed-omp-throttled-1az830pr",
+  "images": {
+    "omp": "sha256:35f46627ade9a835eccf70248d56766812a5b34b4c4309ff8c58a0bba35fec1b",
+    "guest_hcom_sha256": "2fe634ea105b04a80ce9e0193a687c1f6dc5530e0e31122bd32e4f99f8e9ae75",
+    "host_hcom_sha256": "cb008080c36012019ff8c02ddddc146615ba6bfa3c35e6afbe0bf1941512c85e"
+  },
+  "reader_throttle": {
+    "samples": [
+      {
+        "read_bytes_per_second": 8192,
+        "pipe_capacity": 4096,
+        "buffered_bytes": 4096,
+        "bridge_pid": 38487,
+        "openshell_pid": 38491
+      }
+    ],
+    "controller_healthy": true,
+    "host_counts": [
+      2,
+      2
+    ]
+  },
+  "reverse_output": {
+    "messages": 14,
+    "bytes_each": 184320,
+    "guest_sends": [
+      [
+        0,
+        0,
+        ""
+      ],
+      [
+        1,
+        0,
+        ""
+      ],
+      [
+        2,
+        0,
+        ""
+      ],
+      [
+        3,
+        0,
+        ""
+      ],
+      [
+        4,
+        0,
+        ""
+      ],
+      [
+        5,
+        0,
+        ""
+      ],
+      [
+        6,
+        0,
+        ""
+      ],
+      [
+        7,
+        0,
+        ""
+      ],
+      [
+        8,
+        0,
+        ""
+      ],
+      [
+        9,
+        0,
+        ""
+      ],
+      [
+        10,
+        0,
+        ""
+      ],
+      [
+        11,
+        0,
+        ""
+      ],
+      [
+        12,
+        0,
+        ""
+      ],
+      [
+        13,
+        0,
+        ""
+      ]
+    ],
+    "stderr": "",
+    "during_stall": [
+      2,
+      2
+    ],
+    "at_mid_stream_kill": 4,
+    "host_copies": {
+      "0": 1,
+      "1": 1,
+      "2": 1,
+      "3": 1,
+      "4": 1,
+      "5": 1,
+      "6": 1,
+      "7": 1,
+      "8": 1,
+      "9": 1,
+      "10": 1,
+      "11": 1,
+      "12": 1,
+      "13": 1
+    }
+  },
+  "storage_bounds": {
+    "guest_peak_pending": [
+      256,
+      204089
+    ],
+    "pending_budget": [
+      256,
+      16777216
+    ],
+    "explicit_rejections": 135,
+    "usage_rows": [
+      [
+        "run",
+        "[\"bca99047-9d7f-4249-926d-6c80728bc320\",\"e11331c5-38e9-4574-a546-6647a78c3c98\"]",
+        335,
+        6078899
+      ],
+      [
+        "team",
+        "73a64abaf96a44498a00b7dc087fa758",
+        335,
+        6078899
+      ],
+      [
+        "host",
+        "",
+        335,
+        6078899
+      ]
+    ],
+    "budgets": {
+      "run": [
+        2000,
+        33554432
+      ],
+      "team": [
+        8000,
+        134217728
+      ],
+      "host": [
+        32000,
+        536870912
+      ]
+    },
+    "host_db_bytes": 6070272,
+    "guest_after_drain": {
+      "pending": [
+        0,
+        0
+      ],
+      "db_bytes": 14358008
+    },
+    "route_warnings_during_flood": 9,
+    "drain_seconds": 110.3,
+    "host_log_bytes": 21102
+  },
+  "interrupted_workflow": {
+    "request_event": 13,
+    "final_event": 15,
+    "worker_messages_in_thread": 1,
+    "guest_inbox_copies": 1,
+    "artifact": {
+      "base_commit": "5f7bd3153aedca83d5f0c3a1efd5eb6a7245aae0",
+      "report_event": 15,
+      "repository_id": "f61d79e6478f2ca341c02ecff3fc1ca6f9952524a4a587df83cd9e0a0af45438",
+      "result_commit": "acb9d5a423eb4b9fecb54e66f788c52251929cca",
+      "sha256": "b0abf209244775e1b6ab75fc6fcfe27e32ce94b2c8785345c434306ee66fb088",
+      "transfer_id": "840ec9e1b666fc3b331c36af5cf28ca1342cc607b14b766bd13ab1462abc090d"
+    },
+    "pending": "artifacts_pending"
+  },
+  "artifact": {
+    "transfer_id": "840ec9e1b666fc3b331c36af5cf28ca1342cc607b14b766bd13ab1462abc090d",
+    "base_commit": "5f7bd3153aedca83d5f0c3a1efd5eb6a7245aae0",
+    "result_commit": "acb9d5a423eb4b9fecb54e66f788c52251929cca",
+    "sha256": "b0abf209244775e1b6ab75fc6fcfe27e32ce94b2c8785345c434306ee66fb088",
+    "changed_paths": [
+      "qualification.txt"
+    ]
+  }
+}

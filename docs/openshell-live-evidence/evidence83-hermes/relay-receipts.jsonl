@@ -1,0 +1,8 @@
+{"method": "GET", "path": "/v1/models", "status": 200, "content_type": "application/json; charset=utf-8"}
+{"method": "POST", "path": "/v1/chat/completions", "status": 200, "content_type": "text/event-stream"}
+{"method": "POST", "path": "/v1/chat/completions", "status": 200, "content_type": "text/event-stream"}
+{"method": "POST", "path": "/v1/chat/completions", "status": 200, "content_type": "text/event-stream"}
+{"method": "POST", "path": "/v1/chat/completions", "status": 200, "content_type": "application/json"}
+{"method": "POST", "path": "/v1/chat/completions", "status": 200, "content_type": "text/event-stream"}
+{"method": "POST", "path": "/v1/chat/completions", "status": 200, "content_type": "text/event-stream"}
+{"method": "POST", "path": "/v1/chat/completions", "status": 200, "content_type": "text/event-stream"}

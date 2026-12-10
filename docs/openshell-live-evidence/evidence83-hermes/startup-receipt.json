@@ -1,0 +1,28 @@
+{
+  "event_id": 3,
+  "id": {
+    "origin": {
+      "generation": "host-41dac6cb9df50a6a",
+      "incarnation": "542161c8-657c-4a0b-b52f-eb77952f6797",
+      "worker": "hermes-requester"
+    },
+    "sequence": 1
+  },
+  "local_recipients": [],
+  "queued_locally": true,
+  "routes": [
+    {
+      "agent_delivery": "unknown",
+      "bridge": {
+        "connection": "disconnected",
+        "epoch": 2,
+        "last_activity": "listening",
+        "last_seen": 1796943730
+      },
+      "generation": "c0767290-8f8a-4674-a639-f50e8277276d",
+      "next_hop": "guest",
+      "transport": "accepted",
+      "worker": "hermes.d2c26ee2"
+    }
+  ]
+}

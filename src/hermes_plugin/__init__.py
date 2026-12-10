@@ -1024,6 +1024,99 @@ def session_env():
     return {name: get_session_env(name) or "" for name in SESSION_ENV}
 
 
+class ManagedGatewayParticipant(Participant):
+    def hand_off(self, rec):
+        if not self.is_main(rec.target):
+            return False
+        rec.admission = self.host.submit_to_gateway(rec.text)
+        return rec.admission is not None
+
+    def tick(self):
+        # A queued dispatch is not an accepted turn. On a definitive refusal
+        # release the hand-off. A slow admitted turn still owns its batch.
+        with self.lock:
+            rec = self.out
+            admission = getattr(rec, "admission", None)
+            if rec and rec.state == rec.HANDED_OFF and admission and admission.done():
+                rec.admission = None
+                try:
+                    accepted = admission.result()
+                except Exception as error:
+                    self.log("WARN", "plugin.gateway_admission_failed", error=repr(error))
+                    accepted = False
+                if not accepted:
+                    self.out = None
+                    self.last_poll = time.monotonic()
+                    self.log("WARN", "plugin.delivery_not_admitted", ack_id=rec.ack_id,
+                             reason="gateway_refused")
+        super().tick()
+
+
+class ManagedGatewayHost(Host):
+    """One gateway in a fresh, private managed guest profile serves one worker."""
+
+    def __init__(self, ctx, env, home):
+        super().__init__(ctx, env, home)
+        self.me = ManagedGatewayParticipant(self, "managed-gateway")
+        self.session_key = None
+        self.transcript_id = None
+        self.open_lock = threading.Lock()
+
+    def on_session_open(self, session_id=None, platform=None, reason=None, **_):
+        if not session_id or platform != "cli" or reason != "create":
+            return
+        from gateway.session_context import bound_session_key
+        key = bound_session_key()
+        if not key:
+            return
+        with self.open_lock:
+            if self.stopped or self.me.session_id is not None:
+                return
+            if not self.ctx._gateway_injection_allowed():
+                log(self.env, "ERROR", "plugin.gateway_injection_denied", home=self.home,
+                    error="Set plugins.entries.hcom.allow_gateway_injection: true in the managed guest profile")
+                return
+            self.session_key = key
+            self.transcript_id = session_id
+            if not self.me.bind(session_id):
+                self.session_key = None
+                self.transcript_id = None
+
+    def on_session_reset(self, **_):
+        # A managed launch never adopts another gateway session.
+        pass
+
+    def on_post_compaction(self, session_id=None, old_session_id=None, **_):
+        if session_id and old_session_id and old_session_id == self.transcript_id:
+            self.transcript_id = session_id
+
+    def route(self, session_id):
+        if self.me.name and not self.stopped and session_id:
+            if session_id in (self.me.session_id, self.transcript_id, self.session_key):
+                return self.me
+        return None
+
+    def pre_llm_call(self, session_id=None, user_message=None, **_):
+        me = self.route(session_id)
+        if me and not me.detached:
+            return me.turn_start(session_id, user_message)
+        return None
+
+    def submit_to_gateway(self, content):
+        # The public injector reports scheduling only. Await its actual keyed
+        # dispatch asynchronously so hcom can distinguish a refusal from delay.
+        from gateway.run import _gateway_runner_ref
+        runner = _gateway_runner_ref()
+        loop = getattr(runner, "_gateway_loop", None)
+        if loop is None or not loop.is_running() or not self.ctx._gateway_injection_allowed():
+            return None
+        return asyncio.run_coroutine_threadsafe(
+            runner._dispatch_plugin_message_injection(
+                session_key=self.session_key, content=content,
+                plugin_id=self.ctx.plugin_id, plugin_home=Path(self.home)),
+            loop)
+
+
 class Bridge(Participant):
     """A gateway chat on hcom. Hermes queues turns for a busy chat
     itself, so delivery only waits on this chat's own turn."""
@@ -1614,7 +1707,12 @@ def setup(ctx, env, pid, settings):
     home = getattr(getattr(ctx, "_manager", None), "home_path", None)
     home = str(home) if home is not None else None
     if launched_by_hcom(env):
-        host = Host(ctx, env, home)
+        if env.get("HCOM_MANAGED_HERMES_GATEWAY") == "1":
+            host = ManagedGatewayHost(ctx, env, home)
+            ctx.register_hook("on_session_open", host.on_session_open)
+            ctx.register_hook("post_compaction", host.on_post_compaction)
+        else:
+            host = Host(ctx, env, home)
     else:
         host = GatewayHost(ctx, env, home, settings)
         ctx.register_command("hcom", host.command, description="Message other AI agents via hcom",
@@ -1631,5 +1729,5 @@ def register(ctx):
         ctx.on_unload(host.stop)
     if isinstance(host, GatewayHost):
         host.start()
-    elif host is not None:
+    elif host is not None and not isinstance(host, ManagedGatewayHost):
         threading.Thread(target=host.me.watch_cli, name="hcom-cli-watch", daemon=True).start()

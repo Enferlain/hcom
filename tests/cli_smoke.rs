@@ -2864,6 +2864,31 @@ guest_env = { LANG = "C.UTF-8", TZ = "Etc/UTC" }
         assert_ne!(code, 0);
         assert!(err.contains(expected), "{err}");
     }
+    std::fs::write(
+        &profile,
+        config.replace("guest_tool = \"claude\"", "guest_tool = \"hermes\""),
+    )
+    .unwrap();
+    let (code, _, err) = h.run(["hermes", "--hcom-sandbox", "coding", "--headless"]);
+    assert_ne!(code, 0);
+    assert!(err.contains("requires --hcom-prompt"), "{err}");
+    let (code, out, err) = h.run([
+        "hermes",
+        "--hcom-sandbox",
+        "coding",
+        "--headless",
+        "--hcom-prompt",
+        "Fixture",
+        "--json",
+    ]);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&out).unwrap()["location"],
+        "openshell"
+    );
+    let (code, _, err) = h.run(["hermes", "--hcom-sandbox", "coding", "--headless", "-c"]);
+    assert_ne!(code, 0);
+    assert!(err.contains("requires a new interactive session"), "{err}");
     std::fs::write(&profile, config).unwrap();
     for (args, expected) in [
         (
@@ -2872,7 +2897,7 @@ guest_env = { LANG = "C.UTF-8", TZ = "Etc/UTC" }
         ),
         (
             vec!["agy", "--hcom-sandbox", "coding", "--headless"],
-            "Claude Code, OpenCode, Codex, and OMP",
+            "Claude Code, OpenCode, Codex, OMP, and Hermes",
         ),
         (
             vec![

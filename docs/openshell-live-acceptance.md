@@ -28,7 +28,7 @@ The [canonical 8.2 workflow](openshell-live-evidence/evidence82/workflow.json) r
 
 ## 8.3 Executable preflight and candidate launch
 
-Codex CLI 0.163.0, OMP 18.12.6 and OpenCode 2.2.6 ran their version commands in a provider-free OpenShell VM. The December 3 preflight image copied a staged Codex executable from the 0.163.0 standalone host release into `/usr/local/bin/codex`. The current host launcher `~/.local/bin/codex` resolved to the 0.174.0 standalone release during qualification. A separate local OCI smoke check started the packaged Hermes executable from `d29f6663` with networking disabled. Hermes still needs managed VM qualification. [Codex binary provenance](openshell-live-evidence/evidence83-codex/codex-binary-provenance.json)
+Codex CLI 0.163.0, OMP 18.12.6 and OpenCode 2.2.6 ran their version commands in a provider-free OpenShell VM. The December 3 preflight image copied a staged Codex executable from the 0.163.0 standalone host release into `/usr/local/bin/codex`. The current host launcher `~/.local/bin/codex` resolved to the 0.174.0 standalone release during qualification. A separate local OCI smoke check started the packaged Hermes executable from `d29f6663` with networking disabled. [Codex binary provenance](openshell-live-evidence/evidence83-codex/codex-binary-provenance.json)
 
 On December 10, managed Codex 0.174.0 completed two turns against the local
 Strata model `qwen4-35b-a3b-gsq-rco-iq3_xxs` on the patched OpenShell 0.1.11
@@ -109,15 +109,23 @@ both fixture VMs. [Guest tool replay](openshell-live-evidence/evidence83-opencod
 
 Evidence is under `.patch-artifacts/openshell-section8/run.q0vONy/evidence83/`, including `vm-binaries.log` and `hermes-version.log`.
 
-Managed Hermes is not qualified. A guest image with the host Hermes
-2026.9.24 package reached Strata inference in the VM, but the worker never
-bound its hcom session. The same failure occurs on the host without a
-sandbox. That Hermes release loads plugins in a background gateway, not
-in the CLI process. hcom's plugin still waits for the CLI it ran in, so
-`hcom hermes` stays `launch_blocked`. The fix needs a design decision and
-is tracked in bead `hcom-zff`. The managed Hermes guest code is kept
-outside the commit history until then. The Hermes admission ACK change that
-reports exact delivered IDs is committed.
+On December 11, managed Hermes v2026.9.24+44324.g0f7467b completed two turns
+on the local Strata model. The private gateway bound its new classic CLI
+session through the session-open hook. Startup request 3 resolved to final
+4. Idle request 7 had an observed delivery receipt and resolved to final
+8. The result moved from `artifacts_pending` to `ready`. Independent Git
+replay reproduced commit `90420020ef88ab912950284fb5cfbeb5bd023646` with only
+`qualification.txt` changed. The VM used its own `/sandbox/.hermes` profile
+and identity. The guest could not access the host Hermes home, database,
+session directory, or configuration. Both captured VMs and driver state
+directories were removed. The host and fixture checkout snapshots matched.
+[Hermes acceptance evidence](openshell-live-evidence/evidence83-hermes/)
+
+Earlier attempts reached inference before binding was implemented, exceeded
+one image provisioning deadline, and timed out in Hermes's package manager
+when enabling the plugin during launch. The qualified image enables hcom
+and grants gateway injection in its disposable profile before launch.
+Binding through a shared host Hermes gateway remains tracked in `hcom-zff`.
 
 ## 8.4 Complete workflow under faults
 
@@ -129,7 +137,15 @@ The run used the three fixes described below.
 [Fault fixture](openshell-live-evidence/evidence84/fault-fixture.py) and
 [results](openshell-live-evidence/evidence84/faults.json)
 
-Section 8.4 remains open for a live test with a throttled socket reader.
+The December 10 follow-up replay passed the full workflow with a throttled
+host reader on the live OpenShell bridge's stdout. The reader consumed up
+to 8 KiB/s and the 4 KiB pipe filled while the controller stayed healthy.
+The host count held at two while throttled. After reads resumed and the
+controller recovered from a subsequent interruption, all fourteen reverse
+messages arrived exactly once. The fixture again verified storage limits,
+worker-exit handling, relay isolation, checkout preservation, and cleanup.
+The interrupted Git handoff independently replayed to a
+`qualification.txt`-only diff. [Throttled-reader replay](openshell-live-evidence/evidence84/throttled-reader/)
 
 - **Launching-terminal closure.** The headless launch ran in its own PTY
   session and exited once the worker was ready. That session was then closed.
@@ -141,11 +157,10 @@ Section 8.4 remains open for a live test with a throttled socket reader.
   The fixture asserted the restart and recorded its time as 1.0 seconds.
   Request 13 resolved to exactly one final 15, which the waiter returned. The guest inbox held one copy of the request, and the
   artifact was collected.
-- **Sustained reverse output and slow reader.** The guest sent fourteen
-  180 KiB messages to the host. A slow reader was emulated by freezing the
-  host controller with SIGSTOP for 20 seconds. The recorded count held at 2,
-  which the fixture did not assert. After SIGCONT it was killed mid-stream
-  and recovered. Each message arrived exactly once.
+- **Earlier sustained reverse output run.** The guest sent fourteen
+  180 KiB messages to the host while the fixture froze the host controller
+  with SIGSTOP for 20 seconds. After SIGCONT it was killed mid-stream and
+  recovered. Each message arrived exactly once.
 - **Input rotation.** Fourteen 180 KiB host messages reached the live
   worker's guest inbox exactly once. The bridge epoch moved from 17 to 18.
 - **Valid-frame flooding and bounded storage.** The guest sent 450 small
@@ -246,37 +261,41 @@ adds documentation. `37efc17` was reviewed after it landed, and this
 section was corrected as a result.
 
 The binary suite passed 3,050 tests with none failing on code identical to
-`0b5bdac` and `b28f20d`; its three opt-in tests did not run. At the current
-HEAD, the 56 CLI smoke tests passed, along with the 26 plugin delivery
-tests and the Hermes plugin unit tests. Formatting, strict all-target Clippy, a locked
-build and strict OpenSpec validation also passed. The full 8.4 fault fixture
-passed every stage against `b28f20d`. Evidence:
-[final regression](openshell-live-evidence/evidence84/final-head-regression.json)
+`0b5bdac` and `b28f20d`; its three opt-in tests did not run. The later
+validation passed 122 sandbox tests, 56 CLI smoke tests, eight event
+observation tests, 13 worker-result tests, 26 plugin delivery tests, and
+74 Hermes plugin tests. Formatting, strict all-target Clippy, a locked
+build, and strict OpenSpec validation also passed. The result-wait
+regression commits a final and then a guest stop between the two reads and
+verifies that one poll uses a single database snapshot.
+[Earlier final regression](openshell-live-evidence/evidence84/final-head-regression.json)
 
 **Achieved boundary.** The following ran on Linux under WSL2, on the
 patched OpenShell 0.1.11 VM driver:
 
-- Claude Code 2.1.263 (8.1 and 8.2), OpenCode 2.2.6, Codex 0.174.0 and OMP
-  18.12.6 ran as managed guests.
+- Claude Code 2.1.263 (8.1 and 8.2), OpenCode 2.2.6, Codex 0.174.0,
+  OMP 18.12.6, and Hermes v2026.9.24+44324.g0f7467b ran as managed guests.
 - Each guest was verified for launch, idle delivery, correlated results and
   Git handoff.
 - The 8.4 fault behaviors were verified with OMP on the local Strata model:
-  interruption and restart, rotation, pacing and storage bounds, denied
+  interruption and restart, throttled bridge reads, rotation, pacing and storage bounds, denied
   access, artifact failure, worker exit and relay isolation.
 
 **Remaining limitations.**
 
-- Managed Hermes is not qualified. The installed Hermes loads plugins in a
-  gateway, and `hcom hermes` cannot bind (`hcom-zff`), so 8.3 stays open.
-  The Hermes plugin suite consists of host unit tests and is not live guest
-  evidence.
+- Hermes qualification covers a private per-VM profile and gateway.
+  Binding a worker through a shared host Hermes gateway remains open.
+  The managed guest binds the first classic CLI session its gateway
+  creates. A `/new` in that session starts a session hcom does not follow.
+  Nothing retries binding if the gateway opens the session before the
+  plugin loads.
 - Fault behaviors were tested only with OMP. The other guest tools were
   tested for the normal workflow only.
 - Inference came from Z.ai GLM and a local Strata model through a loopback
   relay. No other providers were qualified.
 - macOS, native Windows and non-VM OpenShell drivers were not tested.
-- Not tested: a hang-up while a launch is in progress, a slow socket reader
-  (the fixture froze the controller instead), and the three opt-in binary
-  tests. Host database size and drain time were recorded but not asserted.
+- Remaining checks include a hang-up during an in-progress launch and the
+  opt-in binary tests. Host database size and drain time were recorded
+  separately from the asserted storage limits.
 - A requester whose guest final is rejected keeps waiting. Only the worker
   gets a notice.

@@ -1,0 +1,11 @@
+{
+  "transfer_id": "f649f9ce32f1ef109293875e8bf4464c8ac10afaa7a476bfa6cd4797b4ca9e3e",
+  "base_commit": "241ecb5cf2a583d9abfdd8c29c7722fbd02ca54d",
+  "result_commit": "90420020ef88ab912950284fb5cfbeb5bd023646",
+  "base_bundle_sha256": "d8da14892b2b4e27837454ad2c9e51d2bbb6caef1af6e27a4c2543d63985cf68",
+  "result_bundle_sha256": "903473b9dc649d5a51dfa98725339d6e7a74e72ee34584842849c3131eb99d33",
+  "changed_paths": [
+    "qualification.txt"
+  ],
+  "qualification_contents": "OpenShell section 8.3 Hermes fixture\n"
+}

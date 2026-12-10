@@ -88,6 +88,54 @@ fn has_chat_subcommand(args: &[String]) -> bool {
     false
 }
 
+/// Whether the args resume an earlier Hermes session (`-r/--resume`,
+/// `-c/--continue`), skipping the values of other options.
+pub fn requests_resume(args: &[String]) -> bool {
+    let mut iter = args.iter().take_while(|a| *a != "--");
+    while let Some(arg) = iter.next() {
+        let option = arg.split_once('=').map_or(arg.as_str(), |(name, _)| name);
+        if option.starts_with("-r")
+            || option.starts_with("-c")
+            || (option.starts_with("--")
+                && ["--resume", "--continue"]
+                    .iter()
+                    .any(|full| full.starts_with(option)))
+        {
+            return true;
+        }
+        if VALUE_OPTIONS.contains(&arg.as_str()) {
+            iter.next();
+        }
+    }
+    false
+}
+
+/// Managed Hermes binds a new classic CLI session in its private gateway.
+pub(crate) fn validate_managed_gateway(args: &[String]) -> anyhow::Result<()> {
+    anyhow::ensure!(
+        !requests_resume(args),
+        "sandbox Hermes requires a new interactive session; --resume and --continue are unsupported"
+    );
+    for arg in args.iter().take_while(|arg| arg.as_str() != "--") {
+        let flag = arg.split_once('=').map_or(arg.as_str(), |(name, _)| name);
+        anyhow::ensure!(
+            !(flag.starts_with("--")
+                && [
+                    "--tui",
+                    "--native",
+                    "--tui-native",
+                    "--safe-mode",
+                    "--ignore-user-config",
+                    "--source"
+                ]
+                .iter()
+                .any(|full| full.starts_with(flag))),
+            "sandbox Hermes requires the classic CLI and its gateway plugin; {flag} is unsupported"
+        );
+    }
+    Ok(())
+}
+
 /// `-q` (hcom's initial prompt) and `--resume` are `chat` options, so the
 /// argv needs `chat`; it goes first unless the user already gave it.
 pub fn with_chat_subcommand(mut args: Vec<String>) -> Vec<String> {
@@ -137,6 +185,25 @@ mod tests {
             with_chat_subcommand(sv(&["-c", "chat", "--tui"])),
             sv(&["-c", "chat", "--tui"])
         );
+    }
+
+    #[test]
+    fn detects_session_resume_but_not_option_values() {
+        for args in [
+            sv(&["-r", "old"]),
+            sv(&["chat", "--resume=old"]),
+            sv(&["-c"]),
+            sv(&["--continue=name", "--yolo"]),
+        ] {
+            assert!(requests_resume(&args), "{args:?}");
+        }
+        for args in [
+            sv(&["-m", "-c", "--yolo"]),
+            sv(&["-p", "worker", "chat"]),
+            sv(&["--", "-c"]),
+        ] {
+            assert!(!requests_resume(&args), "{args:?}");
+        }
     }
 
     #[test]

@@ -54,6 +54,14 @@ Provide native OMP options such as `--model` as guest arguments. hcom rejects
 modes such as `--mode=rpc` that disable the interactive extension host used
 for delivery. Install OMP and its `models.yml` in the approved guest image.
 [OMP profile used for qualification](openshell-live-evidence/evidence83-omp/fixture-profile.json)
+
+For managed Hermes, select `guest_tool = "hermes"` and supply an initial
+`--hcom-prompt` to open a new classic CLI session. Install Hermes and its
+inference settings in a private guest profile. In that profile, include
+`hcom` in `plugins.enabled`, set `plugins.isolation: in_process`, and set
+`plugins.entries.hcom.allow_gateway_injection: true`. The guest starts its
+own gateway and binds to the session that gateway opens. [Qualified Hermes profile](openshell-live-evidence/evidence83-hermes/fixture-profile.json)
+
 Use `--hcom-sandbox-source HEAD` or a full commit ID to select committed
 input, and `--hcom-sandbox-team <id>` to reuse an authorized team. Add
 `--go` to provision. Add `--json` for one handle or error per worker.

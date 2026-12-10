@@ -1,0 +1,26 @@
+{
+  "host": {
+    "before": {
+      "head": "68e09a69a03bc0a03028c06da48935d6cee5c4c0",
+      "status": "M  docs/openshell-live-acceptance.md\n M src/hermes_plugin/__init__.py\nM  src/sandbox/bridge/inbox/tests.rs\n M src/sandbox/guest_tool.rs\nM  src/sandbox/results/wait.rs\n M src/tools/hermes_preprocessing.rs\n M tests/cli_smoke.rs\n M tests/hermes_plugin.py\n",
+      "index_sha256": "f42867b6c1726ba39049732206b0e220167bf383e4c65eb40ee5820a16cafed2"
+    },
+    "after": {
+      "head": "68e09a69a03bc0a03028c06da48935d6cee5c4c0",
+      "status": "M  docs/openshell-live-acceptance.md\n M src/hermes_plugin/__init__.py\nM  src/sandbox/bridge/inbox/tests.rs\n M src/sandbox/guest_tool.rs\nM  src/sandbox/results/wait.rs\n M src/tools/hermes_preprocessing.rs\n M tests/cli_smoke.rs\n M tests/hermes_plugin.py\n",
+      "index_sha256": "f42867b6c1726ba39049732206b0e220167bf383e4c65eb40ee5820a16cafed2"
+    }
+  },
+  "fixture": {
+    "before": {
+      "head": "5f7bd3153aedca83d5f0c3a1efd5eb6a7245aae0",
+      "status": "",
+      "index_sha256": "7a5cb0329070e791935fe5cf980b4b4c69cca14ded3bc4199ab8773bfaaaa9a8"
+    },
+    "after": {
+      "head": "5f7bd3153aedca83d5f0c3a1efd5eb6a7245aae0",
+      "status": "",
+      "index_sha256": "7a5cb0329070e791935fe5cf980b4b4c69cca14ded3bc4199ab8773bfaaaa9a8"
+    }
+  }
+}

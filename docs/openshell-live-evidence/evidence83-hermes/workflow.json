@@ -1,0 +1,102 @@
+[
+  {
+    "stage": "runtime-stdin",
+    "bytes": 4194304
+  },
+  {
+    "stage": "cleanup",
+    "sandbox_id": "ef48043e-d4bb-43da-98c2-a8509a17ee9d",
+    "state_removed": true
+  },
+  {
+    "stage": "hermes-ready",
+    "worker": "hermes.d2c26ee2",
+    "sandbox_id": "21d07272-2a23-4d9e-96a2-7358720d04af",
+    "generation": "c0767290-8f8a-4674-a639-f50e8277276d",
+    "image": "localhost/hcom-section83-hermes@sha256:6fb5ffb9dc59e0ac80f9ab6e5c9be544947b4a272a4765097515d1bf4dbe1d05"
+  },
+  {
+    "stage": "startup-completed",
+    "request_event": 3,
+    "final_event": 4
+  },
+  {
+    "stage": "hermes-idle",
+    "placement": {
+      "bridge": {
+        "connection": "connected",
+        "epoch": 2,
+        "last_activity": "listening",
+        "last_seen": 1796943710
+      },
+      "gateway": "section83",
+      "generation": "c0767290-8f8a-4674-a639-f50e8277276d",
+      "sandbox_id": "21d07272-2a23-4d9e-96a2-7358720d04af",
+      "worker": "hermes.d2c26ee2",
+      "workspace": "default"
+    }
+  },
+  {
+    "stage": "workflow-ready",
+    "request_event": 7,
+    "final_event": 8,
+    "artifact": {
+      "base_commit": "241ecb5cf2a583d9abfdd8c29c7722fbd02ca54d",
+      "report_event": 8,
+      "repository_id": "25763554045b08d7eff5e07422f9ba49e26af0ddbce2ef5aece3864701e7f424",
+      "result_commit": "90420020ef88ab912950284fb5cfbeb5bd023646",
+      "sha256": "903473b9dc649d5a51dfa98725339d6e7a74e72ee34584842849c3131eb99d33",
+      "transfer_id": "f649f9ce32f1ef109293875e8bf4464c8ac10afaa7a476bfa6cd4797b4ca9e3e"
+    },
+    "checkouts_preserved": true
+  },
+  {
+    "stage": "hermes-isolation",
+    "host_paths": {
+      "/home/imi/.hermes": "FileNotFoundError",
+      "/home/imi/.hermes/state.db": "FileNotFoundError",
+      "/home/imi/.hermes/sessions": "FileNotFoundError",
+      "/home/imi/.hermes/config.yaml": "FileNotFoundError"
+    },
+    "guest_sessions": [
+      "local-8975839c23e3fde691da39e8767d452f99103c5fd5e6655a0997d0883930e26a"
+    ]
+  },
+  {
+    "stage": "idle-delivery-confirmed",
+    "receipt": {
+      "event_id": 7,
+      "id": {
+        "origin": {
+          "generation": "host-41dac6cb9df50a6a",
+          "incarnation": "542161c8-657c-4a0b-b52f-eb77952f6797",
+          "worker": "hermes-requester"
+        },
+        "sequence": 2
+      },
+      "local_recipients": [],
+      "queued_locally": true,
+      "routes": [
+        {
+          "agent_delivery": "observed",
+          "bridge": {
+            "connection": "connected",
+            "epoch": 2,
+            "last_activity": "listening",
+            "last_seen": 1796943730
+          },
+          "generation": "c0767290-8f8a-4674-a639-f50e8277276d",
+          "next_hop": "guest",
+          "transport": "accepted",
+          "worker": "hermes.d2c26ee2"
+        }
+      ]
+    },
+    "request_event": 7
+  },
+  {
+    "stage": "cleanup",
+    "sandbox_id": "21d07272-2a23-4d9e-96a2-7358720d04af",
+    "state_removed": true
+  }
+]

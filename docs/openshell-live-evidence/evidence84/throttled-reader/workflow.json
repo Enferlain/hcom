@@ -1,0 +1,126 @@
+[
+  {
+    "stage": "runtime-stdin",
+    "bytes": 4194304
+  },
+  {
+    "stage": "cleanup",
+    "sandbox_id": "63981a7e-9bde-4451-b17b-4cccfc9083e4",
+    "state_removed": true
+  },
+  {
+    "stage": "relay-enabled",
+    "broker_port": 44248
+  },
+  {
+    "stage": "terminal-closed",
+    "worker": "omp.73a64aba",
+    "sandbox_id": "bca99047-9d7f-4249-926d-6c80728bc320",
+    "generation": "e11331c5-38e9-4574-a546-6647a78c3c98",
+    "controller_pid": 34295,
+    "controller_sid": 34295,
+    "launch_session": 32145
+  },
+  {
+    "stage": "startup-completed",
+    "request_event": 9
+  },
+  {
+    "stage": "controller-interrupted",
+    "killed_pid": 34295,
+    "lazy_restart": true,
+    "new_pid": 36634,
+    "seconds": 1.0
+  },
+  {
+    "stage": "interrupted-workflow-ready",
+    "request_event": 13,
+    "final_event": 15,
+    "guest_inbox_copies": 1,
+    "worker_messages_in_thread": 1
+  },
+  {
+    "stage": "artifact-failure-explicit",
+    "guest_send_rc": 0,
+    "host": 1
+  },
+  {
+    "stage": "rejection-notice",
+    "guest_notices": 1,
+    "host_logs": 1
+  },
+  {
+    "stage": "actual-reader-backpressure",
+    "samples": [
+      {
+        "read_bytes_per_second": 8192,
+        "pipe_capacity": 4096,
+        "buffered_bytes": 4096,
+        "bridge_pid": 38487,
+        "openshell_pid": 38491
+      }
+    ],
+    "controller_pid": 36634
+  },
+  {
+    "stage": "reverse-output-exact",
+    "messages": 14,
+    "stall": [
+      2,
+      2
+    ],
+    "killed_at": 4
+  },
+  {
+    "stage": "flood-bounded",
+    "guest_failures": 135,
+    "host_accepted": 315,
+    "peak_pending": [
+      256,
+      204089
+    ],
+    "route_warnings": 9
+  },
+  {
+    "stage": "denied-access",
+    "probes": {
+      "host.openshell.internal:47831": "PermissionError: [Errno 13] Permission denied",
+      "host.openshell.internal:40698": "PermissionError: [Errno 13] Permission denied",
+      "1.1.1.1:443": "PermissionError: [Errno 13] Permission denied",
+      "10.255.255.254:53": "PermissionError: [Errno 13] Permission denied"
+    }
+  },
+  {
+    "stage": "input-rotation-exact",
+    "accepted": 14,
+    "epochs_after": 1
+  },
+  {
+    "stage": "worker-termination-unresolved",
+    "request_event": 381,
+    "ledger": [
+      null,
+      null
+    ],
+    "before_stop": "missing_result",
+    "after_stop": "missing_result"
+  },
+  {
+    "stage": "relay-isolated",
+    "bytes": 301090,
+    "peer_control": true,
+    "peer_instances": [
+      "omp-requester:NIVE",
+      "relay-control:NIVE"
+    ]
+  },
+  {
+    "stage": "faults-complete",
+    "db_bytes": 14114816
+  },
+  {
+    "stage": "cleanup",
+    "sandbox_id": "bca99047-9d7f-4249-926d-6c80728bc320",
+    "state_removed": true
+  }
+]

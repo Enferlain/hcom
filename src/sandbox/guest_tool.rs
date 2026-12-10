@@ -15,6 +15,7 @@ pub(crate) enum GuestTool {
     OpenCode,
     Codex,
     Omp,
+    Hermes,
 }
 
 impl GuestTool {
@@ -24,9 +25,10 @@ impl GuestTool {
             Tool::OpenCode => Ok(Self::OpenCode),
             Tool::Codex => Ok(Self::Codex),
             Tool::Omp => Ok(Self::Omp),
+            Tool::Hermes => Ok(Self::Hermes),
             _ => {
                 anyhow::bail!(
-                    "sandbox launch currently supports Claude Code, OpenCode, Codex, and OMP"
+                    "sandbox launch currently supports Claude Code, OpenCode, Codex, OMP, and Hermes"
                 )
             }
         }
@@ -43,6 +45,7 @@ impl GuestTool {
             Self::OpenCode => Tool::OpenCode,
             Self::Codex => Tool::Codex,
             Self::Omp => Tool::Omp,
+            Self::Hermes => Tool::Hermes,
         }
     }
 
@@ -70,6 +73,13 @@ impl GuestTool {
                 system_prompt.is_none(),
                 "OMP sandbox launch does not support --hcom-system-prompt"
             ),
+            Self::Hermes => {
+                ensure!(
+                    system_prompt.is_none(),
+                    "Hermes sandbox launch does not support --hcom-system-prompt"
+                );
+                crate::tools::hermes_preprocessing::validate_managed_gateway(args)?;
+            }
         }
         let errors = crate::launcher::validate_tool_args(&tool, args);
         ensure!(errors.is_empty(), "{}", errors.join("\n"));
@@ -81,6 +91,10 @@ impl GuestTool {
         ensure!(
             self != Self::OpenCode || initial_prompt.is_some_and(|text| !text.trim().is_empty()),
             "OpenCode sandbox launch requires --hcom-prompt to create its session"
+        );
+        ensure!(
+            self != Self::Hermes || initial_prompt.is_some_and(|text| !text.trim().is_empty()),
+            "Hermes sandbox launch requires --hcom-prompt to open its gateway session"
         );
         Ok(())
     }
@@ -112,6 +126,14 @@ impl GuestTool {
                 Tool::Codex.into()
             }
             Self::Omp => Tool::Omp.into(),
+            Self::Hermes => {
+                crate::hooks::runtime::insert_before_separator(&mut params.args, ["--cli".into()]);
+                let env = params.env.get_or_insert_with(Default::default);
+                env.insert("HCOM_MANAGED_HERMES_GATEWAY".into(), "1".into());
+                env.insert("HERMES_TUI_GATEWAY_URL".into(), String::new());
+                env.insert("HERMES_DISABLE_LAZY_INSTALLS".into(), "1".into());
+                Tool::Hermes.into()
+            }
         };
         params.tool = tool.as_str().into();
         params
@@ -121,7 +143,7 @@ impl GuestTool {
     pub(super) fn delivery_endpoint(self) -> &'static str {
         match self {
             Self::Claude | Self::Codex => "inject",
-            Self::OpenCode | Self::Omp => "plugin",
+            Self::OpenCode | Self::Omp | Self::Hermes => "plugin",
         }
     }
 }
@@ -199,6 +221,11 @@ mod tests {
         let rpc_mode = ["--mode=rpc".into()];
         let omp_print = ["-p".into(), "hello".into()];
         let omp_acp = ["acp".into()];
+        let hermes_resume = ["chat".into(), "--resume".into(), "old".into()];
+        let hermes_continue = ["-c".into()];
+        let hermes_oneshot = ["-z".into(), "hi".into()];
+        let hermes_safe_mode = ["--safe-mode".into()];
+        let hermes_tui = ["--tui".into()];
         let cases = [
             (
                 GuestTool::Claude,
@@ -241,6 +268,42 @@ mod tests {
                 &[],
                 Some("system prompt"),
                 "does not support --hcom-system-prompt",
+            ),
+            (
+                GuestTool::Hermes,
+                &[],
+                Some("system prompt"),
+                "does not support --hcom-system-prompt",
+            ),
+            (
+                GuestTool::Hermes,
+                hermes_resume.as_slice(),
+                None,
+                "requires a new interactive session",
+            ),
+            (
+                GuestTool::Hermes,
+                hermes_continue.as_slice(),
+                None,
+                "requires a new interactive session",
+            ),
+            (
+                GuestTool::Hermes,
+                hermes_oneshot.as_slice(),
+                None,
+                "answers one prompt and exits",
+            ),
+            (
+                GuestTool::Hermes,
+                hermes_safe_mode.as_slice(),
+                None,
+                "requires the classic CLI and its gateway plugin",
+            ),
+            (
+                GuestTool::Hermes,
+                hermes_tui.as_slice(),
+                None,
+                "requires the classic CLI and its gateway plugin",
             ),
         ];
         for (tool, args, system_prompt, expected) in cases {
@@ -324,5 +387,26 @@ mod tests {
         assert_eq!(omp.tool, "omp");
         assert!(omp.system_prompt.is_none());
         assert_eq!(GuestTool::Omp.delivery_endpoint(), "plugin");
+
+        let hermes = GuestTool::Hermes.configure_launch(
+            LaunchParams {
+                args: vec!["--yolo".into()],
+                ..Default::default()
+            },
+            None,
+        );
+        assert_eq!(hermes.tool, "hermes");
+        assert_eq!(hermes.args, ["--yolo", "--cli"]);
+        assert!(hermes.system_prompt.is_none());
+        let env = hermes.env.unwrap();
+        assert_eq!(env["HCOM_MANAGED_HERMES_GATEWAY"], "1");
+        assert_eq!(env["HERMES_TUI_GATEWAY_URL"], "");
+        assert_eq!(GuestTool::Hermes.delivery_endpoint(), "plugin");
+        assert!(GuestTool::Hermes.validate_startup(None).is_err());
+        assert!(
+            GuestTool::Hermes
+                .validate_launch(&["-p".into(), "worker".into(), "--yolo".into()], None)
+                .is_ok()
+        );
     }
 }

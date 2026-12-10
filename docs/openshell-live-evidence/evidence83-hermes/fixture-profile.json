@@ -1,0 +1,49 @@
+{
+  "gateway": "section83",
+  "workspace": "default",
+  "driver": "vm",
+  "image": "localhost/hcom-section83-hermes@sha256:6fb5ffb9dc59e0ac80f9ab6e5c9be544947b4a272a4765097515d1bf4dbe1d05",
+  "providers": [
+    "strata-test"
+  ],
+  "provider_route": {
+    "provider_type": "fixture-strata-hermes",
+    "binary": "/nix/store/xahxrjs30p3mw0a42bqg9ikgkikskw8m-python3-3.14.8/bin/python3.14",
+    "host": "host.openshell.internal",
+    "port": 42256
+  },
+  "guest_tool": "hermes",
+  "guest_args": [
+    "--yolo"
+  ],
+  "source": "committed-only",
+  "vm": {
+    "vcpus": 3,
+    "mem_mib": 2560
+  },
+  "provision_timeout_secs": 480,
+  "guest_env": {
+    "LANG": "C.UTF-8",
+    "TZ": "UTC"
+  },
+  "hermes_config_yaml": "model:\n  provider: custom\n  base_url: http://host.openshell.internal:42256/v1\n  default: qwen4-35b-a3b-gsq-rco-iq3_xxs\nterminal:\n  backend: local\nplugins:\n  enabled: [hcom]\n  isolation: in_process\n  entries:\n    hcom:\n      allow_gateway_injection: true\n",
+  "provider_definition_yaml": "id: fixture-strata-hermes\ndisplay_name: Strata Hermes fixture\ncategory: inference\ninference_capable: true\ncredentials: []\nendpoints:\n  - host: host.openshell.internal\n    port: 42256\n    protocol: rest\n    access: read-write\n    enforcement: enforce\nbinaries:\n  - /nix/store/xahxrjs30p3mw0a42bqg9ikgkikskw8m-python3-3.14.8/bin/python3.14\n",
+  "loopback_relay": {
+    "listen": "127.0.0.1:42256",
+    "upstream": "127.0.0.1:47831",
+    "routes": [
+      "GET /v1/models",
+      "POST /v1/chat/completions"
+    ]
+  },
+  "hcom_binaries": {
+    "host_sha256": "f299441d749b01d650df8cd36d60bd4f8cc6f29f88e18d11c951c95cba5f33ed",
+    "guest_sha256": "4a1a75a096dcf3ce81b37ecf851fab1052df2f1ba9f2b80bcd99af12ab075886"
+  },
+  "policy": {
+    "base": "docs/openshell-claude-zai/policy.yaml",
+    "additional_read_only": [
+      "/nix"
+    ]
+  }
+}

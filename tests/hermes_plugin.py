@@ -3,6 +3,7 @@ fake hcom. Stdlib only; run with `python3 -I tests/hermes_plugin.py` (part of
 scripts/typecheck.sh, so `just ci`)."""
 
 import asyncio
+from concurrent.futures import Future
 import importlib.util
 import os
 import queue
@@ -10,7 +11,9 @@ import sys
 import tempfile
 import threading
 import time
+import types
 import unittest
+from unittest.mock import patch
 
 sys.dont_write_bytecode = True  # no __pycache__ in src/hermes_plugin
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -218,6 +221,58 @@ def statuses(p):
 
 
 class Gate(unittest.TestCase):
+    def test_managed_gateway_binds_and_delivers_only_to_its_opened_cli_session(self):
+        ctx = FakeCtx()
+        ctx._gateway_injection_allowed = lambda: True
+        env = dict(LAUNCH_ENV, HCOM_MANAGED_HERMES_GATEWAY="1")
+        host = plugin.setup(ctx, env, 4242, {})
+        self.assertIsInstance(host, plugin.ManagedGatewayHost)
+        hcom = FakeHcom()
+        host.rpc = lambda args, *_: hcom(args)
+        host.notify_port = lambda: 1234
+        host.start_threads = lambda: None
+        route = types.SimpleNamespace(bound_session_key=lambda: "local-route")
+        opened = ctx.hooks["on_session_open"]
+        with patch.dict(sys.modules, {"gateway.session_context": route}):
+            opened(session_id="unrelated", platform="telegram", reason="create")
+            opened(session_id="old", platform="cli", reason="resume")
+            self.assertFalse(hcom.commands("hermes-start"))
+            opened(session_id="worker", platform="cli", reason="create")
+            opened(session_id="other", platform="cli", reason="create")
+        host.on_session_reset(session_id="other")
+        self.assertEqual(host.me.session_id, "worker")
+        self.assertEqual(len(hcom.commands("hermes-start")), 1)
+        sent = []
+        admission = Future()
+        host.submit_to_gateway = lambda text: sent.append((host.session_key, text)) or admission
+        event_id = hcom.send("idle request")
+        host.me.deliver_idle()
+        self.assertEqual(len(sent), 1)
+        key, text = sent[0]
+        self.assertEqual(key, "local-route")
+        self.assertIn("idle request", text)
+        host.me.tick()
+        self.assertIsNotNone(host.me.out, "a scheduled but unresolved dispatch keeps its batch")
+        admission.set_result(True)
+        host.pre_llm_call(session_id="other", user_message=text)
+        self.assertEqual(hcom.cursor, 0)
+        host.pre_llm_call(session_id="worker", user_message=text)
+        host.on_post_compaction(session_id="compacted", old_session_id="worker")
+        host.post_llm_call(session_id="compacted", conversation_history=[{"role": "user", "content": text}])
+        host.on_session_end(session_id="compacted")
+        self.assertEqual(hcom.acked_ids, [[event_id]])
+        self.assertFalse(host.me.is_busy())
+        self.assertEqual(host.me.session_id, "worker")
+
+        rejected = Future()
+        host.submit_to_gateway = lambda _: rejected
+        hcom.send("another request")
+        host.me.deliver_idle()
+        rejected.set_result(False)
+        host.me.tick()
+        self.assertIsNone(host.me.out, "a definite refusal releases the hand-off")
+        self.assertEqual(hcom.acked_ids, [[event_id]])
+
     def test_scrubs_markers_even_when_inert(self):
         env = {"CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": "x"}
         ctx = FakeCtx()

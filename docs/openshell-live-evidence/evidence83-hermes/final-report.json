@@ -1,0 +1,44 @@
+{
+  "data": {
+    "_sandbox": {
+      "artifacts": {
+        "base_commit": "241ecb5cf2a583d9abfdd8c29c7722fbd02ca54d",
+        "repository_id": "25763554045b08d7eff5e07422f9ba49e26af0ddbce2ef5aece3864701e7f424",
+        "result_commit": "90420020ef88ab912950284fb5cfbeb5bd023646",
+        "sha256": "903473b9dc649d5a51dfa98725339d6e7a74e72ee34584842849c3131eb99d33",
+        "state": "ready",
+        "transfer_id": "f649f9ce32f1ef109293875e8bf4464c8ac10afaa7a476bfa6cd4797b4ca9e3e"
+      },
+      "id": {
+        "origin": {
+          "generation": "c0767290-8f8a-4674-a639-f50e8277276d",
+          "incarnation": "c8909e27-9668-451b-b398-2a53d680f1f9",
+          "worker": "hermes.d2c26ee2"
+        },
+        "sequence": 2
+      },
+      "recipient_created_at": 1796943479.8287606,
+      "reported_artifact": {
+        "descriptor": {
+          "base_commit": "241ecb5cf2a583d9abfdd8c29c7722fbd02ca54d",
+          "bytes": 509,
+          "result_commit": "90420020ef88ab912950284fb5cfbeb5bd023646",
+          "sha256": "903473b9dc649d5a51dfa98725339d6e7a74e72ee34584842849c3131eb99d33"
+        },
+        "source": "worker_reported"
+      },
+      "result": "completed",
+      "team": "d2c26ee2b23146a7aeddd32b40bb47ad"
+    },
+    "from": "hermes.d2c26ee2",
+    "intent": "inform",
+    "message": "Section 8.3 Hermes fixture complete",
+    "reply_to_local": 7,
+    "text": "Section 8.3 Hermes fixture complete",
+    "thread": "section83-hermes-idle"
+  },
+  "id": 8,
+  "instance": "hermes.d2c26ee2",
+  "ts": "2026-12-10T23:01:54",
+  "type": "message"
+}

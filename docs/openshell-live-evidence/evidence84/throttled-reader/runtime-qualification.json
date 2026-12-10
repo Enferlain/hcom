@@ -1,0 +1,20 @@
+{
+  "fingerprint": {
+    "gateway": "section83",
+    "endpoint": "http://127.0.0.1:42490",
+    "workspace": "default",
+    "cli_sha256": "b9721725e5bcf19fd238f3535c1cdd3e52bbc96606fd8bea26b9b816248a1822",
+    "gateway_sha256": "1485f4abdcb4f54416a5ee8a01c0e312b2e21246f925136657a425f2847d8919",
+    "driver_sha256": "593e0c31175f461950e061cf839b2a25be2a717b5ce4f09711fffa1fbc33eaa5",
+    "configuration_sha256": "457263ff492cdafb516b3df5a984e19cb062b8796006666849acfdd1d5092846",
+    "cli_version": "openshell 0.1.11",
+    "gateway_version": "0.1.11",
+    "driver_name": "openshell-driver-vm",
+    "driver_version": "0.1.11",
+    "vm": {
+      "vcpus": 3,
+      "mem_mib": 2560
+    }
+  },
+  "measured_stdin_bytes": 4194304
+}
