@@ -49,3 +49,27 @@ The system SHALL remember the model selected for each launched instance and reap
 #### Scenario: Resume without a flag
 - **WHEN** an instance launched with a model is resumed without `--hcom-model`
 - **THEN** it resumes against the same endpoint and model
+
+#### Scenario: Resume of an earlier stopped session
+- **WHEN** a specific earlier stop is resumed
+- **THEN** it uses the model recorded with that stop, not a later one
+
+#### Scenario: Failed launch
+- **WHEN** a launch with a model fails
+- **THEN** the instance's recorded model is unchanged
+
+### Requirement: Credentials stay out of visible launch artifacts
+
+The system SHALL deliver recipe values to the harness without writing them into visible launch scripts, command lines or logs, on every launch path. Any temporary file holding them MUST be readable only by the user and removed once used or when the launch fails.
+
+#### Scenario: Print-mode or background launch with a keyed endpoint
+- **WHEN** a harness that uses a generated terminal script is launched with an endpoint key
+- **THEN** the script contains no key and the private file is removed after it is loaded
+
+### Requirement: Recipes declare conflicting flags and key support
+
+A recipe SHALL be able to declare the harness flags it sets and whether it can pass a key. The system MUST refuse a launch that also passes a declared flag, and MUST refuse a keyed endpoint for a recipe that cannot pass keys.
+
+#### Scenario: Native model flag alongside --hcom-model
+- **WHEN** a launch passes the harness's own model flag together with `--hcom-model`
+- **THEN** the launch fails and names the conflicting flag

@@ -35,13 +35,24 @@ struct Endpoint {
     api_key_env: Option<String>,
 }
 
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Recipe {
     #[serde(default)]
     args: Vec<String>,
     #[serde(default)]
     env: BTreeMap<String, String>,
+    /// The harness's own model or provider flags this recipe already sets.
+    /// They cannot also be passed with --hcom-model.
+    #[serde(default)]
+    replaces: Vec<String>,
+    /// Whether the recipe can hand the harness an API key.
+    #[serde(default = "default_true")]
+    api_key: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 /// What one launch adds to the harness's arguments and environment.
@@ -52,9 +63,10 @@ pub(crate) struct ModelLaunch {
 }
 
 /// Resolve `<endpoint>/<model>` for `tool` from the hcom directory. API keys
-/// are read from the launching environment.
-pub(crate) fn resolve(tool: &str, spec: &str) -> Result<ModelLaunch> {
-    resolve_in(&crate::paths::hcom_dir(), tool, spec, |name| {
+/// are read from the launching environment. `args` are the harness arguments
+/// the launch already has, checked against the recipe's own flags.
+pub(crate) fn resolve(tool: &str, spec: &str, args: &[String]) -> Result<ModelLaunch> {
+    resolve_in(&crate::paths::hcom_dir(), tool, spec, args, |name| {
         std::env::var(name).ok()
     })
 }
@@ -63,6 +75,7 @@ fn resolve_in(
     dir: &Path,
     tool: &str,
     spec: &str,
+    args: &[String],
     lookup: impl Fn(&str) -> Option<String>,
 ) -> Result<ModelLaunch> {
     let (name, model) = spec
@@ -116,6 +129,22 @@ fn resolve_in(
     );
 
     let recipe = load_recipe(dir, tool)?;
+    if endpoint.api_key_env.is_some() && !recipe.api_key {
+        bail!(
+            "the {tool} model recipe cannot pass an API key, but endpoint `{name}` needs one. \
+             Use a keyless endpoint, or give {tool} a recipe that passes keys"
+        );
+    }
+    if let Some(flag) = recipe.replaces.iter().find(|flag| {
+        args.iter()
+            .take_while(|arg| *arg != "--")
+            .any(|arg| sets_flag(arg, flag))
+    }) {
+        bail!(
+            "--hcom-model already sets {tool}'s {flag}; remove {flag} from the {tool} arguments \
+             (it may come from `hcom config {tool}_args`)"
+        );
+    }
     // hcom writes HCOM_* variables into the visible launch script, so a recipe
     // value there could expose a key on disk. Other variables stay private.
     if let Some(key) = recipe.env.keys().find(|key| key.starts_with("HCOM_")) {
@@ -142,6 +171,15 @@ fn resolve_in(
             .map(|(key, value)| (key.clone(), render(value)))
             .collect(),
     })
+}
+
+/// `arg` sets `flag`: exactly, as `--flag=value`, or as a joined short flag
+/// such as `-mvalue`.
+fn sets_flag(arg: &str, flag: &str) -> bool {
+    arg == flag
+        || arg.strip_prefix(flag).is_some_and(|rest| {
+            rest.starts_with('=') || (!flag.starts_with("--") && flag.len() == 2)
+        })
 }
 
 fn load_endpoints(dir: &Path) -> Result<BTreeMap<String, Endpoint>> {
@@ -189,13 +227,52 @@ fn load_recipe(dir: &Path, tool: &str) -> Result<Recipe> {
     toml::from_str(&text).with_context(|| format!("invalid {source}"))
 }
 
+/// Structural check only, no network access: accept `http(s)://host[:port][/path]`.
+/// Credentials, queries and fragments are refused, so no secret can travel in
+/// a URL placeholder, and the rendered value needs no escaping.
 fn validate_url(name: &str, url: &str) -> Result<()> {
+    let invalid = || {
+        anyhow!(
+            "model endpoint `{name}` URL `{url}` must look like http(s)://host[:port][/path], \
+             without credentials, a query or a fragment"
+        )
+    };
+    let rest = url
+        .strip_prefix("http://")
+        .or_else(|| url.strip_prefix("https://"))
+        .ok_or_else(invalid)?;
+    let (authority, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
+    let (host, port) = if let Some(inner) = authority.strip_prefix('[') {
+        let (host, after) = inner.split_once(']').ok_or_else(invalid)?;
+        ensure!(
+            !host.is_empty()
+                && host
+                    .bytes()
+                    .all(|b| b.is_ascii_hexdigit() || b == b':' || b == b'.'),
+            invalid()
+        );
+        (host, after.strip_prefix(':'))
+    } else {
+        match authority.split_once(':') {
+            Some((host, port)) => (host, Some(port)),
+            None => (authority, None),
+        }
+    };
     ensure!(
-        (url.starts_with("http://") || url.starts_with("https://"))
-            && url
-                .bytes()
-                .all(|b| b.is_ascii_graphic() && !b"\"'{}\\`".contains(&b)),
-        "model endpoint `{name}` URL `{url}` must be an http(s) URL without quotes or braces"
+        !host.is_empty()
+            && (authority.starts_with('[')
+                || host
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')),
+        invalid()
+    );
+    if let Some(port) = port {
+        ensure!(port.parse::<u16>().is_ok_and(|port| port > 0), invalid());
+    }
+    ensure!(
+        path.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"/._~-%".contains(&b)),
+        invalid()
     );
     Ok(())
 }
@@ -216,7 +293,7 @@ mod tests {
     fn every_builtin_recipe_parses_and_keeps_keys_out_of_arguments() {
         let dir = dir_with(LOCAL);
         for (tool, _) in BUILTIN_RECIPES {
-            let launch = resolve_in(dir.path(), tool, "local/qwen-7b", |_| None).unwrap();
+            let launch = resolve_in(dir.path(), tool, "local/qwen-7b", &[], |_| None).unwrap();
             assert!(
                 !launch.args.iter().any(|arg| arg.contains("hcom-local")),
                 "{tool}"
@@ -238,11 +315,11 @@ mod tests {
     #[test]
     fn local_endpoint_renders_derived_urls_and_placeholder_key() {
         let dir = dir_with(LOCAL);
-        let claude = resolve_in(dir.path(), "claude", "local/qwen-7b", |_| None).unwrap();
+        let claude = resolve_in(dir.path(), "claude", "local/qwen-7b", &[], |_| None).unwrap();
         assert_eq!(claude.env["ANTHROPIC_BASE_URL"], "http://127.0.0.1:8080");
         assert_eq!(claude.env["ANTHROPIC_AUTH_TOKEN"], KEYLESS_PLACEHOLDER);
         assert_eq!(claude.env["ANTHROPIC_MODEL"], "qwen-7b");
-        let hermes = resolve_in(dir.path(), "hermes", "local/org/qwen-7b", |_| None).unwrap();
+        let hermes = resolve_in(dir.path(), "hermes", "local/org/qwen-7b", &[], |_| None).unwrap();
         assert_eq!(
             hermes.args,
             [
@@ -254,7 +331,7 @@ mod tests {
                 "org/qwen-7b"
             ]
         );
-        let opencode = resolve_in(dir.path(), "opencode", "local/qwen-7b", |_| None).unwrap();
+        let opencode = resolve_in(dir.path(), "opencode", "local/qwen-7b", &[], |_| None).unwrap();
         let config: serde_json::Value =
             serde_json::from_str(&opencode.env["OPENCODE_CONFIG_CONTENT"]).unwrap();
         assert_eq!(config["model"], "hcom/qwen-7b");
@@ -271,17 +348,17 @@ mod tests {
              anthropic_url = \"https://api.z.ai/api/anthropic\"\napi_key_env = \"ZAI_KEY\"\n",
         );
         let lookup = |name: &str| (name == "ZAI_KEY").then(|| "sk-123".to_string());
-        let codex = resolve_in(dir.path(), "codex", "zai/glm-5", lookup).unwrap();
+        let codex = resolve_in(dir.path(), "codex", "zai/glm-5", &[], lookup).unwrap();
         assert!(codex.args.contains(
             &"model_providers.hcom.base_url=\"https://api.z.ai/api/paas/v4\"".to_string()
         ));
         assert_eq!(codex.env["MODEL_ENDPOINT_API_KEY"], "sk-123");
-        let claude = resolve_in(dir.path(), "claude", "zai/glm-5", lookup).unwrap();
+        let claude = resolve_in(dir.path(), "claude", "zai/glm-5", &[], lookup).unwrap();
         assert_eq!(
             claude.env["ANTHROPIC_BASE_URL"],
             "https://api.z.ai/api/anthropic"
         );
-        let missing = resolve_in(dir.path(), "codex", "zai/glm-5", |_| None).unwrap_err();
+        let missing = resolve_in(dir.path(), "codex", "zai/glm-5", &[], |_| None).unwrap_err();
         assert!(missing.to_string().contains("$ZAI_KEY"), "{missing}");
     }
 
@@ -294,7 +371,7 @@ mod tests {
             "args = [\"--model\", \"{model}\"]\n[env]\nGEMINI_BASE = \"{openai_url}\"\n",
         )
         .unwrap();
-        let gemini = resolve_in(dir.path(), "gemini", "local/m", |_| None).unwrap();
+        let gemini = resolve_in(dir.path(), "gemini", "local/m", &[], |_| None).unwrap();
         assert_eq!(gemini.args, ["--model", "m"]);
         assert_eq!(gemini.env["GEMINI_BASE"], "http://127.0.0.1:8080/v1");
         std::fs::write(
@@ -303,7 +380,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            resolve_in(dir.path(), "omp", "local/m", |_| None)
+            resolve_in(dir.path(), "omp", "local/m", &[], |_| None)
                 .unwrap()
                 .args,
             ["--x"]
@@ -311,10 +388,71 @@ mod tests {
     }
 
     #[test]
+    fn urls_are_parsed_strictly() {
+        for good in [
+            "http://127.0.0.1:8080",
+            "https://api.example.com/api/v4",
+            "http://[::1]:8080/v1",
+            "http://localhost",
+        ] {
+            assert!(validate_url("e", good).is_ok(), "{good}");
+        }
+        for bad in [
+            "http://user:secret@host",
+            "http://host/v1?key=secret",
+            "http://host/v1#frag",
+            "ftp://host",
+            "http://",
+            "http://host:99999",
+            "http://host:0",
+            "http://ho st",
+            "http://[zz]:1",
+        ] {
+            assert!(validate_url("e", bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn recipes_declare_key_support_and_their_own_flags() {
+        let keyed = dir_with("[k]\nurl = \"http://127.0.0.1:1\"\napi_key_env = \"K\"\n");
+        let error =
+            resolve_in(keyed.path(), "omp", "k/m", &[], |_| Some("sk-1".into())).unwrap_err();
+        assert!(
+            error.to_string().contains("cannot pass an API key"),
+            "{error}"
+        );
+        let dir = dir_with(LOCAL);
+        let args = |list: &[&str]| list.iter().map(|arg| arg.to_string()).collect::<Vec<_>>();
+        for given in [
+            &["-m", "gpt"][..],
+            &["--model=gpt"],
+            &["-mgpt"],
+            &["--model", "x"],
+        ] {
+            let error =
+                resolve_in(dir.path(), "codex", "local/m", &args(given), |_| None).unwrap_err();
+            assert!(
+                error.to_string().contains("already sets"),
+                "{given:?}: {error}"
+            );
+        }
+        for allowed in [
+            &["--", "-m", "text"][..],
+            &["--max-tokens", "5"],
+            &["-c", "x=1"],
+        ] {
+            assert!(
+                resolve_in(dir.path(), "codex", "local/m", &args(allowed), |_| None).is_ok(),
+                "{allowed:?}"
+            );
+        }
+    }
+
+    #[test]
     fn errors_name_what_to_fix() {
         let dir = dir_with(LOCAL);
         let message = |tool: &str, spec: &str| {
-            resolve_in(dir.path(), tool, spec, |_| None)
+            resolve_in(dir.path(), tool, spec, &[], |_| None)
                 .unwrap_err()
                 .to_string()
         };
@@ -341,12 +479,12 @@ mod tests {
         assert!(message("codex", "local/m").contains("must not start with HCOM_"));
         let quoted = dir_with("[k]\nurl = \"http://h\"\napi_key_env = \"K\"\n");
         let error =
-            resolve_in(quoted.path(), "claude", "k/m", |_| Some("a\"b".into())).unwrap_err();
+            resolve_in(quoted.path(), "claude", "k/m", &[], |_| Some("a\"b".into())).unwrap_err();
         assert!(error.to_string().contains("quotes"), "{error}");
         let empty = tempfile::tempdir().unwrap();
-        let none = resolve_in(empty.path(), "codex", "local/m", |_| None).unwrap_err();
+        let none = resolve_in(empty.path(), "codex", "local/m", &[], |_| None).unwrap_err();
         assert!(none.to_string().contains("[local]"), "{none}");
         let bad = dir_with("[x]\nurl = \"ftp://h\"\n");
-        assert!(resolve_in(bad.path(), "codex", "x/m", |_| None).is_err());
+        assert!(resolve_in(bad.path(), "codex", "x/m", &[], |_| None).is_err());
     }
 }

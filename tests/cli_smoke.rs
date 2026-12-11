@@ -3037,3 +3037,52 @@ fn hcom_model_reports_missing_and_unknown_endpoints_before_launch() {
     assert_ne!(code, 0);
     assert!(err.contains("not supported with --hcom-sandbox"), "{err}");
 }
+
+#[test]
+fn hcom_model_flag_parsing_and_conflicts() {
+    let h = Hcom::new();
+    std::fs::write(
+        h.hcom_dir.join("endpoints.toml"),
+        "[local]\nurl = \"http://127.0.0.1:9\"\n",
+    )
+    .unwrap();
+    let cases: [(&[&str], &str); 4] = [
+        (
+            &["codex", "--hcom-model=other/m", "--headless", "--go"],
+            "unknown model endpoint `other`",
+        ),
+        (
+            &[
+                "codex",
+                "--hcom-model",
+                "local/a",
+                "--hcom-model",
+                "local/b",
+                "--headless",
+                "--go",
+            ],
+            "given once",
+        ),
+        (
+            &["codex", "--headless", "--go", "--hcom-model"],
+            "given once",
+        ),
+        (
+            &[
+                "codex",
+                "--hcom-model",
+                "local/m",
+                "-m",
+                "gpt",
+                "--headless",
+                "--go",
+            ],
+            "already sets codex's -m",
+        ),
+    ];
+    for (args, expected) in cases {
+        let (code, _, err) = h.run(args.iter().copied());
+        assert_ne!(code, 0, "{args:?}");
+        assert!(err.contains(expected), "{args:?}: {err}");
+    }
+}

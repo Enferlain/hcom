@@ -1,5 +1,6 @@
 # Claude Code against an Anthropic-compatible endpoint.
 # An empty ANTHROPIC_API_KEY keeps a key from the launching shell from being sent to this endpoint.
+replaces = ["--model"]
 [env]
 ANTHROPIC_BASE_URL = "{anthropic_url}"
 ANTHROPIC_AUTH_TOKEN = "{api_key}"

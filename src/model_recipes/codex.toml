@@ -1,4 +1,5 @@
 # Codex against an OpenAI Responses-compatible endpoint.
+replaces = ["-m", "--model", "--oss"]
 args = [
   "-c", "model_provider=hcom",
   "-c", "model_providers.hcom.name=hcom",

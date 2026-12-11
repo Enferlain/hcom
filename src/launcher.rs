@@ -172,11 +172,6 @@ pub struct LaunchParams {
     pub model: Option<String>,
 }
 
-/// KV key recording the model an instance was launched with, for resume.
-pub(crate) fn model_kv_key(instance: &str) -> String {
-    format!("launch_model:{instance}")
-}
-
 impl Default for LaunchParams {
     fn default() -> Self {
         Self {
@@ -1780,7 +1775,8 @@ pub fn launch(db: &HcomDb, mut params: LaunchParams) -> Result<LaunchResult> {
     // Resume replays only the user's own arguments and reapplies the model.
     let model_launch = match params.model.as_deref() {
         Some(spec) => {
-            let launch = crate::model_endpoints::resolve(normalized.tool().as_str(), spec)?;
+            let launch =
+                crate::model_endpoints::resolve(normalized.tool().as_str(), spec, &params.args)?;
             if params.persisted_args.is_none() {
                 params.persisted_args = Some(params.args.clone());
             }
@@ -1849,13 +1845,15 @@ pub fn launch(db: &HcomDb, mut params: LaunchParams) -> Result<LaunchResult> {
         &hcom_config,
         launch_env_regime(base_env_run_here, inside_ai_tool),
     );
-    if let Some(ref model) = model_launch {
-        for (key, value) in &model.env {
+    if let Some(ref caller_env) = params.env {
+        for (key, value) in caller_env {
             insert_effective_env(&mut base_env, key.clone(), value.clone(), cfg!(windows));
         }
     }
-    if let Some(ref caller_env) = params.env {
-        for (key, value) in caller_env {
+    // An explicit --hcom-model wins over inherited, configured and caller
+    // values for the variables its recipe sets.
+    if let Some(ref model) = model_launch {
+        for (key, value) in &model.env {
             insert_effective_env(&mut base_env, key.clone(), value.clone(), cfg!(windows));
         }
     }
@@ -2097,7 +2095,6 @@ pub fn launch(db: &HcomDb, mut params: LaunchParams) -> Result<LaunchResult> {
             instance_names::generate_unique_name(db)?
         };
         instance_env.insert("HCOM_INSTANCE_NAME".to_string(), instance_name.clone());
-        db.kv_set(&model_kv_key(&instance_name), params.model.as_deref())?;
 
         // Process ID export: allow custom env var name
         if let Ok(export_var) = std::env::var("HCOM_PROCESS_ID_EXPORT")
@@ -2179,6 +2176,11 @@ pub fn launch(db: &HcomDb, mut params: LaunchParams) -> Result<LaunchResult> {
             errors.push(json!({"tool": base_tool, "error": e.to_string()}));
             continue;
         }
+
+        // Record the model before the agent starts, so its hooks cannot rename
+        // the row first. A failed launch removes the row below, leaving
+        // earlier stopped snapshots as they were.
+        instance_binding::persist_launch_model(db, &instance_name, params.model.as_deref());
 
         // Dispatch to tool-specific launcher
         let launch_result = (|| -> Result<bool> {

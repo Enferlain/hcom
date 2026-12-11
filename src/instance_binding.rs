@@ -87,6 +87,38 @@ pub fn persist_terminal_launch_context(
     }
 }
 
+/// Record the `<endpoint>/<model>` a launch uses in the instance's launch
+/// context, just before the agent starts. A failed launch deletes the row.
+/// Stopped snapshots carry it, so a resume of that session uses the same model.
+pub fn persist_launch_model(db: &HcomDb, instance_name: &str, model: Option<&str>) {
+    let result = db.with_write_scope(|| {
+        let mut ctx = db
+            .get_instance_full(instance_name)?
+            .and_then(|pos| pos.launch_context)
+            .and_then(|json| {
+                serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(&json).ok()
+            })
+            .unwrap_or_default();
+        match model {
+            Some(model) => ctx.insert("model".into(), serde_json::json!(model)),
+            None => ctx.remove("model"),
+        };
+        let mut updates = serde_json::Map::new();
+        updates.insert(
+            "launch_context".into(),
+            serde_json::json!(serde_json::to_string(&ctx).unwrap_or_else(|_| "{}".to_string())),
+        );
+        db.update_instance_fields(instance_name, &updates)
+    });
+    if let Err(e) = result {
+        crate::log::log_error(
+            "binding",
+            "persist_launch_model",
+            &format!("instance={instance_name} err={e}"),
+        );
+    }
+}
+
 /// Capture environment context and store it for the instance.
 ///
 /// Captures git branch, terminal program, tty, and relevant env vars.
@@ -101,6 +133,7 @@ pub fn capture_and_store_launch_context(db: &HcomDb, instance_name: &str) {
         "process_id",
         "terminal_preset_effective",
         "pid_identity",
+        "model",
     ];
     let missing: Vec<&str> = preserve_keys
         .iter()

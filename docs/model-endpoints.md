@@ -27,9 +27,18 @@ anthropic_url = "https://api.z.ai/api/anthropic"
 api_key_env = "ZAI_API_KEY"
 ```
 
-`api_key_env` names the environment variable that holds the key. The key
-itself is never written to this file and never placed on a command line.
+`api_key_env` names the environment variable that holds the key, so the key
+is not stored in this file. It never appears on a command line or in the
+visible launch script. To reach the agent, it briefly passes through a
+private file in hcom's launch folder that only you can read. The launch
+script loads that file and deletes it, and a launch that fails also deletes
+it. On Windows that file's privacy depends on the folder's permissions.
 Without a key, hcom passes a placeholder that keyless local servers accept.
+
+Endpoint URLs must look like `http(s)://host[:port][/path]`, without
+credentials, a query or a fragment. hcom only checks this shape. It does not
+contact the server: whether the server is running and has the model is
+between the agent and the server.
 
 ## 2. Launch with it
 
@@ -38,9 +47,13 @@ hcom codex --hcom-model local/qwen3-coder-30b
 hcom claude --hcom-model zai/glm-5
 ```
 
-The part after the first `/` is the model ID your server expects. An agent
-resumed with `hcom r` keeps the model it was launched with. Pass
-`--hcom-model` again to change it.
+The part after the first `/` is the model ID your server expects.
+`--hcom-model local/m` and `--hcom-model=local/m` both work. Give the flag
+once.
+
+Resuming with `hcom r` uses the model that session was launched with,
+including when you resume an earlier stopped session. Pass `--hcom-model`
+again to change it. Sessions from before this feature resume without one.
 
 ## How each agent is pointed at the endpoint
 
@@ -71,17 +84,31 @@ EXAMPLE_BASE_URL = "{openai_url}"
 EXAMPLE_API_KEY = "{api_key}"
 ```
 
-`{api_key}` may appear only in `[env]`. The built-in recipes are in
-[`src/model_recipes/`](../src/model_recipes/) to copy from.
+`{api_key}` may appear only in `[env]`. Recipe variables must not start with
+`HCOM_`, because hcom writes those into its visible launch script.
 
-Recipe variables must not start with `HCOM_`. hcom writes those into its
-launch script, where a key would be visible.
+Two optional fields describe what the agent can do:
+
+```toml
+# The agent's own flags this recipe already sets. hcom refuses to launch if
+# you also pass one of them, rather than letting the agent pick a winner.
+# A two-character flag such as -m also matches a joined value like -mgpt.
+replaces = ["-m", "--model"]
+# Set to false when the agent cannot be given a key this way. hcom then
+# refuses endpoints that have api_key_env.
+api_key = false
+```
+
+The built-in recipes are in [`src/model_recipes/`](../src/model_recipes/) to
+copy from.
 
 ## Current limits
 
-- A model flag of your own, such as Codex's `-m`, is passed along too, and
-  the agent decides which one wins. Environment values set by whatever starts
-  hcom take priority over a recipe's.
-- `--hcom-model` is not available with `--hcom-sandbox` or `--device`.
-- hcom does not yet list an endpoint's models or check them before launch. A
-  wrong model ID shows up as an error in the agent.
+- `--hcom-model` takes priority. For each variable its recipe sets, the
+  recipe's value replaces one from your shell, hcom's configuration or the
+  program that started hcom.
+- `--hcom-model` is not available with `--hcom-sandbox`, with `--device`, or
+  when resuming an agent on another device. That agent resumes with its own
+  model there.
+- hcom does not check the endpoint or the model before launch. If the server
+  is down or the model is unknown, the agent reports it.

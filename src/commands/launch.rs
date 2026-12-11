@@ -34,6 +34,7 @@ pub fn run(argv: &[String], flags: &GlobalFlags) -> Result<i32> {
         bail!("Too many agents requested (max {}).", max_count);
     }
 
+    let model = checked_model(&hcom_flags)?;
     if hcom_flags.sandbox.is_some()
         || hcom_flags.sandbox_source.is_some()
         || hcom_flags.sandbox_team.is_some()
@@ -217,7 +218,7 @@ pub fn run(argv: &[String], flags: &GlobalFlags) -> Result<i32> {
             run_here: hcom_flags.run_here,
             batch_id: hcom_flags.batch_id,
             name: None, // --name is caller identity, not instance name
-            model: hcom_flags.model.clone(),
+            model,
             skip_validation: false,
             terminal,
             append_reply_handoff: true,
@@ -581,6 +582,15 @@ pub(crate) struct HcomLaunchFlags {
     pub model: Option<String>,
 }
 
+/// `--hcom-model`, rejecting a missing or repeated value (both parse as an
+/// empty slot).
+pub(crate) fn checked_model(flags: &HcomLaunchFlags) -> Result<Option<String>> {
+    match flags.model.as_deref() {
+        Some("") => bail!("--hcom-model takes one <endpoint>/<model> value, given once"),
+        model => Ok(model.map(str::to_string)),
+    }
+}
+
 /// `--json` output is meant to be captured by a script, so the agent must not
 /// take over the caller's terminal: open it elsewhere, and reject an explicit
 /// request to run here.
@@ -600,6 +610,7 @@ const SANDBOX_VALUE_FLAGS: &[&str] = &[
     "--hcom-sandbox",
     "--hcom-sandbox-source",
     "--hcom-sandbox-team",
+    "--hcom-model",
 ];
 const LAUNCH_VALUE_FLAGS: &[&str] = &[
     "--tag",
@@ -609,7 +620,6 @@ const LAUNCH_VALUE_FLAGS: &[&str] = &[
     "--hcom-system-prompt",
     "--system",
     "--hcom-prompt",
-    "--hcom-model",
     "--batch-id",
     "--name",
 ];
@@ -754,6 +764,7 @@ pub(crate) fn extract_launch_flags(args: &[String]) -> (HcomLaunchFlags, Vec<Str
             "--hcom-sandbox" => Some(&mut flags.sandbox),
             "--hcom-sandbox-source" => Some(&mut flags.sandbox_source),
             "--hcom-sandbox-team" => Some(&mut flags.sandbox_team),
+            "--hcom-model" => Some(&mut flags.model),
             _ => None,
         };
         if let Some(destination) = destination {
@@ -825,10 +836,6 @@ pub(crate) fn extract_launch_flags(args: &[String]) -> (HcomLaunchFlags, Vec<Str
             }
             "--system" if i + 1 < args.len() => {
                 flags.system_prompt = Some(args[i + 1].clone());
-                i += 2;
-            }
-            "--hcom-model" if i + 1 < args.len() => {
-                flags.model = Some(args[i + 1].clone());
                 i += 2;
             }
             "--hcom-prompt" if i + 1 < args.len() => {

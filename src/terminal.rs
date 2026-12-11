@@ -1306,6 +1306,42 @@ fn launch_display_name(tool_id: Option<&str>) -> &'static str {
 /// Create a bash script for terminal launch.
 ///
 /// Scripts provide uniform execution across all platforms/terminals.
+/// Split a launch environment for a generated script. `HCOM_*` values stay in
+/// the visible script. Everything else, which can carry provider or model
+/// endpoint keys, goes to a private file the script loads and then deletes.
+fn split_private_env(
+    env: &HashMap<String, String>,
+) -> (HashMap<String, String>, HashMap<String, String>) {
+    env.iter()
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .partition(|(key, _)| key.starts_with("HCOM_"))
+}
+
+/// Write `private` next to `script_file`, readable only by the user, and
+/// return its path. Nothing is written when there is nothing private.
+fn write_private_env_file(
+    script_file: &Path,
+    private: &HashMap<String, String>,
+    powershell: bool,
+) -> Result<Option<std::path::PathBuf>> {
+    if private.is_empty() {
+        return Ok(None);
+    }
+    let mut name = script_file.as_os_str().to_owned();
+    name.push(if powershell { ".env.ps1" } else { ".env" });
+    let path = std::path::PathBuf::from(name);
+    let mut file = crate::sys::fs::create_private_new(&path)?;
+    if powershell {
+        file.write_all(b"\xEF\xBB\xBF")?;
+        for line in ps_env_assignments(private) {
+            writeln!(file, "{line}")?;
+        }
+    } else {
+        writeln!(file, "{}", build_env_string(private, "bash_export"))?;
+    }
+    Ok(Some(path))
+}
+
 pub fn create_bash_script(
     script_file: &Path,
     env: &HashMap<String, String>,
@@ -1364,10 +1400,18 @@ pub fn create_bash_script(
         writeln!(f, "export PATH=\"{}:$PATH\"", paths_to_add.join(":"))?;
     }
 
-    // Write env exports
-    let env_str = build_env_string(env, "bash_export");
+    // Write env exports. Only HCOM_* values appear in the script itself.
+    let (visible_env, private_env) = split_private_env(env);
+    let env_str = build_env_string(&visible_env, "bash_export");
     if !env_str.is_empty() {
         writeln!(f, "{}", env_str)?;
+    }
+    if let Some(private) = write_private_env_file(script_file, &private_env, false)? {
+        let quoted = shell_quote(&private.to_string_lossy());
+        writeln!(
+            f,
+            "if [ -f {quoted} ]; then\n  . {quoted}\n  rm -f {quoted}\nfi"
+        )?;
     }
 
     if let Some(dir) = cwd {
@@ -1543,7 +1587,15 @@ pub fn create_powershell_script(
         writeln!(f, "$env:PATH = {} + $env:PATH", ps_quote(&prefix))?;
     }
 
-    for line in ps_env_assignments(env) {
+    let (visible_env, private_env) = split_private_env(env);
+    if let Some(private) = write_private_env_file(script_file, &private_env, true)? {
+        let quoted = ps_quote(&private.to_string_lossy());
+        writeln!(
+            f,
+            "if (Test-Path {quoted}) {{ . {quoted}; Remove-Item -Force {quoted} }}"
+        )?;
+    }
+    for line in ps_env_assignments(&visible_env) {
         writeln!(f, "{line}")?;
     }
 
@@ -2471,6 +2523,43 @@ pub fn launch_terminal(
     inside_ai_tool: bool,
     tool_id: Option<&str>,
 ) -> Result<(LaunchResult, String)> {
+    let mut script = None;
+    let result = launch_terminal_script(
+        command,
+        env,
+        cwd,
+        background,
+        run_here,
+        terminal,
+        inside_ai_tool,
+        tool_id,
+        &mut script,
+    );
+    // A launch that never started its script leaves no private env behind.
+    if matches!(result, Err(_) | Ok((LaunchResult::Failed(_), _)))
+        && let Some(script) = script
+    {
+        for suffix in [".env", ".env.ps1"] {
+            let mut name = script.as_os_str().to_owned();
+            name.push(suffix);
+            let _ = fs::remove_file(std::path::PathBuf::from(name));
+        }
+    }
+    result
+}
+
+#[allow(clippy::too_many_arguments)]
+fn launch_terminal_script(
+    command: &str,
+    env: &HashMap<String, String>,
+    cwd: Option<&str>,
+    background: bool,
+    run_here: bool,
+    terminal: Option<&str>,
+    inside_ai_tool: bool,
+    tool_id: Option<&str>,
+    script_out: &mut Option<std::path::PathBuf>,
+) -> Result<(LaunchResult, String)> {
     let config_and_instance_env = env.clone();
 
     // Determine terminal mode
@@ -2515,6 +2604,7 @@ pub fn launch_terminal(
     if let Some(parent) = script_file.parent() {
         fs::create_dir_all(parent).ok();
     }
+    *script_out = Some(script_file.clone());
 
     // Create script. Windows uses a native PowerShell script; Unix uses bash.
     if cfg!(windows) {
@@ -2580,6 +2670,16 @@ pub fn launch_terminal(
     if terminal_mode == "print" {
         let content = fs::read_to_string(&script_file)?;
         println!("# Script: {}", script_file.display());
+        // Private values, such as model endpoint keys, are never printed.
+        let mut omitted = false;
+        for suffix in [".env", ".env.ps1"] {
+            let mut name = script_file.as_os_str().to_owned();
+            name.push(suffix);
+            omitted |= fs::remove_file(std::path::PathBuf::from(name)).is_ok();
+        }
+        if omitted {
+            println!("# Non-HCOM environment values were left out of this printout.");
+        }
         print!("{}", content);
         fs::remove_file(&script_file).ok();
         return Ok((LaunchResult::Success, terminal_mode));
@@ -3493,6 +3593,104 @@ mod tests {
                 "$env:ZED = 'z'".to_string(),
             ]
         );
+    }
+
+    #[test]
+    fn launch_scripts_keep_non_hcom_values_in_a_private_file() {
+        let tmp = tempfile::tempdir().unwrap();
+        let env = HashMap::from([
+            ("HCOM_PROCESS_ID".to_string(), "process-1".to_string()),
+            (
+                "MODEL_ENDPOINT_API_KEY".to_string(),
+                "sk-sentinel-model".to_string(),
+            ),
+            (
+                "INHERITED_KEY".to_string(),
+                "sk-sentinel-inherited".to_string(),
+            ),
+        ]);
+        let bash = tmp.path().join("launch.sh");
+        create_bash_script(
+            &bash,
+            &env,
+            None,
+            "printenv MODEL_ENDPOINT_API_KEY",
+            true,
+            None,
+            false,
+        )
+        .unwrap();
+        let ps = tmp.path().join("launch.ps1");
+        create_powershell_script(&ps, &env, None, "true", true, None, false).unwrap();
+        for (script, private) in [
+            (&bash, tmp.path().join("launch.sh.env")),
+            (&ps, tmp.path().join("launch.ps1.env.ps1")),
+        ] {
+            let visible = std::fs::read_to_string(script).unwrap();
+            assert!(visible.contains("process-1"), "{visible}");
+            assert!(!visible.contains("sk-sentinel"), "{visible}");
+            let hidden = std::fs::read_to_string(&private).unwrap();
+            assert!(
+                hidden.contains("sk-sentinel-model") && hidden.contains("sk-sentinel-inherited")
+            );
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let mode = std::fs::metadata(&private).unwrap().permissions().mode();
+                assert_eq!(mode & 0o077, 0, "{mode:o}");
+            }
+        }
+        #[cfg(unix)]
+        {
+            let run = std::process::Command::new("bash")
+                .arg(&bash)
+                .output()
+                .unwrap();
+            assert!(String::from_utf8_lossy(&run.stdout).contains("sk-sentinel-model"));
+            assert!(!tmp.path().join("launch.sh.env").exists());
+        }
+    }
+
+    #[test]
+    #[serial]
+    fn printed_launch_script_omits_and_removes_private_values() {
+        let (_dir, hcom_dir, _home, _guard) = crate::hooks::test_helpers::isolated_test_env();
+        let env = HashMap::from([("SECRET_FOR_LAUNCH".to_string(), "sk-sentinel".to_string())]);
+        let (result, _) =
+            launch_terminal("true", &env, None, false, false, Some("print"), false, None).unwrap();
+        assert!(matches!(result, LaunchResult::Success));
+        let launch_dir = hcom_dir.join(".tmp").join("launch");
+        let leftovers: Vec<_> = std::fs::read_dir(&launch_dir)
+            .map(|entries| {
+                entries
+                    .filter_map(|entry| entry.ok())
+                    .map(|e| e.path())
+                    .collect()
+            })
+            .unwrap_or_default();
+        assert!(leftovers.is_empty(), "{leftovers:?}");
+    }
+
+    #[test]
+    #[serial]
+    fn failed_terminal_launch_removes_its_private_env_file() {
+        let (_dir, hcom_dir, _home, _guard) = crate::hooks::test_helpers::isolated_test_env();
+        let env = HashMap::from([("SECRET_FOR_LAUNCH".to_string(), "sk-sentinel".to_string())]);
+        // The warp preset needs HCOM_PROCESS_ID, so this launch fails after
+        // its script is written.
+        assert!(
+            launch_terminal("true", &env, None, false, false, Some("warp"), false, None).is_err()
+        );
+        let launch_dir = hcom_dir.join(".tmp").join("launch");
+        let leftovers: Vec<_> = std::fs::read_dir(&launch_dir)
+            .map(|entries| {
+                entries
+                    .filter_map(|entry| entry.ok())
+                    .filter(|entry| entry.file_name().to_string_lossy().contains(".env"))
+                    .collect()
+            })
+            .unwrap_or_default();
+        assert!(leftovers.is_empty(), "{leftovers:?}");
     }
 
     #[test]
