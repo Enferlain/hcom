@@ -180,10 +180,6 @@ pub fn do_resume(
         // the tool.
         let (_, launch_flags, _) = extract_resume_flags(extra_args);
         crate::commands::launch::json_run_here(&launch_flags)?;
-        anyhow::ensure!(
-            launch_flags.model.is_none(),
-            "--hcom-model is not supported when resuming an agent on another device; it resumes with its own model there"
-        );
         let remote_args = crate::commands::launch::without_json_flag(extra_args);
         let launcher_name =
             resolve_launcher_name(&db, flags, std::env::var("HCOM_PROCESS_ID").ok().as_deref());
@@ -429,13 +425,6 @@ fn prepare_resume_plan_from_source(
     flags: &GlobalFlags,
 ) -> Result<PreparedResume> {
     let is_adoption = matches!(source, ResumeSource::Disk { .. });
-    // An explicit --hcom-model wins; otherwise the session keeps its own.
-    let stored_model = match &source {
-        ResumeSource::Instance { name, stop_event } => {
-            stored_launch_model(db, name, *stop_event, fork)?
-        }
-        ResumeSource::Disk { .. } => None,
-    };
 
     // Load the (tool, session_id, prior-launch-args, tag, background, last_event_id, cwd_hint, display_name)
     // from either the DB (instance) or the on-disk transcript (adoption).
@@ -494,7 +483,6 @@ fn prepare_resume_plan_from_source(
 
     // Extract hcom-level flags from extra args before tool parsing.
     let (dir_override, launch_flags, clean_extra) = extract_resume_flags(extra_args);
-    let model = crate::commands::launch::checked_model(&launch_flags)?.or(stored_model);
     let run_here = crate::commands::launch::json_run_here(&launch_flags)?;
 
     // Determine effective working directory:
@@ -593,8 +581,6 @@ fn prepare_resume_plan_from_source(
     // - Adoption: None (launcher allocates; SessionStart hook binds via session_bindings)
     // - Tracked fork: preview-only fork_child_name; execute swaps in a reserved name
     // - Tracked resume: preserve existing hcom name
-    // A tracked instance keeps the model it was launched with unless a new
-    // --hcom-model is given.
     let launch_name = if is_adoption {
         None
     } else if fork {
@@ -644,7 +630,6 @@ fn prepare_resume_plan_from_source(
             run_here,
             batch_id: launch_flags.batch_id.clone(),
             name: launch_name,
-            model,
             skip_validation: false,
             terminal: launch_flags.terminal.clone(),
             // Codex tracked-instance fork uses initial_prompt for an identity
@@ -1024,50 +1009,6 @@ fn load_instance_data(db: &HcomDb, name: &str) -> Result<SnapshotData> {
 }
 
 type SnapshotData = (String, String, String, String, bool, i64, String);
-
-/// The model the resumed session was launched with: the pinned stop's, the
-/// latest stop's, or for a fork of a live agent its current launch context.
-/// Stops recorded before model selection existed have none.
-fn stored_launch_model(
-    db: &HcomDb,
-    name: &str,
-    stop_event: Option<i64>,
-    fork: bool,
-) -> Result<Option<String>> {
-    if stop_event.is_none()
-        && fork
-        && let Some(inst) = db.get_instance_full(name)?
-    {
-        return Ok(inst.launch_context_field("model"));
-    }
-    let data: Option<String> = match stop_event {
-        Some(event_id) => db
-            .conn()
-            .query_row(
-                "SELECT data FROM events WHERE id = ? AND type = 'life' AND instance = ?
-                   AND json_extract(data, '$.action') = 'stopped'",
-                rusqlite::params![event_id, name],
-                |row| row.get(0),
-            )
-            .optional()?,
-        None => db
-            .conn()
-            .query_row(
-                "SELECT data FROM events WHERE type = 'life' AND instance = ?
-                   AND json_extract(data, '$.action') = 'stopped' ORDER BY id DESC LIMIT 1",
-                rusqlite::params![name],
-                |row| row.get(0),
-            )
-            .optional()?,
-    };
-    Ok(data
-        .and_then(|data| serde_json::from_str::<serde_json::Value>(&data).ok())
-        .and_then(|data| {
-            data["snapshot"]["launch_model"]
-                .as_str()
-                .map(str::to_string)
-        }))
-}
 
 /// Load the conversation from one specific stop, and the participant's
 /// cursor and tag from its newest stop. Both stops belong to the same agent
@@ -4188,51 +4129,5 @@ mod tests {
         let _gemini_home = crate::hooks::test_helpers::EnvVarGuard::set("GEMINI_CLI_HOME", base);
         let result = extract_cwd_from_transcript(path.to_str().unwrap(), Tool::Gemini);
         assert_eq!(result, None);
-    }
-}
-
-#[cfg(test)]
-mod model_tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn resume_uses_the_model_recorded_with_the_stop_it_resumes() {
-        crate::config::Config::init();
-        let dir = tempfile::tempdir().unwrap();
-        let db = HcomDb::open_raw(&dir.path().join("hcom.db")).unwrap();
-        db.init_db().unwrap();
-        let stop = |model: Option<&str>| {
-            db.log_event(
-                "life",
-                "nova",
-                &json!({"action": "stopped", "snapshot": {"tool": "codex", "launch_model": model}}),
-            )
-            .unwrap()
-        };
-        let first = stop(Some("local/qwen"));
-        let legacy = stop(None);
-        stop(Some("zai/glm-5"));
-
-        assert_eq!(
-            stored_launch_model(&db, "nova", Some(first), false)
-                .unwrap()
-                .as_deref(),
-            Some("local/qwen")
-        );
-        assert_eq!(
-            stored_launch_model(&db, "nova", Some(legacy), false).unwrap(),
-            None
-        );
-        assert_eq!(
-            stored_launch_model(&db, "nova", None, false)
-                .unwrap()
-                .as_deref(),
-            Some("zai/glm-5")
-        );
-        assert_eq!(
-            stored_launch_model(&db, "other", None, false).unwrap(),
-            None
-        );
     }
 }

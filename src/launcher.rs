@@ -168,8 +168,6 @@ pub struct LaunchParams {
     pub skip_validation: bool,
     pub terminal: Option<String>,
     pub append_reply_handoff: bool,
-    /// `<endpoint>/<model>` to point the harness at for this launch.
-    pub model: Option<String>,
 }
 
 impl Default for LaunchParams {
@@ -194,7 +192,6 @@ impl Default for LaunchParams {
             skip_validation: false,
             terminal: None,
             append_reply_handoff: true,
-            model: None,
         }
     }
 }
@@ -882,6 +879,7 @@ fn create_runner_script_windows(
     env: &HashMap<String, String>,
     tool_args: &[String],
     run_here: bool,
+    files: &mut terminal::PrivateLaunchFiles,
 ) -> Result<String> {
     let tool_spec = tool.parse::<crate::tool::Tool>().map(|t| t.spec()).ok();
     let instance_state_env: &[&str] = tool_spec.map(|s| s.instance_state_env).unwrap_or(&[]);
@@ -934,6 +932,7 @@ fn create_runner_script_windows(
             rand::random::<u16>() % 9000 + 1000
         ));
         let mut file = crate::sys::fs::create_private_new(&env_file)?;
+        files.add(env_file.clone());
         // Windows PowerShell 5.1 reads BOM-less files using the legacy ANSI
         // code page, corrupting non-ASCII env values; a UTF-8 BOM forces it
         // to read as UTF-8.
@@ -1033,6 +1032,7 @@ fn create_runner_script_windows(
             rand::random::<u16>() % 9000 + 1000
         ));
         let mut file = crate::sys::fs::create_private_new(&args_file)?;
+        files.add(args_file.clone());
         file.write_all(serde_json::to_string(tool_args)?.as_bytes())?;
         format!(
             "& {} pty {}{} --hcom-args-file {}",
@@ -1093,6 +1093,8 @@ fn create_runner_script_windows(
 /// Create a bash script that runs a tool via the hcom native PTY wrapper.
 ///
 /// The script sets up the environment and calls `hcom pty <tool> [args...]`.
+/// The private files it reads and deletes when it starts belong to `files`
+/// until then.
 pub fn create_runner_script(
     tool: &str,
     cwd: &str,
@@ -1100,9 +1102,18 @@ pub fn create_runner_script(
     env: &HashMap<String, String>,
     tool_args: &[String],
     run_here: bool,
+    files: &mut terminal::PrivateLaunchFiles,
 ) -> Result<String> {
     if cfg!(windows) {
-        return create_runner_script_windows(tool, cwd, instance_name, env, tool_args, run_here);
+        return create_runner_script_windows(
+            tool,
+            cwd,
+            instance_name,
+            env,
+            tool_args,
+            run_here,
+            files,
+        );
     }
     // Resolve the tool's IntegrationSpec for instance-state env stripping
     let tool_spec = tool.parse::<crate::tool::Tool>().map(|t| t.spec()).ok();
@@ -1158,6 +1169,7 @@ pub fn create_runner_script(
             rand::random::<u16>() % 9000 + 1000
         ));
         let mut file = crate::sys::fs::create_private_new(&env_file)?;
+        files.add(env_file.clone());
         writeln!(
             file,
             "{}",
@@ -1311,8 +1323,16 @@ pub fn launch_pty(
         .or_insert_with(|| tool.to_string());
     runner_env.extend(tool_extra_env(tool));
 
-    let script_file =
-        create_runner_script(tool, cwd, instance_name, &runner_env, tool_args, run_here)?;
+    let mut files = terminal::PrivateLaunchFiles::default();
+    let script_file = create_runner_script(
+        tool,
+        cwd,
+        instance_name,
+        &runner_env,
+        tool_args,
+        run_here,
+        &mut files,
+    )?;
 
     let command = runner_invocation_command(&script_file);
     let terminal_env: HashMap<String, String> = runner_env
@@ -1330,6 +1350,7 @@ pub fn launch_pty(
         terminal,
         inside_ai_tool,
         Some(tool),
+        files,
     )?;
 
     instance_binding::persist_terminal_launch_context(
@@ -1457,8 +1478,16 @@ fn launch_background_runner(
     );
     let mut runner_env = background_runner_env(tool, instance_env, instance_name);
     runner_env.insert("HCOM_BACKGROUND".to_string(), log_filename);
-    let script_file =
-        create_runner_script(tool, cwd, instance_name, &runner_env, tool_args, false)?;
+    let mut files = terminal::PrivateLaunchFiles::default();
+    let script_file = create_runner_script(
+        tool,
+        cwd,
+        instance_name,
+        &runner_env,
+        tool_args,
+        false,
+        &mut files,
+    )?;
     let command = runner_invocation_command(&script_file);
     let terminal_env: HashMap<String, String> = runner_env
         .iter()
@@ -1474,6 +1503,7 @@ fn launch_background_runner(
         terminal_mode,
         inside_ai_tool,
         Some(tool),
+        files,
     )?;
     match launch_result {
         terminal::LaunchResult::Background(log_file, pid) => Ok((log_file, pid, effective_preset)),
@@ -1771,21 +1801,6 @@ pub fn launch(db: &HcomDb, mut params: LaunchParams) -> Result<LaunchResult> {
     let base_tool = normalized.base_tool();
     let backend = LaunchBackend::resolve(&normalized, params.background);
 
-    // A named model endpoint adds per-launch arguments and environment.
-    // Resume replays only the user's own arguments and reapplies the model.
-    let model_launch = match params.model.as_deref() {
-        Some(spec) => {
-            let launch =
-                crate::model_endpoints::resolve(normalized.tool().as_str(), spec, &params.args)?;
-            if params.persisted_args.is_none() {
-                params.persisted_args = Some(params.args.clone());
-            }
-            crate::hooks::runtime::insert_before_separator(&mut params.args, launch.args.clone());
-            Some(launch)
-        }
-        None => None,
-    };
-
     // Validation
     validate_launch_count(&normalized, params.count)?;
 
@@ -1847,13 +1862,6 @@ pub fn launch(db: &HcomDb, mut params: LaunchParams) -> Result<LaunchResult> {
     );
     if let Some(ref caller_env) = params.env {
         for (key, value) in caller_env {
-            insert_effective_env(&mut base_env, key.clone(), value.clone(), cfg!(windows));
-        }
-    }
-    // An explicit --hcom-model wins over inherited, configured and caller
-    // values for the variables its recipe sets.
-    if let Some(ref model) = model_launch {
-        for (key, value) in &model.env {
             insert_effective_env(&mut base_env, key.clone(), value.clone(), cfg!(windows));
         }
     }
@@ -2177,11 +2185,6 @@ pub fn launch(db: &HcomDb, mut params: LaunchParams) -> Result<LaunchResult> {
             continue;
         }
 
-        // Record the model before the agent starts, so its hooks cannot rename
-        // the row first. A failed launch removes the row below, leaving
-        // earlier stopped snapshots as they were.
-        instance_binding::persist_launch_model(db, &instance_name, params.model.as_deref());
-
         // Dispatch to tool-specific launcher
         let launch_result = (|| -> Result<bool> {
             match normalized.tool() {
@@ -2221,6 +2224,7 @@ pub fn launch(db: &HcomDb, mut params: LaunchParams) -> Result<LaunchResult> {
                             terminal_mode,
                             inside_ai_tool,
                             Some("claude"),
+                            terminal::PrivateLaunchFiles::default(),
                         )?;
                         match launch_result {
                             terminal::LaunchResult::Background(log_file, pid) => {
@@ -2262,6 +2266,7 @@ pub fn launch(db: &HcomDb, mut params: LaunchParams) -> Result<LaunchResult> {
                             terminal_mode,
                             inside_ai_tool,
                             Some("claude"),
+                            terminal::PrivateLaunchFiles::default(),
                         )?;
                         instance_binding::persist_terminal_launch_context(
                             db,
@@ -3726,7 +3731,9 @@ mod tests {
             ("RORI_MY_VAR".to_string(), "myval".to_string()),
         ]);
 
-        let script = create_runner_script("gemini", "/tmp", "test", &env, &[], false).unwrap();
+        let mut files = terminal::PrivateLaunchFiles::default();
+        let script =
+            create_runner_script("gemini", "/tmp", "test", &env, &[], false, &mut files).unwrap();
 
         let content = std::fs::read_to_string(&script).unwrap();
         // Instance-state stripped from unset block
@@ -3767,7 +3774,9 @@ mod tests {
             ("RORI_MY_VAR".to_string(), "myval".to_string()),
         ]);
 
-        let script = create_runner_script("gemini", "/tmp", "test", &env, &[], true).unwrap();
+        let mut files = terminal::PrivateLaunchFiles::default();
+        let script =
+            create_runner_script("gemini", "/tmp", "test", &env, &[], true, &mut files).unwrap();
         let content = std::fs::read_to_string(&script).unwrap();
         let env_file = content
             .lines()
@@ -3779,6 +3788,49 @@ mod tests {
 
         std::fs::remove_file(&script).ok();
         std::fs::remove_file(env_file).ok();
+    }
+
+    /// A Codex PTY launch writes its runner's inherited environment to a
+    /// private file. A launch that only prints its
+    /// script, or whose terminal fails, never runs anything to read it.
+    #[cfg(unix)]
+    #[test]
+    #[serial]
+    fn codex_pty_launch_leaves_no_private_file_when_printed_or_failed() {
+        let (_dir, hcom_dir, _home, _guard) = crate::hooks::test_helpers::isolated_test_env();
+        let env = HashMap::from([
+            ("HCOM_PROCESS_ID".to_string(), "process-1".to_string()),
+            ("EXAMPLE_SECRET".to_string(), "sentinel-secret".to_string()),
+        ]);
+        let args = ["-m".to_string(), "qwen".to_string()];
+        let launch = |name: &str, terminal: &str| {
+            launch_pty(
+                "codex",
+                "/tmp",
+                &env,
+                name,
+                &args,
+                false,
+                Some(terminal),
+                false,
+            )
+        };
+        assert!(launch("printed", "print").unwrap());
+        assert!(launch("failed", "false {script}").is_err());
+
+        let mut runners = 0;
+        for entry in std::fs::read_dir(hcom_dir.join(".tmp").join("launch")).unwrap() {
+            let path = entry.unwrap().path();
+            let text = std::fs::read_to_string(&path).unwrap_or_default();
+            assert!(
+                !text.contains("sk-sentinel"),
+                "{} kept the key",
+                path.display()
+            );
+            runners +=
+                usize::from(path.to_string_lossy().ends_with(".sh") && text.contains(" pty codex"));
+        }
+        assert_eq!(runners, 2, "each launch wrote its runner script");
     }
 
     // create_runner_script_windows() isn't cfg(windows)-gated (only its call
@@ -3797,8 +3849,17 @@ mod tests {
             ),
         ]);
 
-        let script =
-            create_runner_script_windows("gemini", "/tmp", "test-win", &env, &[], false).unwrap();
+        let mut files = terminal::PrivateLaunchFiles::default();
+        let script = create_runner_script_windows(
+            "gemini",
+            "/tmp",
+            "test-win",
+            &env,
+            &[],
+            false,
+            &mut files,
+        )
+        .unwrap();
 
         let bytes = std::fs::read(&script).unwrap();
         assert_eq!(
@@ -3880,8 +3941,17 @@ mod tests {
             "developer_instructions=multi\nline \"quoted\" text".to_string(),
         ];
 
-        let script =
-            create_runner_script_windows("codex", "/tmp", "test-args", &env, &args, false).unwrap();
+        let mut files = terminal::PrivateLaunchFiles::default();
+        let script = create_runner_script_windows(
+            "codex",
+            "/tmp",
+            "test-args",
+            &env,
+            &args,
+            false,
+            &mut files,
+        )
+        .unwrap();
         let content = std::fs::read_to_string(&script).unwrap();
 
         let run_line = content
@@ -3914,9 +3984,16 @@ mod tests {
         // The runner lands in $HCOM_DIR/.tmp/launch, which other tests repoint.
         let (_dir, _hcom_dir, _home, _guard) = crate::hooks::test_helpers::isolated_test_env();
         let env = HashMap::new();
-        let script =
-            create_runner_script_windows("gemini", "/tmp", "test-noargs", &env, &[], false)
-                .unwrap();
+        let script = create_runner_script_windows(
+            "gemini",
+            "/tmp",
+            "test-noargs",
+            &env,
+            &[],
+            false,
+            &mut terminal::PrivateLaunchFiles::default(),
+        )
+        .unwrap();
         let content = std::fs::read_to_string(&script).unwrap();
         let run_line = content
             .lines()

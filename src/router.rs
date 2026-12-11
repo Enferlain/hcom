@@ -968,6 +968,7 @@ fn launch_new_terminal() -> i32 {
         None,  // default terminal
         inside_ai,
         None, // not launching a specific tool (hcom TUI itself)
+        crate::terminal::PrivateLaunchFiles::default(),
     ) {
         Ok((crate::terminal::LaunchResult::Success, _)) => 0,
         Ok((crate::terminal::LaunchResult::Failed(msg), _)) => {

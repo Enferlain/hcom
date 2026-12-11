@@ -34,15 +34,10 @@ pub fn run(argv: &[String], flags: &GlobalFlags) -> Result<i32> {
         bail!("Too many agents requested (max {}).", max_count);
     }
 
-    let model = checked_model(&hcom_flags)?;
     if hcom_flags.sandbox.is_some()
         || hcom_flags.sandbox_source.is_some()
         || hcom_flags.sandbox_team.is_some()
     {
-        anyhow::ensure!(
-            hcom_flags.model.is_none(),
-            "--hcom-model is not supported with --hcom-sandbox yet; configure the model in the sandbox image"
-        );
         return select_sandbox(&hcom_flags, &launch_tool, count, flags, tool_args);
     }
     hcom_flags.run_here = json_run_here(&hcom_flags)?;
@@ -85,10 +80,6 @@ pub fn run(argv: &[String], flags: &GlobalFlags) -> Result<i32> {
     }
 
     if let Some(ref device) = remote_device {
-        anyhow::ensure!(
-            hcom_flags.model.is_none(),
-            "--hcom-model is not supported with --device; model endpoints are defined on the machine that runs the agent"
-        );
         if hcom_flags.run_here == Some(true) {
             bail!("Remote launch does not support --run-here");
         }
@@ -218,7 +209,6 @@ pub fn run(argv: &[String], flags: &GlobalFlags) -> Result<i32> {
             run_here: hcom_flags.run_here,
             batch_id: hcom_flags.batch_id,
             name: None, // --name is caller identity, not instance name
-            model,
             skip_validation: false,
             terminal,
             append_reply_handoff: true,
@@ -578,17 +568,6 @@ pub(crate) struct HcomLaunchFlags {
     pub dir: Option<String>,
     /// `--json`: report the outcome as one JSON object on stdout.
     pub json: bool,
-    /// `--hcom-model <endpoint>/<model>`: a named model endpoint for this launch.
-    pub model: Option<String>,
-}
-
-/// `--hcom-model`, rejecting a missing or repeated value (both parse as an
-/// empty slot).
-pub(crate) fn checked_model(flags: &HcomLaunchFlags) -> Result<Option<String>> {
-    match flags.model.as_deref() {
-        Some("") => bail!("--hcom-model takes one <endpoint>/<model> value, given once"),
-        model => Ok(model.map(str::to_string)),
-    }
 }
 
 /// `--json` output is meant to be captured by a script, so the agent must not
@@ -610,7 +589,6 @@ const SANDBOX_VALUE_FLAGS: &[&str] = &[
     "--hcom-sandbox",
     "--hcom-sandbox-source",
     "--hcom-sandbox-team",
-    "--hcom-model",
 ];
 const LAUNCH_VALUE_FLAGS: &[&str] = &[
     "--tag",
@@ -764,7 +742,6 @@ pub(crate) fn extract_launch_flags(args: &[String]) -> (HcomLaunchFlags, Vec<Str
             "--hcom-sandbox" => Some(&mut flags.sandbox),
             "--hcom-sandbox-source" => Some(&mut flags.sandbox_source),
             "--hcom-sandbox-team" => Some(&mut flags.sandbox_team),
-            "--hcom-model" => Some(&mut flags.model),
             _ => None,
         };
         if let Some(destination) = destination {

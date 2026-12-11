@@ -4,10 +4,12 @@ Place named profiles in `$HCOM_DIR/sandbox-profiles.toml` (normally
 `~/.hcom/sandbox-profiles.toml`). Replace the example paths and image digest
 with values for your OpenShell VM environment. Provider entries name
 OpenShell provider bindings. When a binding is present, `provider_route`
-declares the provider definition ID and the exact binary and endpoint approved
-for the selected image. hcom compares it with the resolved binding and the
-effective VM policy. Store credentials in the provider, outside this file. The [Z.ai reference profile](openshell-claude-zai/README.md) includes
-the guest image inputs, credential binding, and policy.
+declares the provider definition ID and the exact binary and network destination
+approved for the selected image. hcom compares it with the resolved binding
+and effective VM policy. Configure inference in the harness and pass its native
+model options through guest arguments. Store credentials in the OpenShell
+provider. The [Z.ai reference profile](openshell-claude-zai/README.md) shows
+the guest image inputs, credential binding, and policy for one deployment.
 
 ```toml
 [profiles.coding]
@@ -18,8 +20,8 @@ driver = "vm"
 image = "registry.example/coding@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 policy = "/etc/hcom/openshell-coding.yaml"
 runtime = "/etc/hcom/openshell-runtime.json"
-providers = ["zai"]
-provider_route = { provider_type = "zai-claude", binary = "/usr/local/bin/claude-code", host = "api.z.ai", port = 443 }
+providers = ["coding-egress"]
+provider_route = { provider_type = "coding-inference", binary = "/usr/local/bin/claude-code", host = "inference.example", port = 443 }
 guest_tool = "claude"
 guest_args = ["--dangerously-skip-permissions"]
 source = "committed-only"

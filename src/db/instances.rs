@@ -165,12 +165,6 @@ pub(super) const INSTANCE_COLUMNS: &str =
      idle_since, pid, launch_context, pending_tool_use_id";
 
 impl InstanceRow {
-    /// Top-level `launch_context[field]` as a string, if present.
-    pub fn launch_context_field(&self, field: &str) -> Option<String> {
-        let ctx: serde_json::Value = serde_json::from_str(self.launch_context.as_deref()?).ok()?;
-        ctx.get(field)?.as_str().map(str::to_string)
-    }
-
     /// `launch_context[section][field]` as a string, if present.
     pub fn launch_context_value(&self, section: &str, field: &str) -> Option<String> {
         let ctx: serde_json::Value = serde_json::from_str(self.launch_context.as_deref()?).ok()?;
@@ -744,9 +738,7 @@ impl HcomDb {
         let mut stmt = self.conn.prepare_cached(
             "SELECT transcript_path, session_id, tool, directory, parent_name, tag,
                     wait_timeout, subagent_timeout, hints, pid, created_at, background,
-                    agent_id, launch_args, origin_device_id, background_log_file, last_event_id,
-                    CASE WHEN json_valid(launch_context)
-                         THEN json_extract(launch_context, '$.model') END
+                    agent_id, launch_args, origin_device_id, background_log_file, last_event_id
              FROM instances WHERE name = ?",
         )?;
 
@@ -769,7 +761,6 @@ impl HcomDb {
                 "origin_device_id": row.get::<_, String>(14).unwrap_or_default(),
                 "background_log_file": row.get::<_, String>(15).unwrap_or_default(),
                 "last_event_id": row.get::<_, i64>(16).unwrap_or(0),
-                "launch_model": row.get::<_, Option<String>>(17).unwrap_or(None),
             }))
         }) {
             Ok(snapshot) => Ok(Some(snapshot)),
@@ -2203,30 +2194,6 @@ mod tests {
             "expected missing instances table error, got: {err:#}"
         );
         cleanup_test_db(db_path);
-    }
-
-    #[test]
-    fn instance_snapshot_carries_the_launch_model() {
-        let (db, _db_path) = setup_full_test_db();
-        for (name, context) in [
-            ("with", Some(r#"{"model":"local/qwen","process_id":"p"}"#)),
-            ("without", Some(r#"{"process_id":"p"}"#)),
-            ("broken", Some("not json")),
-            ("empty", None),
-        ] {
-            db.conn()
-                .execute(
-                    "INSERT INTO instances (name, created_at, launch_context) VALUES (?, 1, ?)",
-                    rusqlite::params![name, context],
-                )
-                .unwrap();
-        }
-        let model =
-            |name: &str| db.get_instance_snapshot(name).unwrap().unwrap()["launch_model"].clone();
-        assert_eq!(model("with"), "local/qwen");
-        for name in ["without", "broken", "empty"] {
-            assert!(model(name).is_null(), "{name}");
-        }
     }
 
     #[test]
