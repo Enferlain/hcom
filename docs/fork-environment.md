@@ -1,11 +1,12 @@
 # hcom checkout and installation
 
-The checkout and installation snapshot below was verified on 2026-11-20. `~/Projects/hcom` is the active source checkout and holds the common Git directory.
+The source refs and installed command below were checked on 2026-12-11.
+`~/Projects/hcom` is the active source checkout and holds the common Git directory.
 
 | Purpose | Ref | Verified commit |
 | --- | --- | --- |
 | Pristine upstream | [`upstream/main`](https://github.com/aannoo/hcom/tree/main) | `de33e31` (`v0.7.31`) |
-| Maintained downstream | [`origin/patches/upstream-de33e31`](https://github.com/Enferlain/hcom/tree/patches/upstream-de33e31) | `4630fbd` |
+| Maintained downstream | [`origin/patches/upstream-de33e31`](https://github.com/Enferlain/hcom/tree/patches/upstream-de33e31) | `81ce97b` |
 | Older fork lineage | [`origin/main`](https://github.com/Enferlain/hcom/tree/main) | `9edca22` |
 
 The local `patches/upstream-de33e31` branch tracks the matching branch on `origin`. Use `upstream/main` to inspect pristine source from the same Git repository.
@@ -21,7 +22,16 @@ python3 scripts/fork-check.py --verify-series
 
 The [patch manifest](fork-patches.json) records the original 11 patches and the OpenShell entries, their dependencies, and the contracts supplied by upstream. The [maintenance guide](fork-patches.md) gives the replay procedure for a new upstream revision. The [series validation record](fork-validation.md) describes the October qualification and its test scope.
 
-The maintained source uses upstream's Hermes launch, plugin/backend and gateway integration, with downstream additions for ordinary session participation and transcript search. It also contains the observation helper and skill updates through `4630fbd` and the opt-in [OpenShell sandbox implementation](fork-patches.md#openshell-patch-dependencies). The [OpenSpec change](../openspec/changes/add-openshell-sandbox-mode/tasks.md) records remaining qualification work. The legacy isolated-workspace implementation, standalone Hermes bridge/dashboard, older rebuild, and abandoned integration remain reference material outside the applied series.
+The maintained source includes the opt-in [OpenShell sandbox implementation](fork-patches.md#openshell-patch-dependencies).
+The [OpenSpec checklist](../openspec/changes/add-openshell-sandbox-mode/tasks.md)
+is complete. [Live acceptance](openshell-live-acceptance.md) records the managed
+Claude Code, Codex, OMP, OpenCode, and Hermes runs and the tested fault cases.
+The patched OpenShell 0.1.11 Linux VM runtime was used for final qualification.
+The managed Hermes guest uses its private gateway. Shared host Hermes launch
+binding is tracked in `hcom-zff`.
+
+The legacy isolated-workspace implementation, standalone Hermes bridge/dashboard,
+older rebuild, and abandoned integration remain historical references.
 
 ## Installed command
 
@@ -29,10 +39,24 @@ The maintained source uses upstream's Hermes launch, plugin/backend and gateway 
 | --- | --- |
 | Command on `PATH` | `~/.local/bin/hcom`, reports `hcom 0.7.31` |
 | Resolved executable | `~/.local/share/hcom/releases/local-debug-0.7.31-69b403f5/hcom` |
-| Configured `dev-root` | `~/.local/share/hcom/releases/patches-de33e31-d04da5f-20261023` |
+| Active `dev_root` override from hcom state | `~/.local/share/hcom/releases/patches-de33e31-d04da5f-20261023` |
 | Default runtime state | `~/.hcom` |
 
-The installed executable is a byte-for-byte copy of the debug binary previously reached through `~/Projects/hcom/target/debug/hcom`. The adjacent `source.json` records its SHA-256 (`69b403f51f2a9764f132d5edf5f2b5a59c5362bfa3beb167b93a32a04d9b3089`) and former path. The exact source commit for that debug build is unverified. The configured `dev-root` contains the separately qualified October executable at `target/release/hcom` and its `source.json` identifies `d04da5f`. Read `command -v hcom`, `readlink -f "$(command -v hcom)"`, `hcom --version`, and `hcom status` together when checking a deployment.
+The installed executable is a byte-for-byte copy of a previous debug binary
+from `~/Projects/hcom/target/debug/hcom`. Its adjacent `source.json` records
+the SHA-256 and former path. Its exact source commit is unverified. The
+active `dev_root` redirects eligible commands to the October release's
+`target/release/hcom`. That release's `source.json` identifies `d04da5f`.
+Both installed builds predate `hcom sandbox`, and OpenShell on PATH reports
+`0.1.3`. Use the source checkout and the
+[runtime requirements](openshell-launch-profiles.md) when preparing a sandbox
+deployment. Check the effective binary with `command -v hcom`,
+`readlink -f "$(command -v hcom)"`, `hcom --version`, and `hcom status`.
+Use `hcom config dev_root` to check the stored override.
+
+The messaging skill is distributed separately. See the
+[skill installation guide](../skills/hcom-agent-messaging/references/setup.md#install-the-optional-skill)
+for per-harness discovery paths.
 
 ## Historical references
 
@@ -45,4 +69,4 @@ The installed executable is a byte-for-byte copy of the debug binary previously 
 
 Fetch the archival refs with `git fetch origin 'refs/tags/archive/*:refs/tags/archive/*'`. Inspect an archived file directly with `git show <ref>:<path>`.
 
-Private local evidence is under `~/.local/state/hcom/checkout-archive/2026-11-20/`. It includes raw patch/rebuild evidence, the saved `.opencode` deletions from the retired patch worktree, the legacy agent/Beads configuration backup, and the original standalone Hermes folder. Local agent and Beads configuration still lives in the canonical checkout, excluded through `.git/info/exclude`. Beads currently reports database schema `v53` with 13 pending migrations and blocks writes to the remote-backed store.
+Private local evidence is under `~/.local/state/hcom/checkout-archive/2026-11-20/`. It includes raw patch/rebuild evidence, the saved `.opencode` deletions from the retired patch worktree, the legacy agent/Beads configuration backup, and the original standalone Hermes folder. Local agent and Beads configuration still lives in the canonical checkout, excluded through `.git/info/exclude`.

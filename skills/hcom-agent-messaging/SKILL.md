@@ -3,7 +3,8 @@ name: hcom-agent-messaging
 description: >
   Multi-agent communication for AI coding tools. Agents message, watch,
   and spawn each other across terminals. Use when setting up hcom,
-  troubleshooting delivery, or writing multi-agent scripts.
+  troubleshooting delivery, operating OpenShell workers, or writing
+  multi-agent scripts.
 ---
 
 # hcom — multi-agent communication for AI coding tools
@@ -13,9 +14,9 @@ Use it to send requests, share results, inspect transcripts, and coordinate
 authorized workers. Launching a worker requires authorization from the task
 or applicable instructions; loading this skill does not grant it.
 
-These references target this hcom checkout, including correlated result waits
-and compact progress streams. Check `hcom <command> --help` when using another
-version.
+These references cover correlated result waits, compact progress streams,
+and optional OpenShell VM workers on the downstream branch. Check the
+effective hcom build's help before using a feature.
 
 ## Connect and diagnose
 
@@ -31,7 +32,7 @@ delivery through `hcom listen`.
 |-------------|-------|-------|
 | Per launch | Claude Code, Codex, OpenCode, Kilo, Pi, OMP, Copilot, Qoder | Launch with `hcom <tool>`; no persistent hooks to install |
 | Persistent | Gemini, Antigravity (`agy`), Cursor (`cursor-agent`), Kimi | Inspect `hcom hooks status <tool>`; install missing hooks with `hcom hooks add <tool>`, then restart |
-| Hermes profile plugin | Hermes | `hcom hermes` prepares its selected profile; `hcom hooks add hermes` explicitly installs into the ambient profile and reports activation details |
+| Hermes profile plugin | Hermes | `hcom hermes` prepares the selected launch profile. `hcom hooks add hermes` explicitly targets the ambient profile. See [Hermes launch behavior](references/cross-tool.md#choose-the-launch-surface) for the shared host gateway limitation. |
 | Native connection | Grok | Launch with `hcom grok`; no hooks required |
 
 Bare `hcom hooks add` detects the current tool, or selects all outside a
@@ -144,6 +145,13 @@ Supported stopped-provider recovery
 includes provenance. Do not combine `--result-from` with SQL or extra event
 filters. See [gotchas](references/gotchas.md) for timing and routing details.
 
+## OpenShell VM workers
+
+Use the [OpenShell worker workflow](references/openshell.md) when the task
+calls for sandboxing and the operator has an approved launch profile.
+It covers checking the build, launching, observing delivery, collecting a
+correlated final and Git artifact, and cleaning up the VM.
+
 ## Workflow scripts
 
 Place `.sh` or `.py` scripts in `${HCOM_DIR:-$HOME/.hcom}/scripts/`; run them
@@ -156,7 +164,8 @@ Keep interactive workers available when the task calls for follow-up.
 
 | Reference | When to read |
 |-----------|--------------|
-| [Setup and distribution](references/setup.md) | Install/locate the optional skill, inspect hook/bootstrap setup, or resolve client/profile differences |
+| [Setup and distribution](references/setup.md) | Install and verify the skill in a specific harness or inspect hook and bootstrap setup |
+| [OpenShell workers](references/openshell.md) | Launch, observe, and clean up a worker in an approved OpenShell profile |
 | [Script template](references/script-template.md) | Write a workflow or install the examples |
 | [Patterns](references/patterns.md) | Choose among six coordination examples |
 | [Cross-tool behavior](references/cross-tool.md) | Mix tools, check launch/permission differences |

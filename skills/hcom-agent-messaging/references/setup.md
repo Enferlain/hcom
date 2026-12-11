@@ -24,7 +24,7 @@ executable.
 | Codex | Session `-c` hook declarations and trust entries; startup instructions through `developer_instructions` | None required for ordinary hcom launches |
 | OpenCode, Kilo, Pi, OMP, Copilot, Qoder | Tool-specific per-launch integration flags/environment and generated artifacts | None required for ordinary hcom launches |
 | Gemini, Antigravity (`agy`), Cursor (`cursor-agent`), Kimi | Checks and installs missing persistent integration in the tool's configuration | `hcom hooks add <tool>` is the explicit repair/setup path; restart as instructed |
-| Hermes | Installs/enables its plugin in the selected Hermes profile | `hcom hooks add hermes` targets the ambient profile; follow its activation output |
+| Hermes | Prepares the plugin in the selected Hermes profile. A [shared host gateway binding issue](cross-tool.md#choose-the-launch-surface) affects newer Hermes builds. | `hcom hooks add hermes` targets the ambient profile; follow its activation output |
 | Grok | Native tool connection for status and messaging | No hooks to install |
 | Other tools | `hcom start` connects manual participation | Use `hcom listen` for manual delivery |
 
@@ -46,51 +46,34 @@ profile for native participation. It is not needed for `hcom <tool>` launches.
 Check native hook status separately; the ordinary `per-run` status label does
 not report whether this opt-in configuration is installed.
 
-## Optional skill in Codex
+## Install the optional skill
 
-Current [OpenAI skill documentation](https://learn.chatgpt.com/docs/build-skills#where-to-save-skills)
-uses `~/.agents/skills/` for personal skills and `.agents/skills/` within a
-repository for shared skills. Codex follows symlinked skill folders too.
-It initially lists skill metadata and reads the full instructions when the
-skill is selected, explicitly or by relevance.
+Start with the complete `skills/hcom-agent-messaging/` directory in the hcom
+checkout. Copy it into a skill directory that **the harness you will run**
+scans. Keep `SKILL.md`, `references/`, and the helper scripts together.
+The repository's top-level `skills/` directory is the packaging source.
+For a project-only installation, choose the harness's project skill directory.
 
-First inspect `/skills` for an existing `hcom-agent-messaging` installation.
-A client may already expose a working copy under `~/.codex/skills/` or
-`$CODEX_HOME/skills/`; update its reported path instead of adding another copy
-with the same name. A plain `skills/` directory at a repository's root is the
-distribution source, not the documented repository discovery location.
+| Harness | Default personal skill directory | Project skill directory | Check discovery |
+|---------|----------------------------------|-------------------------|-----------------|
+| [Codex](https://learn.chatgpt.com/docs/build-skills#where-to-save-skills) | `~/.agents/skills/` | `.agents/skills/` | In a fresh session, look for `hcom-agent-messaging` in the skill picker or invoke `$hcom-agent-messaging` |
+| [Claude Code](https://code.claude.com/docs/en/skills#choose-where-skills-load) | `~/.claude/skills/` | `.claude/skills/` | Look for `/hcom-agent-messaging` in a fresh session |
+| [OpenCode](https://opencode.ai/docs/skills/#discovery) | `~/.config/opencode/skills/` | `.opencode/skills/` | Ask a fresh session to load `hcom-agent-messaging` using its skill tool |
+| [Oh My Pi](https://github.com/can1357/oh-my-pi/blob/v18.12.6/docs/skills.md) | `~/.omp/agent/skills/` | `.omp/skills/` | Look for `/skill:hcom-agent-messaging` when skill commands are enabled |
+| [Gemini CLI](https://geminicli.com/docs/cli/skills/) | `~/.gemini/skills/` | `.gemini/skills/` | Run `/skills list` in the session |
+| [Hermes Agent](https://hermesagent.com/docs/user-guide/features/skills) | `~/.hermes/skills/` | Use the selected Hermes profile's skill directory | Run `hermes skills list` in the same profile |
 
-To install or refresh a personal copy from this checkout, run from its root
-and set `skill_target` to the existing path, or the documented default for a
-new installation:
+The table shows native discovery locations. Some harnesses also scan
+compatibility directories. Check the client first and refresh an existing
+copy in place to avoid duplicate skill IDs. For example, an existing Codex
+installation may already be visible through `~/.codex/skills/` or
+`$CODEX_HOME/skills/`. Resolve directory overrides for the harness and profile
+you actually launch. With a custom `CLAUDE_CONFIG_DIR`, use that Claude
+configuration root. An OMP named profile uses its own agent directory, and
+`HERMES_HOME` selects the Hermes root.
 
-```bash
-skill_target="$HOME/.agents/skills/hcom-agent-messaging"
-mkdir -p "$skill_target"
-cp -R skills/hcom-agent-messaging/. "$skill_target/"
-```
-
-Copy the entire folder, including `references/` and the example helper.
-Copies need refreshing when the source changes. A symlink to the full source
-folder is another option when that checkout will remain available. If the
-skill does not appear after a change, restart Codex and check `/skills` again.
-
-The copy command adds/overwrites source files; it does not delete obsolete
-files from an older copy. For a clean refresh, compare the chosen target with
-the source and remove obsolete files or replace that skill folder after
-preserving any local edits. For repository scope instead of a personal copy,
-`.agents/skills/hcom-agent-messaging` can link to
-`../../skills/hcom-agent-messaging`. Keep `skills/` as the distribution source;
-choose one discovery scope to avoid duplicate same-named installations.
-
-## Optional skill in Claude Code
-
-Claude Code discovers standalone skills under `~/.claude/skills/` for a user
-or `.claude/skills/` for a project. Use the configuration root of the actual
-Claude profile when a profile override is active. See
-[Claude's skill locations](https://code.claude.com/docs/en/slash-commands#choose-where-skills-load).
-
-For a personal standalone copy, run from this checkout's root:
+For example, to install a new personal copy for Claude Code, run from the
+checkout root:
 
 ```bash
 skill_target="$HOME/.claude/skills/hcom-agent-messaging"
@@ -98,8 +81,20 @@ mkdir -p "$skill_target"
 cp -R skills/hcom-agent-messaging/. "$skill_target/"
 ```
 
-Start a fresh session and look for `/hcom-agent-messaging`. This plain skill
-folder can coexist with hcom's automatically loaded delivery mod.
+For another harness, set `skill_target` to its skill directory from the table
+plus `hcom-agent-messaging`. For any other harness, use its documented skill
+directory and discovery check. A harness with no skill loader can still use
+the hcom startup instructions, or read this skill and its references directly.
+
+The copy command refreshes files with matching names. Preserve any local
+edits before refreshing and compare the two trees to find obsolete files.
+Codex also supports symlinking the whole folder into a discovered directory
+when the checkout will stay available. Start a fresh session to verify that
+the harness discovers the skill. For a sandbox guest, install it in the guest
+harness's skill location in the approved image if wanted. The host copy
+stays on the host.
+
+### Claude Code marketplace alternative
 
 There are two different plugin packages in this repository:
 

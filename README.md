@@ -47,6 +47,12 @@ for the tool matrix, discovery paths, and inspection commands.
 
 Fork maintainers can find the current upstream and patch refs, installed binary, and archived work in the [checkout and installation guide](docs/fork-environment.md).
 
+The downstream branch also supports opt-in OpenShell VM workers on Linux.
+Use a sandbox-enabled hcom build and a qualified OpenShell runtime. The
+[launch guide](docs/openshell-launch-profiles.md) covers profiles, launch, and
+worker management. See [live acceptance](docs/openshell-live-acceptance.md) for the
+qualified harnesses and limitations.
+
 ## Quickstart
 
 <table>

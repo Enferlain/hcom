@@ -16,7 +16,7 @@ review their changes before accepting them.
 | Antigravity | `hcom agy` uses the desktop integration. Check `agy models` when choosing a model and pin it explicitly when the task requires one. |
 | Cursor | `hcom cursor-agent` uses persistent hooks. Its background PTY preserves interactive delivery; it is not Claude's print backend. |
 | Kimi | Persistent hooks; launch through `hcom kimi`. |
-| Hermes | A profile-scoped plugin; `hcom hermes` prepares the selected launch profile. Explicit ambient setup uses `hcom hooks add hermes`. |
+| Hermes | The plugin is profile-scoped. On newer Hermes builds, an ordinary `hcom hermes` launch through a shared host gateway may fail to bind. The managed OpenShell guest was qualified with its own profile and private gateway. Explicit ambient setup uses `hcom hooks add hermes`. |
 | Grok | `hcom grok` uses the tool's native connection for status and messages, without hooks. |
 | Other tools | `hcom start` registers manual participation; use `hcom listen` to receive messages. |
 
