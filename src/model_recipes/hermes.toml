@@ -1,0 +1,5 @@
+# Hermes against an OpenAI-compatible endpoint through its custom provider.
+args = ["--provider", "custom", "--base-url", "{openai_url}", "-m", "{model}"]
+
+[env]
+OPENAI_API_KEY = "{api_key}"

@@ -581,6 +581,13 @@ fn prepare_resume_plan_from_source(
     // - Adoption: None (launcher allocates; SessionStart hook binds via session_bindings)
     // - Tracked fork: preview-only fork_child_name; execute swaps in a reserved name
     // - Tracked resume: preserve existing hcom name
+    // A tracked instance keeps the model it was launched with unless a new
+    // --hcom-model is given.
+    let model = match launch_flags.model.clone() {
+        Some(model) => Some(model),
+        None if is_adoption => None,
+        None => db.kv_get(&crate::launcher::model_kv_key(&display_name))?,
+    };
     let launch_name = if is_adoption {
         None
     } else if fork {
@@ -630,6 +637,7 @@ fn prepare_resume_plan_from_source(
             run_here,
             batch_id: launch_flags.batch_id.clone(),
             name: launch_name,
+            model,
             skip_validation: false,
             terminal: launch_flags.terminal.clone(),
             // Codex tracked-instance fork uses initial_prompt for an identity

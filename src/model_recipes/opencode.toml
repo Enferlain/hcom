@@ -1,0 +1,4 @@
+# OpenCode against an OpenAI-compatible endpoint. hcom merges its plugin into this config.
+[env]
+MODEL_ENDPOINT_API_KEY = "{api_key}"
+OPENCODE_CONFIG_CONTENT = '{"provider":{"hcom":{"npm":"@ai-sdk/openai-compatible","name":"hcom","options":{"baseURL":"{openai_url}","apiKey":"{env:MODEL_ENDPOINT_API_KEY}"},"models":{"{model}":{}}}},"model":"hcom/{model}"}'

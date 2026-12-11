@@ -38,6 +38,10 @@ pub fn run(argv: &[String], flags: &GlobalFlags) -> Result<i32> {
         || hcom_flags.sandbox_source.is_some()
         || hcom_flags.sandbox_team.is_some()
     {
+        anyhow::ensure!(
+            hcom_flags.model.is_none(),
+            "--hcom-model is not supported with --hcom-sandbox yet; configure the model in the sandbox image"
+        );
         return select_sandbox(&hcom_flags, &launch_tool, count, flags, tool_args);
     }
     hcom_flags.run_here = json_run_here(&hcom_flags)?;
@@ -80,6 +84,10 @@ pub fn run(argv: &[String], flags: &GlobalFlags) -> Result<i32> {
     }
 
     if let Some(ref device) = remote_device {
+        anyhow::ensure!(
+            hcom_flags.model.is_none(),
+            "--hcom-model is not supported with --device; model endpoints are defined on the machine that runs the agent"
+        );
         if hcom_flags.run_here == Some(true) {
             bail!("Remote launch does not support --run-here");
         }
@@ -209,6 +217,7 @@ pub fn run(argv: &[String], flags: &GlobalFlags) -> Result<i32> {
             run_here: hcom_flags.run_here,
             batch_id: hcom_flags.batch_id,
             name: None, // --name is caller identity, not instance name
+            model: hcom_flags.model.clone(),
             skip_validation: false,
             terminal,
             append_reply_handoff: true,
@@ -568,6 +577,8 @@ pub(crate) struct HcomLaunchFlags {
     pub dir: Option<String>,
     /// `--json`: report the outcome as one JSON object on stdout.
     pub json: bool,
+    /// `--hcom-model <endpoint>/<model>`: a named model endpoint for this launch.
+    pub model: Option<String>,
 }
 
 /// `--json` output is meant to be captured by a script, so the agent must not
@@ -598,6 +609,7 @@ const LAUNCH_VALUE_FLAGS: &[&str] = &[
     "--hcom-system-prompt",
     "--system",
     "--hcom-prompt",
+    "--hcom-model",
     "--batch-id",
     "--name",
 ];
@@ -813,6 +825,10 @@ pub(crate) fn extract_launch_flags(args: &[String]) -> (HcomLaunchFlags, Vec<Str
             }
             "--system" if i + 1 < args.len() => {
                 flags.system_prompt = Some(args[i + 1].clone());
+                i += 2;
+            }
+            "--hcom-model" if i + 1 < args.len() => {
+                flags.model = Some(args[i + 1].clone());
                 i += 2;
             }
             "--hcom-prompt" if i + 1 < args.len() => {

@@ -168,6 +168,13 @@ pub struct LaunchParams {
     pub skip_validation: bool,
     pub terminal: Option<String>,
     pub append_reply_handoff: bool,
+    /// `<endpoint>/<model>` to point the harness at for this launch.
+    pub model: Option<String>,
+}
+
+/// KV key recording the model an instance was launched with, for resume.
+pub(crate) fn model_kv_key(instance: &str) -> String {
+    format!("launch_model:{instance}")
 }
 
 impl Default for LaunchParams {
@@ -192,6 +199,7 @@ impl Default for LaunchParams {
             skip_validation: false,
             terminal: None,
             append_reply_handoff: true,
+            model: None,
         }
     }
 }
@@ -1768,6 +1776,20 @@ pub fn launch(db: &HcomDb, mut params: LaunchParams) -> Result<LaunchResult> {
     let base_tool = normalized.base_tool();
     let backend = LaunchBackend::resolve(&normalized, params.background);
 
+    // A named model endpoint adds per-launch arguments and environment.
+    // Resume replays only the user's own arguments and reapplies the model.
+    let model_launch = match params.model.as_deref() {
+        Some(spec) => {
+            let launch = crate::model_endpoints::resolve(normalized.tool().as_str(), spec)?;
+            if params.persisted_args.is_none() {
+                params.persisted_args = Some(params.args.clone());
+            }
+            crate::hooks::runtime::insert_before_separator(&mut params.args, launch.args.clone());
+            Some(launch)
+        }
+        None => None,
+    };
+
     // Validation
     validate_launch_count(&normalized, params.count)?;
 
@@ -1827,6 +1849,11 @@ pub fn launch(db: &HcomDb, mut params: LaunchParams) -> Result<LaunchResult> {
         &hcom_config,
         launch_env_regime(base_env_run_here, inside_ai_tool),
     );
+    if let Some(ref model) = model_launch {
+        for (key, value) in &model.env {
+            insert_effective_env(&mut base_env, key.clone(), value.clone(), cfg!(windows));
+        }
+    }
     if let Some(ref caller_env) = params.env {
         for (key, value) in caller_env {
             insert_effective_env(&mut base_env, key.clone(), value.clone(), cfg!(windows));
@@ -2070,6 +2097,7 @@ pub fn launch(db: &HcomDb, mut params: LaunchParams) -> Result<LaunchResult> {
             instance_names::generate_unique_name(db)?
         };
         instance_env.insert("HCOM_INSTANCE_NAME".to_string(), instance_name.clone());
+        db.kv_set(&model_kv_key(&instance_name), params.model.as_deref())?;
 
         // Process ID export: allow custom env var name
         if let Ok(export_var) = std::env::var("HCOM_PROCESS_ID_EXPORT")

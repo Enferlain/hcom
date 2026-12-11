@@ -24,6 +24,7 @@ pub mod integration_spec;
 pub mod launcher;
 mod log;
 pub mod messages;
+mod model_endpoints;
 mod notify;
 mod paths;
 mod pidtrack;

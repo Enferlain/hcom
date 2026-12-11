@@ -1414,6 +1414,10 @@ const SHARED_LAUNCH_FLAGS: &[(&str, &str)] = &[
     ("--headless", "Run in background"),
     ("--hcom-prompt <text>", "Initial prompt"),
     ("--hcom-system-prompt <text>", "System prompt"),
+    (
+        "--hcom-model <endpoint>/<model>",
+        "Use a model endpoint from endpoints.toml",
+    ),
     ("--json", "Print the result as one JSON object"),
 ];
 

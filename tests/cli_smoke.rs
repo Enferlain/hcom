@@ -2998,3 +2998,42 @@ guest_env = { LANG = "C.UTF-8", TZ = "Etc/UTC" }
     assert_ne!(code, 0);
     assert!(err.contains("nested sandbox launches"), "{err}");
 }
+
+#[test]
+fn hcom_model_reports_missing_and_unknown_endpoints_before_launch() {
+    let h = Hcom::new();
+    let (code, _, err) = h.run(["codex", "--hcom-model", "local/m", "--headless", "--go"]);
+    assert_ne!(code, 0);
+    assert!(
+        err.contains("no model endpoints are defined") && err.contains("[local]"),
+        "{err}"
+    );
+
+    std::fs::write(
+        h.hcom_dir.join("endpoints.toml"),
+        "[local]\nurl = \"http://127.0.0.1:9\"\n",
+    )
+    .unwrap();
+    let (code, _, err) = h.run(["codex", "--hcom-model", "other/m", "--headless", "--go"]);
+    assert_ne!(code, 0);
+    assert!(
+        err.contains("unknown model endpoint `other`") && err.contains("local"),
+        "{err}"
+    );
+    let (code, _, err) = h.run(["codex", "--hcom-model", "nomodel", "--headless", "--go"]);
+    assert_ne!(code, 0);
+    assert!(err.contains("<endpoint>/<model>"), "{err}");
+    let (code, _, err) = h.run(["gemini", "--hcom-model", "local/m", "--headless", "--go"]);
+    assert_ne!(code, 0);
+    assert!(err.contains("gemini has no model recipe"), "{err}");
+    let (code, _, err) = h.run([
+        "codex",
+        "--hcom-sandbox",
+        "coding",
+        "--hcom-model",
+        "local/m",
+        "--headless",
+    ]);
+    assert_ne!(code, 0);
+    assert!(err.contains("not supported with --hcom-sandbox"), "{err}");
+}

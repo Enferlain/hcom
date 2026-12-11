@@ -1,0 +1,6 @@
+# OMP against an OpenAI-compatible server through its llama.cpp provider,
+# which discovers the server's models itself. That provider takes no API key.
+args = ["--model", "llama.cpp/{model}"]
+
+[env]
+LLAMA_CPP_BASE_URL = "{openai_url}"

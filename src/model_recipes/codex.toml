@@ -1,0 +1,12 @@
+# Codex against an OpenAI Responses-compatible endpoint.
+args = [
+  "-c", "model_provider=hcom",
+  "-c", "model_providers.hcom.name=hcom",
+  "-c", "model_providers.hcom.base_url=\"{openai_url}\"",
+  "-c", "model_providers.hcom.wire_api=responses",
+  "-c", "model_providers.hcom.env_key=MODEL_ENDPOINT_API_KEY",
+  "-m", "{model}",
+]
+
+[env]
+MODEL_ENDPOINT_API_KEY = "{api_key}"
