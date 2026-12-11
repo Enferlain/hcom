@@ -6,7 +6,7 @@ The source refs and installed command below were checked on 2026-12-11.
 | Purpose | Ref | Verified commit |
 | --- | --- | --- |
 | Pristine upstream | [`upstream/main`](https://github.com/aannoo/hcom/tree/main) | `de33e31` (`v0.7.31`) |
-| Maintained downstream | [`origin/patches/upstream-de33e31`](https://github.com/Enferlain/hcom/tree/patches/upstream-de33e31) | `81ce97b` |
+| Maintained downstream | [`origin/patches/upstream-de33e31`](https://github.com/Enferlain/hcom/tree/patches/upstream-de33e31) | `bc426b0` |
 | Older fork lineage | [`origin/main`](https://github.com/Enferlain/hcom/tree/main) | `9edca22` |
 
 The local `patches/upstream-de33e31` branch tracks the matching branch on `origin`. Use `upstream/main` to inspect pristine source from the same Git repository.
@@ -38,19 +38,25 @@ older rebuild, and abandoned integration remain historical references.
 | What | Location |
 | --- | --- |
 | Command on `PATH` | `~/.local/bin/hcom`, reports `hcom 0.7.31` |
-| Resolved executable | `~/.local/share/hcom/releases/local-debug-0.7.31-69b403f5/hcom` |
-| Active `dev_root` override from hcom state | `~/.local/share/hcom/releases/patches-de33e31-d04da5f-20261023` |
+| Resolved executable | `~/.local/share/hcom/releases/local-sandbox-0.7.31-bc426b0/hcom` |
+| `dev_root` override from hcom state | Unset |
 | Default runtime state | `~/.hcom` |
+| Qualified OpenShell VM runtime | `~/.local/share/openshell/releases/vm-0.1.11-38edc8ed/bin/` |
 
-The installed executable is a byte-for-byte copy of a previous debug binary
-from `~/Projects/hcom/target/debug/hcom`. Its adjacent `source.json` records
-the SHA-256 and former path. Its exact source commit is unverified. The
-active `dev_root` redirects eligible commands to the October release's
-`target/release/hcom`. That release's `source.json` identifies `d04da5f`.
-Both installed builds predate `hcom sandbox`, and OpenShell on PATH reports
-`0.1.3`. Use the source checkout and the
-[runtime requirements](openshell-launch-profiles.md) when preparing a sandbox
-deployment. Check the effective binary with `command -v hcom`,
+The installed hcom is a locked release build from `bc426b0`. Its adjacent
+`source.json` records the commit, binary digest, and rollback directory.
+Before activation, the build opened a copy of the active database and
+preserved schema 20, the event cursor, and the instance count. A disposable
+OMP worker on the installed OpenShell runtime completed both the initial
+request and a later idle request on local Strata. hcom observed delivery,
+collected a Git artifact, and confirmed VM absence after cleanup.
+
+OpenShell on PATH still reports `0.1.3`. Sandbox profiles can select the
+qualified runtime by absolute path. The smoke test used a temporary
+loopback gateway and launch profile. Configure a gateway and profile for
+ongoing use according to the [launch guide](openshell-launch-profiles.md).
+
+Check the effective hcom binary with `command -v hcom`,
 `readlink -f "$(command -v hcom)"`, `hcom --version`, and `hcom status`.
 Use `hcom config dev_root` to check the stored override.
 
