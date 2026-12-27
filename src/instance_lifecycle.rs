@@ -1053,6 +1053,8 @@ pub fn reap_if_process_gone(db: &HcomDb, data: &InstanceRow) -> TrackedProcess {
     if data.status == ST_LAUNCHING
         || crate::instances::is_launching_placeholder(data)
         || data.origin_device_id.is_some()
+        || crate::sys::process::is_sandboxed()
+        || data.pid_ns_mismatch()
     {
         return TrackedProcess::Unverifiable;
     }
@@ -1121,6 +1123,9 @@ fn reap_dead_processes(db: &HcomDb) -> Option<i32> {
 /// processes. Cheap enough for every CLI command: one KV read in the common
 /// case, and after a reboot or crash the first command clears the dead rows.
 pub fn reap_dead_processes_throttled(db: &HcomDb) -> i32 {
+    if crate::sys::process::is_sandboxed() {
+        return 0;
+    }
     let now = crate::shared::time::now_epoch_f64();
     let last = db
         .kv_get(DEAD_PROCESS_SWEEP_KV)
@@ -1150,6 +1155,9 @@ pub fn cleanup_stale_instances(
     max_stale_seconds: i64,
     max_inactive_seconds: i64,
 ) -> i32 {
+    if crate::sys::process::is_sandboxed() {
+        return 0;
+    }
     // Short-lived callers dominate this path (it runs from `hcom list`), and
     // they cannot detect a wake on their own — see is_in_wake_grace_shared.
     // Wake grace only suppresses clock-based inference below; a stored process
@@ -1225,7 +1233,7 @@ pub fn cleanup_stale_instances(
             // mistake costs a running agent.
             if reason != "exit_cleanup"
                 && let Some(pid) = data.pid
-                && crate::sys::process::is_alive(pid as u32)
+                && (data.pid_ns_mismatch() || crate::sys::process::is_alive(pid as u32))
             {
                 crate::log::log_info(
                     "cleanup",
@@ -1669,6 +1677,73 @@ mod tests {
         // No stored identity: can't tell, behave as before identities existed.
         insert_stale_active(&db, "legacy", 0, 0, pid as i64);
         assert!(!row("legacy").pid_reused(pid));
+        cleanup(path);
+    }
+
+    #[test]
+    fn test_pid_ns_mismatch_skips_reap_and_marks_pid_reused() {
+        let _guard = wake_test_guard();
+        let (db, path) = setup_test_db();
+
+        if let Some(current_ns) = crate::sys::process::pid_namespace() {
+            let pid = std::process::id() as u32;
+            insert_stale_active(&db, "host", 0, 0, pid as i64);
+            db.update_instance_pid("host", pid).unwrap();
+            let host = db.get_instance_full("host").unwrap().unwrap();
+            assert_eq!(host.pid_ns().as_deref(), Some(current_ns.as_str()));
+            assert!(!host.pid_ns_mismatch());
+
+            // Clearing identity also clears pid_ns.
+            db.update_instance_pid_with_identity("host", pid, None)
+                .unwrap();
+            let cleared = db.get_instance_full("host").unwrap().unwrap();
+            assert_eq!(cleared.pid_ns(), None);
+
+            // A row recorded in a different PID namespace must not be reaped
+            // or signalled even when its numeric PID does not exist here.
+            insert_stale_active(&db, "otherns", 0, 0, DEAD_PID);
+            db.conn()
+                .execute(
+                    "UPDATE instances
+                     SET launch_context = '{\"pid_identity\":\"linux:test:1\",\"pid_ns\":\"pid:[0]\"}'
+                     WHERE name = 'otherns'",
+                    [],
+                )
+                .unwrap();
+            let other = db.get_instance_full("otherns").unwrap().unwrap();
+            assert!(other.pid_ns_mismatch());
+            assert!(other.pid_reused(DEAD_PID as u32));
+            assert_eq!(
+                reap_if_process_gone(&db, &other),
+                TrackedProcess::Unverifiable
+            );
+            assert!(instance_exists(&db, "otherns"));
+        }
+
+        cleanup(path);
+    }
+
+    #[test]
+    fn test_reap_dead_processes_throttled_skips_when_sandboxed() {
+        let _guard = wake_test_guard();
+        let (db, path) = setup_test_db();
+        let pid = std::process::id();
+        insert_with_identity(&db, "host_agent", pid, "previous-boot-process");
+
+        let prev = std::env::var_os("CODEX_SANDBOX");
+        unsafe { std::env::set_var("CODEX_SANDBOX", "bwrap") };
+        let reaped = reap_dead_processes_throttled(&db);
+        let stale_deleted = cleanup_stale_instances(&db, 0, 0);
+        let stamped = db.kv_get(DEAD_PROCESS_SWEEP_KV).unwrap();
+        match prev {
+            Some(v) => unsafe { std::env::set_var("CODEX_SANDBOX", v) },
+            None => unsafe { std::env::remove_var("CODEX_SANDBOX") },
+        }
+
+        assert_eq!(reaped, 0);
+        assert_eq!(stale_deleted, 0);
+        assert!(stamped.is_none(), "sandboxed call must not stamp sweep kv");
+        assert!(instance_exists(&db, "host_agent"));
         cleanup(path);
     }
 

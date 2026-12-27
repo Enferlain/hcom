@@ -57,6 +57,24 @@ fn process_identity_platform(pid: u32) -> Option<String> {
     Some(format!("linux:{boot_id}:{start_ticks}"))
 }
 
+/// Identifier of the caller's Linux PID namespace (e.g. `pid:[4026532220]`).
+///
+/// PIDs and start times are only comparable within the same PID namespace;
+/// a sandboxed child with its own PID namespace cannot verify or safely
+/// signal host PIDs.
+#[cfg(any(target_os = "android", target_os = "linux"))]
+pub fn pid_namespace() -> Option<String> {
+    std::fs::read_link("/proc/self/ns/pid")
+        .ok()
+        .and_then(|p| p.into_os_string().into_string().ok())
+        .filter(|s| !s.is_empty())
+}
+
+#[cfg(not(any(target_os = "android", target_os = "linux")))]
+pub fn pid_namespace() -> Option<String> {
+    None
+}
+
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 fn process_identity_platform(pid: u32) -> Option<String> {
     // SAFETY: `info` is a correctly sized writable proc_bsdinfo buffer and

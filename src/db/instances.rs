@@ -177,6 +177,23 @@ impl InstanceRow {
         ctx.get("pid_identity")?.as_str().map(str::to_string)
     }
 
+    /// Linux PID namespace recorded when this instance's PID was captured, if any.
+    pub fn pid_ns(&self) -> Option<String> {
+        let ctx: serde_json::Value = serde_json::from_str(self.launch_context.as_deref()?).ok()?;
+        ctx.get("pid_ns")?.as_str().map(str::to_string)
+    }
+
+    /// Whether the recorded PID namespace is known and differs from the caller's.
+    ///
+    /// When true, numeric PIDs in this row are not meaningful in our `/proc`
+    /// and must never be reaped as exited or signalled.
+    pub fn pid_ns_mismatch(&self) -> bool {
+        matches!(
+            (self.pid_ns(), crate::sys::process::pid_namespace()),
+            (Some(expected), Some(current)) if expected != current
+        )
+    }
+
     /// Whether a *different* live process now holds `pid` (the identity in
     /// this snapshot no longer matches), so it must not be signalled on this
     /// instance's behalf. Checked against the snapshot, not a fresh read, so
@@ -186,6 +203,9 @@ impl InstanceRow {
     /// so group signals and pane cleanup stay safe there. Rows without a
     /// stored identity can't tell and report `false`, as before identities.
     pub fn pid_reused(&self, pid: u32) -> bool {
+        if self.pid_ns_mismatch() {
+            return true;
+        }
         self.pid_identity().is_some_and(|expected| {
             crate::sys::process::identity(pid).is_some_and(|current| current != expected)
         })
@@ -493,22 +513,35 @@ impl HcomDb {
         pid_identity: Option<&str>,
     ) -> Result<()> {
         match pid_identity {
-            Some(pid_identity) => self.conn.execute(
-                "UPDATE instances
-                 SET pid = ?,
-                     launch_context = json_set(
-                         CASE WHEN json_valid(launch_context) THEN launch_context ELSE '{}' END,
-                         '$.pid_identity', ?
-                     )
-                 WHERE name = ?",
-                params![pid as i64, pid_identity, name],
-            )?,
+            Some(pid_identity) => match crate::sys::process::pid_namespace() {
+                Some(pid_ns) => self.conn.execute(
+                    "UPDATE instances
+                     SET pid = ?,
+                         launch_context = json_set(
+                             CASE WHEN json_valid(launch_context) THEN launch_context ELSE '{}' END,
+                             '$.pid_identity', ?,
+                             '$.pid_ns', ?
+                         )
+                     WHERE name = ?",
+                    params![pid as i64, pid_identity, pid_ns, name],
+                )?,
+                None => self.conn.execute(
+                    "UPDATE instances
+                     SET pid = ?,
+                         launch_context = json_set(
+                             CASE WHEN json_valid(launch_context) THEN launch_context ELSE '{}' END,
+                             '$.pid_identity', ?
+                         )
+                     WHERE name = ?",
+                    params![pid as i64, pid_identity, name],
+                )?,
+            },
             None => self.conn.execute(
                 "UPDATE instances
                  SET pid = ?,
                      launch_context = CASE
                          WHEN json_valid(launch_context)
-                         THEN json_remove(launch_context, '$.pid_identity')
+                         THEN json_remove(launch_context, '$.pid_identity', '$.pid_ns')
                          ELSE launch_context
                      END
                  WHERE name = ?",
