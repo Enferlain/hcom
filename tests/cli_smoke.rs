@@ -1274,7 +1274,7 @@ fn antigravity_e2e_hook_dispatch() {
     let first_stdout = String::from_utf8_lossy(&out.stdout);
     let first: serde_json::Value =
         serde_json::from_str(first_stdout.trim()).expect("first sessionstart json");
-    let first_context = first["injectSteps"][0]["ephemeralMessage"]
+    let first_context = first["injectSteps"][0]["systemMessage"]["systemMessage"]
         .as_str()
         .expect("initial Antigravity bootstrap");
     assert!(first_context.contains("[HCOM SESSION]"));
@@ -1286,8 +1286,9 @@ fn antigravity_e2e_hook_dispatch() {
     let v: serde_json::Value = serde_json::from_str(&stdout).expect("failed to parse list json");
     assert_eq!(v["session_id"].as_str(), Some("sess-agy-1"));
 
-    // Antigravity fires this hook before every model invocation. Its ephemeral
-    // bootstrap must be present after the one-shot name announcement too.
+    // Antigravity fires this hook before every model invocation. Since
+    // systemMessage persists in the trajectory, repeated calls must not
+    // duplicate bootstrap context.
     let mut cmd = h.cmd();
     cmd.args(["gemini-sessionstart"]);
     cmd.env("ANTIGRAVITY_AGENT", "1");
@@ -1319,16 +1320,54 @@ fn antigravity_e2e_hook_dispatch() {
     let repeated_stdout = String::from_utf8_lossy(&out.stdout);
     let repeated: serde_json::Value =
         serde_json::from_str(repeated_stdout.trim()).expect("repeated sessionstart json");
-    let repeated_context = repeated["injectSteps"][0]["ephemeralMessage"]
+    assert_eq!(repeated, serde_json::json!({}));
+
+    // Same process switching to a fresh conversationId B must re-inject
+    // bootstrap once, then return `{}` on repeated calls for B (A, A, B, B).
+    let session_b_payload = serde_json::json!({
+        "conversationId": "sess-agy-2",
+        "transcriptPath": transcript_path,
+    });
+    let run_sessionstart = |payload: &serde_json::Value| -> serde_json::Value {
+        let mut cmd = h.cmd();
+        cmd.args(["gemini-sessionstart"]);
+        cmd.env("ANTIGRAVITY_AGENT", "1");
+        cmd.env("HCOM_PROCESS_ID", "pid-agy-123");
+        cmd.stdin(Stdio::piped());
+        cmd.stdout(Stdio::piped());
+        cmd.stderr(Stdio::piped());
+        let mut child = cmd.spawn().expect("failed to spawn sessionstart");
+        {
+            let mut stdin = child.stdin.take().expect("failed to open stdin");
+            stdin
+                .write_all(serde_json::to_string(payload).unwrap().as_bytes())
+                .unwrap();
+        }
+        let out = child
+            .wait_with_output()
+            .expect("failed to wait sessionstart");
+        assert_eq!(
+            out.status.code().unwrap_or(-1),
+            0,
+            "stderr: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        serde_json::from_str(stdout.trim()).expect("sessionstart json")
+    };
+    let b_first = run_sessionstart(&session_b_payload);
+    let b_context = b_first["injectSteps"][0]["systemMessage"]["systemMessage"]
         .as_str()
-        .expect("recurring Antigravity bootstrap");
-    assert!(repeated_context.contains("[HCOM SESSION]"));
-    assert!(repeated_context.contains(&format!("--name {me}")));
+        .expect("bootstrap on conversation switch to B");
+    assert!(b_context.contains("[HCOM SESSION]"));
+    assert!(b_context.contains(&format!("--name {me}")));
+    let b_second = run_sessionstart(&session_b_payload);
+    assert_eq!(b_second, serde_json::json!({}));
 
     // 2. Now pipe PreToolUse to gemini-beforetool.
-    // Since the session is bound, it should resolve the instance and execute successfully.
+    // Since the session is bound to B, it should resolve the instance and execute successfully.
     let before_tool_payload = serde_json::json!({
-        "conversationId": "sess-agy-1",
+        "conversationId": "sess-agy-2",
         "transcriptPath": transcript_path,
         "toolCall": {
             "name": "run_command",
@@ -1380,7 +1419,7 @@ fn antigravity_e2e_hook_dispatch() {
     assert_eq!(send_code, 0, "send stderr={send_stderr}");
 
     let after_tool_payload = serde_json::json!({
-        "conversationId": "sess-agy-1",
+        "conversationId": "sess-agy-2",
         "transcriptPath": transcript_path,
         "toolCall": {
             "name": "run_command",

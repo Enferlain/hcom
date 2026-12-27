@@ -365,16 +365,22 @@ pub fn commit_delivery_ack(db: &HcomDb, ack: &super::DeliveryAck) {
         Err(e) => crate::log::log_error("hooks", "commit_delivery_ack", &format!("{e}")),
     }
 
-    lifecycle::set_status(
-        db,
-        &ack.instance_name,
-        ST_ACTIVE,
-        &ack.status_context,
-        lifecycle::StatusUpdate {
-            msg_ts: &ack.msg_ts,
-            ..Default::default()
-        },
-    );
+    if !(ack.last_event_id == 0
+        && ack.event_ids.is_empty()
+        && ack.mark_announced
+        && ack.status_context.is_empty())
+    {
+        lifecycle::set_status(
+            db,
+            &ack.instance_name,
+            ST_ACTIVE,
+            &ack.status_context,
+            lifecycle::StatusUpdate {
+                msg_ts: &ack.msg_ts,
+                ..Default::default()
+            },
+        );
+    }
 }
 
 /// Prepare raw messages into a PreparedDelivery without committing cursor/status.
@@ -717,6 +723,23 @@ fn delete_hook_notify_endpoint(db: &HcomDb, instance_name: &str, port: u16) {
         "DELETE FROM notify_endpoints WHERE instance = ? AND kind = 'hook' AND port = ?",
         params![instance_name, port],
     );
+}
+
+/// Prepare bootstrap text if not already announced, without flipping `name_announced`.
+///
+/// Callers that emit hook JSON to stdout should pair this with a `DeliveryAck`
+/// having `mark_announced: true` so the flag is committed only after stdout flush.
+pub(crate) fn prepare_bootstrap_once(
+    db: &HcomDb,
+    ctx: &HcomContext,
+    instance_name: &str,
+    instance_data: &InstanceRow,
+    tool: &str,
+) -> Option<String> {
+    if instance_data.name_announced != 0 {
+        return None;
+    }
+    Some(bootstrap::get_bootstrap(db, ctx, instance_name, tool))
 }
 
 /// Inject bootstrap text if not already announced.

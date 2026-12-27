@@ -203,6 +203,23 @@ fn handle_sessionstart(db: &HcomDb, ctx: &HcomContext, payload: &HookPayload) ->
         None => return hook_noop(),
     };
 
+    // Snapshot the prior binding before bind_session_to_process overwrites
+    // session_id so Antigravity can detect a same-process conversation switch
+    // (A -> B) and re-inject persisted systemMessage bootstrap for B.
+    let prev_binding = ctx
+        .process_id
+        .as_deref()
+        .and_then(|pid| db.get_process_binding_full(pid).ok().flatten())
+        .map(|(bound_sid, bound_name)| {
+            let sid = bound_sid.or_else(|| {
+                db.get_instance_full(&bound_name)
+                    .ok()
+                    .flatten()
+                    .and_then(|inst| inst.session_id)
+            });
+            (bound_name, sid)
+        });
+
     let instance_name =
         instance_binding::bind_session_to_process(db, session_id, ctx.process_id.as_deref());
 
@@ -252,28 +269,34 @@ fn handle_sessionstart(db: &HcomDb, ctx: &HcomContext, payload: &HookPayload) ->
     let _ = db.rebind_instance_session(&instance_name, session_id);
 
     // agy fires PreInvocation before every model call, not just at process start.
-    // Once the instance is initialized on the same session, skip the setup
-    // side-effects below but refresh its bootstrap: agy's ephemeralMessage is
-    // not persisted in the conversation trajectory.
+    // Once the instance is initialized on the same session, skip setup side-effects
+    // and bootstrap re-injection: systemMessage persists in the conversation
+    // trajectory across turns, so repeating it would duplicate context every call.
     //
     // re-running set_status("listening","start") mid-turn would briefly clobber an
     // in-progress delivery status (e.g. "active:deliver:sender") set by the previous
     // turn boundary.
-    let instance = db.get_instance_full(&instance_name).ok().flatten();
+    let mut instance = db.get_instance_full(&instance_name).ok().flatten();
+    let agy_conversation_changed = instance
+        .as_ref()
+        .is_some_and(|inst| bootstrap::is_antigravity_tool(&inst.tool))
+        && matches!(
+            prev_binding.as_ref(),
+            Some((prev_name, Some(prev_sid)))
+                if prev_name == &instance_name && prev_sid != session_id
+        );
+    if agy_conversation_changed {
+        let mut reset = serde_json::Map::new();
+        reset.insert("name_announced".into(), Value::Bool(false));
+        instances::update_instance_position(db, &instance_name, &reset);
+        if let Some(ref mut inst) = instance {
+            inst.name_announced = 0;
+        }
+    }
     let already_bootstrapped = instance.as_ref().is_some_and(|inst| {
         inst.name_announced != 0 && inst.session_id.as_deref() == Some(session_id)
     });
     if already_bootstrapped {
-        if let Some(inst) = instance.as_ref()
-            && bootstrap::is_antigravity_tool(&inst.tool)
-        {
-            let recurring = bootstrap::get_bootstrap(db, ctx, &instance_name, &inst.tool);
-            return HookResult::Allow {
-                additional_context: Some(recurring),
-                system_message: None,
-                delivery_ack: None,
-            };
-        }
         return hook_noop();
     }
 
@@ -305,16 +328,26 @@ fn handle_sessionstart(db: &HcomDb, ctx: &HcomContext, payload: &HookPayload) ->
 
     // Gemini: SessionStart additionalContext is hidden after /clear — bootstrap stays in BeforeAgent.
     // Antigravity: initial bootstrap path (agy ignores GEMINI_SYSTEM_MD).
-    // Later PreInvocation hooks take the recurring path above.
+    // Commit `name_announced` via delivery_ack only after stdout flush succeeds
+    // so a failed write retries on the next PreInvocation.
+    // Later PreInvocation hooks for the same conversation return hook_noop() above.
     if let Ok(Some(inst)) = db.get_instance_full(&instance_name)
         && bootstrap::is_antigravity_tool(&inst.tool)
         && let Some(bootstrap) =
-            common::inject_bootstrap_once(db, ctx, &instance_name, &inst, &inst.tool)
+            common::prepare_bootstrap_once(db, ctx, &instance_name, &inst, &inst.tool)
     {
         return HookResult::Allow {
             additional_context: Some(bootstrap),
             system_message: None,
-            delivery_ack: None,
+            delivery_ack: Some(crate::hooks::DeliveryAck {
+                instance_name: instance_name.clone(),
+                created_at: Some(inst.created_at),
+                last_event_id: 0,
+                event_ids: Vec::new(),
+                status_context: String::new(),
+                msg_ts: String::new(),
+                mark_announced: true,
+            }),
         };
     }
 
@@ -591,10 +624,11 @@ fn get_handler(hook_name: &str) -> Option<fn(&HcomDb, &HcomContext, &HookPayload
 ///
 /// Gemini lifecycle hooks: `hookSpecificOutput.additionalContext`.
 /// Antigravity PreInvocation/PostInvocation (mapped from gemini-sessionstart, -beforeagent,
-/// -afteragent) use `injectSteps[*].ephemeralMessage` per agy hooks docs.
+/// -afteragent) use `injectSteps[*].systemMessage.systemMessage` per agy hooks docs
+/// (`ephemeralMessage` is deprecated).
 /// Antigravity PostToolUse (mapped from gemini-aftertool) cannot inject — must return `{}`,
 /// so additional_context from those handlers is dropped.
-/// Tool permission hooks: Antigravity uses flat `decision: deny` per agy-hooks.md.
+/// Tool permission hooks: Antigravity uses flat `decision: deny` and `overwrite` per agy hooks docs.
 fn serialize_hook_result(tool: &str, hook_name: &str, result: &HookResult) -> Option<Value> {
     let is_agy = tool == "antigravity";
     match result {
@@ -616,7 +650,7 @@ fn serialize_hook_result(tool: &str, hook_name: &str, result: &HookResult) -> Op
                         return Some(serde_json::json!({}));
                     }
                     return Some(serde_json::json!({
-                        "injectSteps": [ { "ephemeralMessage": ctx } ]
+                        "injectSteps": [ { "systemMessage": { "systemMessage": ctx } } ]
                     }));
                 }
                 let event_name = match hook_name {
@@ -663,7 +697,14 @@ fn serialize_hook_result(tool: &str, hook_name: &str, result: &HookResult) -> Op
             }
         }
         HookResult::UpdateInput { updated_input } => {
-            Some(serde_json::json!({ "updatedInput": updated_input }))
+            if is_agy {
+                Some(serde_json::json!({
+                    "decision": "allow",
+                    "overwrite": updated_input,
+                }))
+            } else {
+                Some(serde_json::json!({ "updatedInput": updated_input }))
+            }
         }
     }
 }
@@ -2810,9 +2851,10 @@ mod tests {
         // silently ignored. Only gemini-sessionstart, -beforeagent, -afteragent emit injection.
         let out = serialize_hook_result("antigravity", "gemini-beforeagent", &result).unwrap();
         assert_eq!(
-            out["injectSteps"][0]["ephemeralMessage"],
+            out["injectSteps"][0]["systemMessage"]["systemMessage"],
             "pending messages"
         );
+        assert!(out["injectSteps"][0].get("ephemeralMessage").is_none());
         assert!(out.get("hookSpecificOutput").is_none());
         assert!(out.get("decision").is_none());
 
@@ -2839,7 +2881,9 @@ mod tests {
             updated_input: serde_json::json!({"command": "ls -l"}),
         };
         let out = serialize_hook_result("antigravity", "gemini-beforetool", &result).unwrap();
-        assert_eq!(out["updatedInput"]["command"], "ls -l");
+        assert_eq!(out["decision"], "allow");
+        assert_eq!(out["overwrite"]["command"], "ls -l");
+        assert!(out.get("updatedInput").is_none());
     }
 
     #[test]
@@ -3003,6 +3047,61 @@ mod tests {
         assert_eq!(result.exit_code(), 0);
         let instance = db.get_instance_full("vago").unwrap().unwrap();
         assert_eq!(instance.status, ST_LISTENING);
+    }
+
+    #[test]
+    fn test_antigravity_sessionstart_defers_name_announced_until_ack() {
+        use std::collections::HashMap;
+        use std::path::PathBuf;
+
+        let (_dir, db) = make_test_db();
+        insert_test_instance(&db, "vago", "antigravity");
+        db.set_process_binding("pid-vago", "", "vago").unwrap();
+
+        let env: HashMap<String, String> = [
+            ("ANTIGRAVITY_AGENT", "1"),
+            ("HCOM_PROCESS_ID", "pid-vago"),
+            ("HOME", "/home/test"),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect();
+        let ctx = HcomContext::from_env(&env, PathBuf::from("/tmp"));
+        let payload = HookPayload {
+            session_id: Some("sess-vago-1".to_string()),
+            transcript_path: None,
+            hook_name: "gemini-sessionstart".to_string(),
+            tool: "antigravity".to_string(),
+            tool_name: String::new(),
+            tool_input: serde_json::Value::Null,
+            tool_result: String::new(),
+            notification_type: None,
+            raw: serde_json::Value::Null,
+        };
+
+        let result = handle_sessionstart(&db, &ctx, &payload);
+        let ack = match result {
+            HookResult::Allow {
+                additional_context: Some(_),
+                delivery_ack: Some(ack),
+                ..
+            } => ack,
+            other => panic!("expected Allow with bootstrap and delivery_ack, got {other:?}"),
+        };
+        assert!(ack.mark_announced);
+        assert_eq!(
+            db.get_instance_full("vago")
+                .unwrap()
+                .unwrap()
+                .name_announced,
+            0
+        );
+
+        common::commit_delivery_ack(&db, &ack);
+        let inst = db.get_instance_full("vago").unwrap().unwrap();
+        assert_eq!(inst.name_announced, 1);
+        assert_eq!(inst.status, ST_LISTENING);
+        assert_eq!(inst.status_context, "start");
     }
 
     #[test]

@@ -264,8 +264,10 @@ pub(crate) fn ensure_private_db(db_path: &Path) -> std::io::Result<()> {
     }
     for suffix in ["-wal", "-shm"] {
         let sidecar = sidecar_path(db_path, suffix);
-        if sidecar.exists() {
-            crate::sys::fs::set_private(&sidecar)?;
+        match crate::sys::fs::set_private(&sidecar) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
         }
     }
     Ok(())
@@ -536,5 +538,38 @@ mod tests {
         let (path, overridden) = resolve_hcom_dir_from_env(&env, Path::new("/worktree"));
         assert_eq!(path, PathBuf::from("/worktree").join("relative/.hcom"));
         assert!(overridden);
+    }
+
+    #[test]
+    fn test_ensure_private_db_tolerates_missing_sidecars() {
+        let tmp = tempfile::tempdir().unwrap();
+        let db_path = tmp.path().join("hcom.db");
+        ensure_private_db(&db_path).unwrap();
+        assert!(db_path.exists());
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let wal = sidecar_path(&db_path, "-wal");
+            let shm = sidecar_path(&db_path, "-shm");
+            fs::write(&wal, b"").unwrap();
+            fs::write(&shm, b"").unwrap();
+            fs::set_permissions(&wal, fs::Permissions::from_mode(0o644)).unwrap();
+            fs::set_permissions(&shm, fs::Permissions::from_mode(0o644)).unwrap();
+
+            ensure_private_db(&db_path).unwrap();
+            assert_eq!(
+                fs::metadata(&db_path).unwrap().permissions().mode() & 0o777,
+                0o600
+            );
+            assert_eq!(
+                fs::metadata(&wal).unwrap().permissions().mode() & 0o777,
+                0o600
+            );
+            assert_eq!(
+                fs::metadata(&shm).unwrap().permissions().mode() & 0o777,
+                0o600
+            );
+        }
     }
 }

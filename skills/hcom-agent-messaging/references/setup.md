@@ -61,6 +61,7 @@ For a project-only installation, choose the harness's project skill directory.
 | [OpenCode](https://opencode.ai/docs/skills/#discovery) | `~/.config/opencode/skills/` | `.opencode/skills/` | Ask a fresh session to load `hcom-agent-messaging` using its skill tool |
 | [Oh My Pi](https://github.com/can1357/oh-my-pi/blob/v18.12.6/docs/skills.md) | `~/.omp/agent/skills/` | `.omp/skills/` | Look for `/skill:hcom-agent-messaging` when skill commands are enabled |
 | [Gemini CLI](https://geminicli.com/docs/cli/skills/) | `~/.gemini/skills/` | `.gemini/skills/` | Run `/skills list` in the session |
+| Antigravity (`agy` / IDE / VS Code extension) | `~/.gemini/config/skills/` | `.agents/skills/` | Start a fresh session and check that `hcom-agent-messaging` is discovered |
 | [Hermes Agent](https://hermesagent.com/docs/user-guide/features/skills) | `~/.hermes/skills/` | Use the selected Hermes profile's skill directory | Run `hermes skills list` in the same profile |
 
 The table shows native discovery locations. Some harnesses also scan
