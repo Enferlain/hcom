@@ -1,12 +1,12 @@
 # hcom checkout and installation
 
-The source refs and installed command below were checked on 2026-12-11.
+The source refs and installed command below were checked on 2026-12-27.
 `~/Projects/hcom` is the active source checkout and holds the common Git directory.
 
 | Purpose | Ref | Verified commit |
 | --- | --- | --- |
 | Pristine upstream | [`upstream/main`](https://github.com/aannoo/hcom/tree/main) | `de33e31` (`v0.7.31`) |
-| Maintained downstream | [`origin/patches/upstream-de33e31`](https://github.com/Enferlain/hcom/tree/patches/upstream-de33e31) | `bc426b0` |
+| Maintained downstream | [`patches/upstream-de33e31`](https://github.com/Enferlain/hcom/tree/patches/upstream-de33e31) | `283c803` (`origin` at `6c62097`) |
 | Older fork lineage | [`origin/main`](https://github.com/Enferlain/hcom/tree/main) | `9edca22` |
 
 The local `patches/upstream-de33e31` branch tracks the matching branch on `origin`. Use `upstream/main` to inspect pristine source from the same Git repository.
@@ -38,23 +38,39 @@ older rebuild, and abandoned integration remain historical references.
 | What | Location |
 | --- | --- |
 | Command on `PATH` | `~/.local/bin/hcom`, reports `hcom 0.7.31` |
-| Resolved executable | `~/.local/share/hcom/releases/local-sandbox-0.7.31-bc426b0/hcom` |
+| Resolved executable | `~/.local/share/hcom/releases/local-sandbox-0.7.31-283c803/hcom` |
+| Rollback executable | `~/.local/share/hcom/releases/local-sandbox-0.7.31-6c62097/hcom` |
 | `dev_root` override from hcom state | Unset |
 | Default runtime state | `~/.hcom` |
 | Qualified OpenShell VM runtime | `~/.local/share/openshell/releases/vm-0.1.11-38edc8ed/bin/` |
 
-The installed hcom is a locked release build from `bc426b0`. Its adjacent
-`source.json` records the commit, binary digest, and rollback directory.
-Before activation, the build opened a copy of the active database and
-preserved schema 20, the event cursor, and the instance count. A disposable
-OMP worker on the installed OpenShell runtime completed both the initial
-request and a later idle request on local Strata. hcom observed delivery,
-collected a Git artifact, and confirmed VM absence after cleanup.
+The installed hcom is a locked release build from `283c803` (`sha256: d003eec959e3ac603d11678d47de41f76cbd0805ae3e6530beb27277ac4bdaca`).
+Its adjacent `source.json` records the commit, binary digest, and rollback
+directory (`local-sandbox-0.7.31-6c62097`, which itself rolls back to
+`local-sandbox-0.7.31-bc426b0`). Before activation, the build opened a copy of
+the active database cleanly (`hcom status`).
 
-OpenShell on PATH still reports `0.1.3`. Sandbox profiles can select the
-qualified runtime by absolute path. The smoke test used a temporary
-loopback gateway and launch profile. Configure a gateway and profile for
-ongoing use according to the [launch guide](openshell-launch-profiles.md).
+### Post-OpenShell downstream fixes
+
+The [patch manifest](fork-patches.json) currently ends at the OpenShell series
+(`dffbdc6`). The following subsequent fixes are included in the installed build:
+
+- **`6c62097` (`hcom-2s7`, `hcom-xcz`, `hcom-vcy`, `hcom-snh`) — Antigravity hook & DB fixes:**
+  - Switched Antigravity hook injection to nested `injectSteps[*].systemMessage.systemMessage` (replacing deprecated `ephemeralMessage`) and `PreToolUse` `UpdateInput` to `{"decision": "allow", "overwrite": ...}`.
+  - Stopped duplicating persisted `systemMessage` bootstrap on repeated `PreInvocation` calls for the same `conversationId`, and reset `name_announced` when the same Antigravity process switches `conversationId` (`A -> B`).
+  - Deferred Antigravity `PreInvocation` `name_announced` commit to `delivery_ack` after stdout flush succeeds via `prepare_bootstrap_once` (without overwriting `ST_LISTENING`/`"start"`).
+  - Fixed `ensure_private_db` TOCTOU race on SQLite `-wal`/`-shm` sidecars by handling `NotFound` directly from `set_private`.
+  - Documented Antigravity skill directories (`~/.gemini/config/skills/` and `.agents/skills/`) in [`setup.md`](../skills/hcom-agent-messaging/references/setup.md).
+- **`283c803` (`hcom-co8`) — PID-namespace sandbox reaping guard:**
+  - Recorded Linux `pid_ns` (`/proc/self/ns/pid`) alongside `pid_identity` in `launch_context` without changing `pid_identity`'s format.
+  - Guarded `reap_if_process_gone`, `reap_dead_processes_throttled`, `cleanup_stale_instances`, and `InstanceRow::pid_reused` against cross-PID-namespace mismatches and sandboxed callers (`is_sandboxed()`), preventing Codex's PID-namespace sandbox from falsely reaping live host agents as `process_exit`.
+- **Related Antigravity tracking:** `hcom-a34` closed (VS Code extension sessions stay manual via `hcom start` + `hcom listen`); `hcom-orm` deferred (upstream `agy 1.6.4` Turn-1 hook reload startup race).
+
+The prior `bc426b0` release completed the disposable OMP OpenShell smoke test
+on the qualified VM runtime (delivery, Git artifact collection, and VM absence
+after cleanup). OpenShell on PATH still reports `0.1.3`; sandbox profiles can
+select the qualified runtime by absolute path. Configure a gateway and profile
+for ongoing use according to the [launch guide](openshell-launch-profiles.md).
 
 Check the effective hcom binary with `command -v hcom`,
 `readlink -f "$(command -v hcom)"`, `hcom --version`, and `hcom status`.
