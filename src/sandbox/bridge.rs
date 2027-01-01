@@ -287,6 +287,7 @@ fn poll_host(
         return Ok(HostStep::Finished(exit));
     }
     progress |= peer.poll_outbox()?;
+    progress |= peer.poll_directory()?;
     progress |= peer.poll_observation()?;
     Ok(if progress {
         HostStep::Progress

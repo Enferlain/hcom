@@ -1019,3 +1019,100 @@ fn guest_send_frames_carry_only_expansion_shapes() {
     .validate()
     .unwrap();
 }
+
+#[test]
+fn update_directory_validates_bounds_and_direction() {
+    let binding = Binding {
+        team: "team".into(),
+        sandbox: "sandbox".into(),
+        worker: Origin {
+            worker: "omp.realm".into(),
+            generation: "gen-a".into(),
+            incarnation: uuid::Uuid::new_v4().to_string(),
+        },
+    };
+    let peer = TeamPeer {
+        name: "claude.realm".into(),
+        alias: Some("claude".into()),
+        generation: "gen-b".into(),
+    };
+    let frame = |body| Frame {
+        version: VERSION,
+        epoch: 1,
+        binding: binding.clone(),
+        body,
+    };
+    let hello = frame(FrameBody::Hello {
+        max_frame_bytes: MAX_ENCODED_FRAME,
+        directory: None,
+    });
+    let update = frame(FrameBody::UpdateDirectory {
+        directory: Some(vec![peer.clone()]),
+    });
+
+    let mut encoded = Vec::new();
+    write_frame(&mut encoded, &update).unwrap();
+    let decoded = read_frame(&mut encoded.as_slice()).unwrap().unwrap();
+    assert_eq!(decoded, update);
+
+    // Must not arrive before Hello.
+    assert!(
+        Connection::new(binding.clone(), 1, Receiver::Guest)
+            .unwrap()
+            .accept(update.clone(), 1)
+            .is_err()
+    );
+
+    // Accepted by Guest after Hello.
+    let mut guest = Connection::new(binding.clone(), 1, Receiver::Guest).unwrap();
+    guest.accept(hello.clone(), 1).unwrap();
+    assert_eq!(guest.accept(update.clone(), 1).unwrap(), update.body);
+
+    // Rejected by Host even after Hello.
+    let mut host = Connection::new(binding.clone(), 1, Receiver::Host).unwrap();
+    host.accept(hello, 1).unwrap();
+    assert!(host.accept(update, 1).is_err());
+
+    // Self-target and duplicate entries are rejected.
+    let self_peer = TeamPeer {
+        name: binding.worker.worker.clone(),
+        alias: None,
+        generation: "gen-self".into(),
+    };
+    assert!(
+        write_frame(
+            &mut Vec::new(),
+            &frame(FrameBody::UpdateDirectory {
+                directory: Some(vec![self_peer]),
+            })
+        )
+        .is_err()
+    );
+    assert!(
+        write_frame(
+            &mut Vec::new(),
+            &frame(FrameBody::UpdateDirectory {
+                directory: Some(vec![peer.clone(), peer]),
+            })
+        )
+        .is_err()
+    );
+
+    // Oversized directory is rejected.
+    let too_many = (0..=MAX_DIRECTORY_PEERS)
+        .map(|i| TeamPeer {
+            name: format!("peer_{i}"),
+            alias: None,
+            generation: format!("gen-{i}"),
+        })
+        .collect();
+    assert!(
+        write_frame(
+            &mut Vec::new(),
+            &frame(FrameBody::UpdateDirectory {
+                directory: Some(too_many),
+            })
+        )
+        .is_err()
+    );
+}

@@ -511,6 +511,185 @@ fn guest_handshake_replaces_its_persisted_directory_on_reconnect() {
 }
 
 #[test]
+fn live_directory_update_propagates_late_join_and_retirement_for_direct_send() {
+    use super::super::peer::Peer;
+    use clap::Parser;
+
+    let root = tempfile::tempdir().unwrap();
+    let omp_db = HcomDb::open_at(&root.path().join("omp.db")).unwrap();
+    let host_db = HcomDb::open_at(&root.path().join("host.db")).unwrap();
+    omp_db
+        .conn()
+        .execute(
+            "INSERT INTO instances (name, created_at) VALUES ('omp', 1)",
+            [],
+        )
+        .unwrap();
+    host_db
+        .conn()
+        .execute(
+            "INSERT INTO instances (name, created_at) VALUES ('owner', 2)",
+            [],
+        )
+        .unwrap();
+    let omp_store = Store::initialize(&omp_db).unwrap();
+    let host_store = Store::initialize(&host_db).unwrap();
+    let owner_row = crate::identity::resolve_from_name(&host_db, "owner").unwrap();
+    let owner = HostIdentity::capture(&host_db, &owner_row).unwrap();
+    let team = host_store.create_team(Some(&owner)).unwrap();
+    host_store
+        .enroll_host(&team.id, Access::Host(&owner), &owner)
+        .unwrap();
+
+    // First VM (omp) launches and completes Hello before claude joins.
+    let omp = host_store
+        .reserve_worker(
+            &team.id,
+            Access::Host(&owner),
+            "omp",
+            Tool::Omp,
+            Placement {
+                gateway: "gateway",
+                workspace: "default",
+                sandbox: "omp-vm",
+                incarnation: omp_store.incarnation(),
+            },
+        )
+        .unwrap();
+    let local = LocalWorker {
+        name: "omp".into(),
+        created_at: 1.0,
+    };
+    let mut omp_inbox = GuestInbox::new(&omp_db, &omp.binding, &local).unwrap();
+    let initial_dir = host_store.snapshot_directory(&omp.binding).unwrap();
+    let mut host_peer = Peer::new(
+        &host_store,
+        &omp.binding,
+        1,
+        Receiver::Host,
+        None,
+        Default::default(),
+        initial_dir,
+    )
+    .unwrap();
+    let mut guest_peer = Peer::new(
+        &omp_store,
+        &omp.binding,
+        1,
+        Receiver::Guest,
+        None,
+        Default::default(),
+        None,
+    )
+    .unwrap();
+    let pump_h2g =
+        |host: &mut Peer<'_, '_>, guest: &mut Peer<'_, '_>, inbox: &mut GuestInbox<'_>| {
+            let mut wire = Vec::new();
+            while host.write_step(&mut wire).unwrap() {}
+            let mut input = wire.as_slice();
+            while !input.is_empty() {
+                guest.read_step(&mut input, inbox).unwrap();
+            }
+        };
+    let pump_g2h = |guest: &mut Peer<'_, '_>, host: &mut Peer<'_, '_>| {
+        let mut wire = Vec::new();
+        while guest.write_step(&mut wire).unwrap() {}
+        let mut input = wire.as_slice();
+        while !input.is_empty() {
+            host.read_step(&mut input, &mut super::super::stage_guest_message)
+                .unwrap();
+        }
+    };
+    pump_h2g(&mut host_peer, &mut guest_peer, &mut omp_inbox);
+    pump_g2h(&mut guest_peer, &mut host_peer);
+    assert!(host_peer.is_ready() && guest_peer.is_ready());
+
+    // No-op when membership has not changed.
+    assert!(!host_peer.poll_directory_now().unwrap());
+
+    // Second VM (claude) joins the SAME team AFTER omp's Hello completed.
+    let claude = host_store
+        .reserve_worker(
+            &team.id,
+            Access::Host(&owner),
+            "claude",
+            Tool::Claude,
+            Placement {
+                gateway: "gateway",
+                workspace: "default",
+                sandbox: "claude-vm",
+                incarnation: &uuid::Uuid::new_v4().to_string(),
+            },
+        )
+        .unwrap();
+    let omp_id = crate::identity::resolve_from_name(&omp_db, "omp").unwrap();
+    let sender_ctx = crate::shared::CommandContext {
+        explicit_name: None,
+        identity: Some(omp_id),
+        go: true,
+        identity_warning: None,
+    };
+    let try_resolve = |target: &str| {
+        crate::sandbox::guest_send::resolve(
+            &omp_db,
+            sender_ctx.identity.as_ref().unwrap(),
+            Some(&[target.to_string()]),
+            false,
+            None,
+            false,
+        )
+    };
+    // Before live directory push: reproduces the real-use failure.
+    let err = match try_resolve(&claude.binding.worker.worker) {
+        Err(err) => err,
+        Ok(_) => panic!("expected missing peer before live directory update"),
+    };
+    assert!(
+        err.to_string().contains("No sandbox team peer"),
+        "unexpected error: {err:#}"
+    );
+
+    // Host polls directory and pushes UpdateDirectory live over the existing bridge.
+    assert!(host_peer.poll_directory_now().unwrap());
+    pump_h2g(&mut host_peer, &mut guest_peer, &mut omp_inbox);
+    assert!(!host_peer.poll_directory_now().unwrap());
+
+    // Now omp resolves and sends directly to claude by canonical name AND alias!
+    assert!(
+        try_resolve(&claude.binding.worker.worker)
+            .unwrap()
+            .is_some()
+    );
+    assert!(try_resolve("claude").unwrap().is_some());
+    let mut args = crate::commands::send::SendArgs::try_parse_from([
+        "send",
+        &format!("@{}", claude.binding.worker.worker),
+        "--intent",
+        "inform",
+        "--",
+        "hello from omp",
+    ])
+    .unwrap();
+    args.had_separator = true;
+    assert_eq!(
+        crate::commands::send::cmd_send(&omp_db, &args, Some(&sender_ctx)),
+        0
+    );
+
+    // Retiring claude pushes another live UpdateDirectory removing it.
+    host_db
+        .conn()
+        .execute(
+            "UPDATE sandbox_workers SET retired = 1 WHERE name = ?1",
+            [&claude.binding.worker.worker],
+        )
+        .unwrap();
+    assert!(host_peer.poll_directory_now().unwrap());
+    pump_h2g(&mut host_peer, &mut guest_peer, &mut omp_inbox);
+    assert!(try_resolve(&claude.binding.worker.worker).is_err());
+}
+
+#[test]
 fn a_lost_rejection_receipt_replays_and_releases_the_next_guest_message() {
     use super::super::peer::Peer;
     use crate::sandbox::store::Delivery;

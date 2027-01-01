@@ -548,6 +548,11 @@ pub enum FrameBody {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         directory: Option<Vec<TeamPeer>>,
     },
+    /// Host pushes an updated sandbox team directory to a connected guest.
+    UpdateDirectory {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        directory: Option<Vec<TeamPeer>>,
+    },
     Send(Message),
     Deliver(Message),
     DeliverAssignment(Message),
@@ -744,32 +749,39 @@ impl Frame {
                     *max_frame_bytes == MAX_ENCODED_FRAME,
                     "incompatible sandbox frame limit"
                 );
-                if let Some(peers) = directory {
-                    ensure!(
-                        peers.len() <= MAX_DIRECTORY_PEERS,
-                        "sandbox directory exceeds peer limit"
-                    );
-                    let mut names = HashSet::new();
-                    for peer in peers {
-                        validate_identifier(&peer.name)?;
-                        validate_identifier(&peer.generation)?;
-                        if let Some(alias) = &peer.alias {
-                            ensure!(
-                                alias.len() <= 24 && crate::identity::is_valid_base_name(alias),
-                                "invalid sandbox directory alias"
-                            );
-                        }
-                        ensure!(
-                            peer.name != self.binding.worker.worker && names.insert(&peer.name),
-                            "sandbox directory contains a self or duplicate target"
-                        );
-                    }
-                }
-                Ok(())
+                validate_directory(&self.binding, directory.as_deref())
+            }
+            FrameBody::UpdateDirectory { directory } => {
+                validate_directory(&self.binding, directory.as_deref())
             }
             FrameBody::Close => Ok(()),
         }
     }
+}
+
+fn validate_directory(binding: &Binding, directory: Option<&[TeamPeer]>) -> Result<()> {
+    if let Some(peers) = directory {
+        ensure!(
+            peers.len() <= MAX_DIRECTORY_PEERS,
+            "sandbox directory exceeds peer limit"
+        );
+        let mut names = HashSet::new();
+        for peer in peers {
+            validate_identifier(&peer.name)?;
+            validate_identifier(&peer.generation)?;
+            if let Some(alias) = &peer.alias {
+                ensure!(
+                    alias.len() <= 24 && crate::identity::is_valid_base_name(alias),
+                    "invalid sandbox directory alias"
+                );
+            }
+            ensure!(
+                peer.name != binding.worker.worker && names.insert(&peer.name),
+                "sandbox directory contains a self or duplicate target"
+            );
+        }
+    }
+    Ok(())
 }
 
 fn encode(frame: &Frame) -> Result<Vec<u8>> {
@@ -912,7 +924,8 @@ impl Connection {
                 Receiver::Host,
                 FrameBody::Hello {
                     directory: Some(_), ..
-                },
+                }
+                | FrameBody::UpdateDirectory { .. },
             ) => {
                 anyhow::bail!("guest cannot publish a sandbox team directory");
             }

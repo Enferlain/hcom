@@ -39,6 +39,7 @@ impl Default for Limits {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum WriteKind {
     Hello,
+    DirectoryUpdate,
     Payload,
     Receipt,
     ObservationRequest,
@@ -89,6 +90,8 @@ pub(super) struct Peer<'store, 'db> {
     next_observation: Option<Instant>,
     artifact_request: Option<ArtifactRequest>,
     next_artifact_check: Instant,
+    directory: Option<Vec<TeamPeer>>,
+    next_directory_check: Instant,
     incoming_credit_used: bool,
     ready: bool,
     pub remote_closed: bool,
@@ -132,6 +135,12 @@ impl<'store, 'db> Peer<'store, 'db> {
             next_observation: None,
             artifact_request: None,
             next_artifact_check: now,
+            directory: if matches!(receiver, Receiver::Host) {
+                directory.clone()
+            } else {
+                None
+            },
+            next_directory_check: now,
             incoming_credit_used: false,
             ready: false,
             remote_closed: false,
@@ -185,6 +194,7 @@ impl<'store, 'db> Peer<'store, 'db> {
     pub(super) fn start_clock(&mut self) {
         self.started = Instant::now();
         self.next_queue_check = self.started;
+        self.next_directory_check = self.started;
         self.write_deadline =
             (!self.writes.is_empty()).then_some(self.started + self.limits.progress);
     }
@@ -321,6 +331,15 @@ impl<'store, 'db> Peer<'store, 'db> {
             self.next_queue_check = now + Duration::from_millis(40);
             return Ok(false);
         };
+        // Ensure a newly joined sender is present in the guest directory before
+        // delivering its message over the same FIFO bridge stream.
+        if matches!(self.receiver, Receiver::Host) {
+            self.next_directory_check = now;
+            self.poll_directory()?;
+            if self.draining.is_some() {
+                return Ok(true);
+            }
+        }
         let outstanding = Outstanding {
             id: message.id.clone(),
             digest: message.digest,
@@ -345,6 +364,42 @@ impl<'store, 'db> Peer<'store, 'db> {
         } else {
             self.queue(WriteKind::Payload, bytes)?;
             self.outstanding = Some(outstanding);
+        }
+        Ok(true)
+    }
+
+    /// Push a fresh team directory snapshot to a connected guest when team
+    /// membership changes (e.g. a peer joins or retires after `Hello`).
+    pub(super) fn poll_directory(&mut self) -> Result<bool> {
+        let now = Instant::now();
+        if !matches!(self.receiver, Receiver::Host)
+            || !self.ready
+            || self.draining.is_some()
+            || self.input_eof
+            || now < self.next_directory_check
+            || self
+                .writes
+                .iter()
+                .any(|write| write.kind == WriteKind::DirectoryUpdate)
+        {
+            return Ok(false);
+        }
+        self.next_directory_check = now + Duration::from_millis(250);
+        let store = self.attached.as_ref().expect("handshake attaches bridge");
+        let latest = store.snapshot_directory(&self.binding)?;
+        if latest == self.directory || (latest.is_none() && self.directory.is_some()) {
+            return Ok(false);
+        }
+        let bytes = self.encode(FrameBody::UpdateDirectory {
+            directory: latest.clone(),
+        })?;
+        if self.input_limit.is_some()
+            && self.input_bytes + bytes.len() as u64 > self.limits.rotation
+        {
+            self.begin_drain(true)?;
+        } else {
+            self.queue(WriteKind::DirectoryUpdate, bytes)?;
+            self.directory = latest;
         }
         Ok(true)
     }
@@ -455,6 +510,12 @@ impl<'store, 'db> Peer<'store, 'db> {
     }
 
     #[cfg(test)]
+    pub(super) fn poll_directory_now(&mut self) -> Result<bool> {
+        self.next_directory_check = Instant::now();
+        self.poll_directory()
+    }
+
+    #[cfg(test)]
     pub(super) fn observe_now(&mut self) -> Result<bool> {
         self.next_observation = Some(Instant::now());
         self.poll_observation()
@@ -476,7 +537,7 @@ impl<'store, 'db> Peer<'store, 'db> {
                 None
             };
             match self.writes.pop_front().expect("nonempty write queue").kind {
-                WriteKind::Hello => {}
+                WriteKind::Hello | WriteKind::DirectoryUpdate => {}
                 WriteKind::Payload => {
                     let outstanding = self.outstanding.as_mut().expect("queued payload");
                     outstanding.sent = true;
@@ -726,6 +787,9 @@ impl<'store, 'db> Peer<'store, 'db> {
                 self.match_artifact_response(&transfer_id, Some(offset))?;
                 let store = self.attached.as_ref().expect("handshake attaches bridge");
                 store.accept_artifact_chunk(&self.binding, &transfer_id, offset, chunk)?;
+            }
+            FrameBody::UpdateDirectory { directory } => {
+                store.write(|tx| import.replace_directory(tx, directory.as_deref()))?;
             }
             FrameBody::Hello { .. } => unreachable!(),
         }
