@@ -1,12 +1,12 @@
 # hcom checkout and installation
 
-The source refs and installed command below were checked on 2026-12-27.
+The source refs and installed command below were checked on 2027-01-01.
 `~/Projects/hcom` is the active source checkout and holds the common Git directory.
 
 | Purpose | Ref | Verified commit |
 | --- | --- | --- |
 | Pristine upstream | [`upstream/main`](https://github.com/aannoo/hcom/tree/main) | `de33e31` (`v0.7.31`) |
-| Maintained downstream | [`patches/upstream-de33e31`](https://github.com/Enferlain/hcom/tree/patches/upstream-de33e31) | `283c803` (`origin` at `6c62097`) |
+| Maintained downstream | [`patches/upstream-de33e31`](https://github.com/Enferlain/hcom/tree/patches/upstream-de33e31) | `fa529ae` (`origin` at `123d209`) |
 | Older fork lineage | [`origin/main`](https://github.com/Enferlain/hcom/tree/main) | `9edca22` |
 
 The local `patches/upstream-de33e31` branch tracks the matching branch on `origin`. Use `upstream/main` to inspect pristine source from the same Git repository.
@@ -38,22 +38,28 @@ older rebuild, and abandoned integration remain historical references.
 | What | Location |
 | --- | --- |
 | Command on `PATH` | `~/.local/bin/hcom`, reports `hcom 0.7.31` |
-| Resolved executable | `~/.local/share/hcom/releases/local-sandbox-0.7.31-283c803/hcom` |
-| Rollback executable | `~/.local/share/hcom/releases/local-sandbox-0.7.31-6c62097/hcom` |
+| Resolved executable | `~/.local/share/hcom/releases/local-sandbox-0.7.31-fa529ae/hcom` |
+| Rollback executable | `~/.local/share/hcom/releases/local-sandbox-0.7.31-283c803/hcom` |
 | `dev_root` override from hcom state | Unset |
 | Default runtime state | `~/.hcom` |
 | Qualified OpenShell VM runtime | `~/.local/share/openshell/releases/vm-0.1.11-38edc8ed/bin/` |
 
-The installed hcom is a locked release build from `283c803` (`sha256: d003eec959e3ac603d11678d47de41f76cbd0805ae3e6530beb27277ac4bdaca`).
+The installed hcom is a locked release build from `fa529ae` (`sha256: 7f04fa9d5d4e309de24ecb5bd71703b6374f5713bd726a66980af05f472337f1`).
 Its adjacent `source.json` records the commit, binary digest, and rollback
-directory (`local-sandbox-0.7.31-6c62097`, which itself rolls back to
-`local-sandbox-0.7.31-bc426b0`). Before activation, the build opened a copy of
-the active database cleanly (`hcom status`).
+directory (`local-sandbox-0.7.31-283c803`, which itself rolls back through
+`local-sandbox-0.7.31-6c62097` and `local-sandbox-0.7.31-bc426b0`). Before
+activation, the build opened a copy of the active database cleanly
+(`hcom status`).
 
 ### Post-OpenShell downstream fixes
 
 The [patch manifest](fork-patches.json) currently ends at the OpenShell series
 (`dffbdc6`). The following subsequent fixes are included in the installed build:
+
+- **`fa529ae` (`hcom-7s7`) — Live sandbox team directory pushes:**
+  - Added host→guest `FrameBody::UpdateDirectory` with shared `validate_directory` checks (direction-gated to host→guest after `Hello`).
+  - Added `Peer::poll_directory` (250ms cadence, max 1 in-flight write, rotation-safe, skips unchanged snapshots and `Some -> None` teardown) and checked/queued directory updates in `Peer::poll_outbox` strictly before outbound `Deliver`/`DeliverAssignment` frames so guests learn about newly joined senders before receiving mail from them.
+  - Verified with Rust `sandbox::`, `send_delivery`, and `worker_results` tests plus a 2-guest subprocess E2E test against `target/release/hcom sandbox-guest-bridge` (late join, bidirectional `PING`/`PONG`, and retirement). Both host and newly provisioned guest VMs must run this build to speak `UpdateDirectory`.
 
 - **`6c62097` (`hcom-2s7`, `hcom-xcz`, `hcom-vcy`, `hcom-snh`) — Antigravity hook & DB fixes:**
   - Switched Antigravity hook injection to nested `injectSteps[*].systemMessage.systemMessage` (replacing deprecated `ephemeralMessage`) and `PreToolUse` `UpdateInput` to `{"decision": "allow", "overwrite": ...}`.
