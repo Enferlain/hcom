@@ -1116,3 +1116,17 @@ fn update_directory_validates_bounds_and_direction() {
         .is_err()
     );
 }
+
+#[test]
+fn resolve_base_bundle_limit_validates_precedence_and_bounds() {
+    assert_eq!(
+        resolve_base_bundle_limit_bytes(Some(128)).unwrap(),
+        128 * 1024 * 1024
+    );
+    assert_eq!(
+        resolve_base_bundle_limit_bytes(Some(HARD_MAX_BASE_BUNDLE_MIB)).unwrap(),
+        MAX_BASE_BUNDLE_BYTES
+    );
+    assert!(resolve_base_bundle_limit_bytes(Some(0)).is_err());
+    assert!(resolve_base_bundle_limit_bytes(Some(HARD_MAX_BASE_BUNDLE_MIB + 1)).is_err());
+}

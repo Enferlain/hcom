@@ -15,16 +15,25 @@ use nix::{
 use serde::Serialize;
 
 use super::artifact_git::{
-    controlled_git, git_executable, read_base, read_base_file, validate_commit,
+    check_base_with_limit, controlled_git_for_base, git_executable, read_base_file_with_limit,
+    read_base_with_limit, validate_commit,
 };
 use super::controller::LaunchSnapshot;
 use super::openshell::{hash_bytes, probe::capture};
-use super::protocol::validate_transfer_id;
+use super::protocol::{
+    DEFAULT_MAX_BASE_BUNDLE_BYTES, HARD_MAX_BASE_BUNDLE_MIB, MAX_BASE_BUNDLE_BYTES,
+    resolve_base_bundle_limit_bytes, validate_transfer_id,
+};
 
 const GIT_TIMEOUT: Duration = Duration::from_secs(30);
 const STATUS_LIMIT: usize = 4 * 1024 * 1024;
 const REFERENCE: &str = "refs/heads/hcom-input";
 pub(crate) const GUEST_COMMAND: &str = "sandbox-guest-source";
+
+fn git_timeout_for_base(max_base_bytes: usize) -> Duration {
+    let mib = (max_base_bytes / (1024 * 1024)) as u64;
+    GIT_TIMEOUT.max(Duration::from_secs((mib / 4).min(300)))
+}
 
 #[derive(Serialize)]
 pub struct SourceProvenance {
@@ -45,7 +54,22 @@ pub struct PreparedSource {
 impl PreparedSource {
     /// The caller supplies its new private run directory. Reads the source
     /// through Git and writes only into that run directory and private staging.
+    #[cfg(test)]
     pub fn prepare(source: &Path, selection: Option<&str>, run_dir: &Path) -> Result<Self> {
+        Self::prepare_with_limit(
+            source,
+            selection,
+            run_dir,
+            resolve_base_bundle_limit_bytes(None)?,
+        )
+    }
+
+    pub fn prepare_with_limit(
+        source: &Path,
+        selection: Option<&str>,
+        run_dir: &Path,
+        max_base_bytes: usize,
+    ) -> Result<Self> {
         let git = git_executable()?;
         let run_dir = run_dir
             .canonicalize()
@@ -55,7 +79,9 @@ impl PreparedSource {
         let source = source
             .canonicalize()
             .context("resolve sandbox source directory")?;
-        let run = |args: &[&str]| run_git(&git, temp, &source, args, STATUS_LIMIT);
+        let run = |args: &[&str]| {
+            run_git_with_limit(&git, temp, &source, args, STATUS_LIMIT, max_base_bytes)
+        };
         ensure!(
             run(&["rev-parse", "--is-inside-work-tree"])? == b"true\n",
             "sandbox source must be inside a Git working tree"
@@ -102,7 +128,9 @@ impl PreparedSource {
         // Git packs only the objects reachable from this one staged ref. The
         // source object directory is read through an alternate, never copied.
         let stage = temp.join("stage.git");
-        let run_staged = |args: &[&str]| run_git(&git, temp, &stage, args, STATUS_LIMIT);
+        let run_staged = |args: &[&str]| {
+            run_git_with_limit(&git, temp, &stage, args, STATUS_LIMIT, max_base_bytes)
+        };
         run_git(
             &git,
             temp,
@@ -127,10 +155,18 @@ impl PreparedSource {
         run_staged(&["bundle", "create", "../input.bundle", REFERENCE])?;
 
         let staged_bundle = temp.join("input.bundle");
-        let bytes = read_base(&staged_bundle)?;
+        let bytes = read_base_with_limit(&staged_bundle, max_base_bytes)?;
         let snapshot = LaunchSnapshot::capture(&repository_id, &base_commit, &bytes)?;
         // Verify the self-contained pack with no alternate before publication.
-        import(&git, temp, &staged_bundle, &base_commit, "verify.git", true)?;
+        import(
+            &git,
+            temp,
+            &staged_bundle,
+            &base_commit,
+            "verify.git",
+            true,
+            max_base_bytes,
+        )?;
         let provenance = SourceProvenance {
             repository_id,
             base_commit,
@@ -150,15 +186,46 @@ impl PreparedSource {
 }
 
 pub(crate) fn guest_main(args: &[String]) -> Result<()> {
-    let [bundle, commit, digest, checkout] = args else {
-        anyhow::bail!("usage: hcom sandbox-guest-source <bundle> <commit> <sha256> <checkout>")
+    let (bundle, commit, digest, checkout, max_base_bytes) = match args {
+        [bundle, commit, digest, checkout] => (
+            bundle,
+            commit,
+            digest,
+            checkout,
+            resolve_base_bundle_limit_bytes(None)?,
+        ),
+        [bundle, commit, digest, checkout, limit] => {
+            let parsed = limit
+                .parse::<usize>()
+                .context("invalid sandbox guest base bundle limit")?;
+            ensure!(
+                (1..=MAX_BASE_BUNDLE_BYTES).contains(&parsed),
+                "sandbox guest base bundle limit must be between 1 byte and {HARD_MAX_BASE_BUNDLE_MIB} MiB"
+            );
+            (bundle, commit, digest, checkout, parsed)
+        }
+        _ => anyhow::bail!(
+            "usage: hcom sandbox-guest-source <bundle> <commit> <sha256> <checkout> [max_base_bytes]"
+        ),
     };
-    install_guest_source(Path::new(bundle), commit, digest, Path::new(checkout))
+    install_guest_source(
+        Path::new(bundle),
+        commit,
+        digest,
+        Path::new(checkout),
+        max_base_bytes,
+    )
 }
 
 /// Install a checked copy into a new guest-local checkout. The guest verifies
 /// the exact host-selected bytes and commit before it materializes any files.
-fn install_guest_source(bundle: &Path, commit: &str, digest: &str, checkout: &Path) -> Result<()> {
+fn install_guest_source(
+    bundle: &Path,
+    commit: &str,
+    digest: &str,
+    checkout: &Path,
+    max_base_bytes: usize,
+) -> Result<()> {
     for path in [bundle, checkout] {
         ensure!(
             path.is_absolute()
@@ -196,18 +263,26 @@ fn install_guest_source(bundle: &Path, commit: &str, digest: &str, checkout: &Pa
         flags,
         Mode::empty(),
     )?;
-    let bytes = read_base_file(File::from(input))?;
+    let bytes = read_base_file_with_limit(File::from(input), max_base_bytes)?;
     ensure!(
         hash_bytes(&bytes) == digest,
         "sandbox input bundle digest mismatch"
     );
-    super::artifact_git::check_base(&bytes, commit)?;
+    check_base_with_limit(&bytes, commit, max_base_bytes)?;
 
     let temp = tempfile::tempdir_in(parent)?;
     let git = git_executable()?;
     let copy = temp.path().join("input.bundle");
     fs::write(&copy, bytes)?;
-    import(&git, temp.path(), &copy, commit, "checkout", false)?;
+    import(
+        &git,
+        temp.path(),
+        &copy,
+        commit,
+        "checkout",
+        false,
+        max_base_bytes,
+    )?;
 
     // The private parent and its lock serialize provisioning attempts.
     fs::rename(temp.path().join("checkout"), checkout).context("publish guest checkout")?;
@@ -271,7 +346,7 @@ fn dirty(
             filters.insert(filter);
         }
     }
-    let mut command = controlled_git(git, root, source)?;
+    let mut command = controlled_git_for_base(git, root, source, DEFAULT_MAX_BASE_BUNDLE_BYTES)?;
     let mut index = 0;
     for filter in filters {
         for (setting, value) in [
@@ -314,9 +389,33 @@ fn run_git(
     args: &[&str],
     cap: usize,
 ) -> Result<Vec<u8>> {
-    let mut command: Command = controlled_git(git, root, directory)?;
+    run_git_with_limit(
+        git,
+        root,
+        directory,
+        args,
+        cap,
+        DEFAULT_MAX_BASE_BUNDLE_BYTES,
+    )
+}
+
+fn run_git_with_limit(
+    git: &Path,
+    root: &Path,
+    directory: &Path,
+    args: &[&str],
+    cap: usize,
+    max_base_bytes: usize,
+) -> Result<Vec<u8>> {
+    let mut command: Command = controlled_git_for_base(git, root, directory, max_base_bytes)?;
     command.args(args);
-    capture(command, "Git source snapshot", GIT_TIMEOUT, None, cap)
+    capture(
+        command,
+        "Git source snapshot",
+        git_timeout_for_base(max_base_bytes),
+        None,
+        cap,
+    )
 }
 
 fn object_format(commit: &str) -> &str {
@@ -334,16 +433,18 @@ fn import(
     commit: &str,
     destination: &str,
     bare: bool,
+    max_base_bytes: usize,
 ) -> Result<()> {
     let mut args = vec!["init", "--template=", object_format(commit)];
     if bare {
         args.push("--bare");
     }
     args.push(destination);
-    run_git(git, root, root, &args, STATUS_LIMIT)?;
+    run_git_with_limit(git, root, root, &args, STATUS_LIMIT, max_base_bytes)?;
     let repo = root.join(destination);
     let bundle = bundle.to_str().context("Git bundle path must be UTF-8")?;
-    let run = |args: &[&str]| run_git(git, root, &repo, args, STATUS_LIMIT);
+    let run =
+        |args: &[&str]| run_git_with_limit(git, root, &repo, args, STATUS_LIMIT, max_base_bytes);
     run(&["bundle", "unbundle", bundle])?;
     ensure!(
         run(&["cat-file", "-t", commit])? == b"commit\n",
@@ -432,12 +533,28 @@ mod tests {
             assert_eq!(prepared.snapshot, dirty_snapshot.snapshot);
             assert_eq!(fs::read(source.join(".git/index")).unwrap(), index);
             assert_eq!(fs::read(source.join("untracked")).unwrap(), b"private");
+            let too_small = root.join("too-small");
+            fs::create_dir(&too_small).unwrap();
+            let err = PreparedSource::prepare_with_limit(&source, Some(&base), &too_small, 1)
+                .err()
+                .unwrap();
+            assert!(
+                err.to_string().contains("max_base_bundle_mib"),
+                "unexpected limit error: {err:#}"
+            );
+            assert!(!too_small.join("base.bundle").exists());
             assert_eq!(fs::read(source.join("tracked")).unwrap(), b"unstaged");
 
             let guest = dirty.join("guest");
             assert!(
-                install_guest_source(&dirty_snapshot.bundle, &base, &"0".repeat(64), &guest)
-                    .is_err()
+                install_guest_source(
+                    &dirty_snapshot.bundle,
+                    &base,
+                    &"0".repeat(64),
+                    &guest,
+                    DEFAULT_MAX_BASE_BUNDLE_BYTES,
+                )
+                .is_err()
             );
             assert!(!guest.exists());
             let install = || {
@@ -446,6 +563,7 @@ mod tests {
                     &base,
                     &dirty_snapshot.provenance.base_sha256,
                     &guest,
+                    DEFAULT_MAX_BASE_BUNDLE_BYTES,
                 )
             };
             install().unwrap();

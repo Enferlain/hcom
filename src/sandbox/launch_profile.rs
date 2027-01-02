@@ -30,6 +30,9 @@ pub(crate) struct LaunchProfile {
     #[serde(default)]
     pub guest_env: BTreeMap<String, String>,
     pub source: SourcePolicy,
+    /// Optional cap on the committed-only base Git bundle in MiB (1..=950, default 64).
+    #[serde(default)]
+    pub max_base_bundle_mib: Option<u32>,
     pub vm: VmLimits,
     pub provision_timeout_secs: u64,
     pub runtime: Option<PathBuf>,
@@ -193,6 +196,13 @@ impl LaunchProfile {
                     && !value.starts_with('/')
                     && !value.split('/').any(|part| matches!(part, "." | ".." | "")),
                 "invalid sandbox guest environment; only locale and timezone settings are supported"
+            );
+        }
+        if let Some(mib) = self.max_base_bundle_mib {
+            ensure!(
+                (1..=super::protocol::HARD_MAX_BASE_BUNDLE_MIB).contains(&mib),
+                "sandbox max_base_bundle_mib must be between 1 and {} MiB",
+                super::protocol::HARD_MAX_BASE_BUNDLE_MIB
             );
         }
         ensure!(

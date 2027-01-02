@@ -17,9 +17,15 @@ use super::openshell::probe::capture;
 use super::protocol::MAX_BASE_BUNDLE_BYTES;
 
 const MAX_HEADER: usize = 64 * 1024;
-const MAX_GIT_FILE: libc::rlim_t = 128 * 1024 * 1024;
+const MIN_GIT_FILE: libc::rlim_t = 128 * 1024 * 1024;
+#[cfg(target_os = "linux")]
+const MIN_GIT_AS: libc::rlim_t = 512 * 1024 * 1024;
 
 pub(super) fn read_base(path: &Path) -> Result<Vec<u8>> {
+    read_base_with_limit(path, MAX_BASE_BUNDLE_BYTES)
+}
+
+pub(super) fn read_base_with_limit(path: &Path, max_bytes: usize) -> Result<Vec<u8>> {
     ensure!(
         path.is_absolute() && !path.components().any(|part| part == Component::ParentDir),
         "the trusted base bundle must be an absolute local path"
@@ -43,17 +49,17 @@ pub(super) fn read_base(path: &Path) -> Result<Vec<u8>> {
         dir = openat(dir, part.as_os_str(), dir_flags, Mode::empty())
             .context("open trusted base bundle directory")?;
     };
-    read_base_file(file)
+    read_base_file_with_limit(file, max_bytes)
 }
 
-pub(super) fn read_base_file(file: File) -> Result<Vec<u8>> {
+pub(super) fn read_base_file_with_limit(file: File, max_bytes: usize) -> Result<Vec<u8>> {
     let metadata = file.metadata()?;
     ensure!(
         metadata.is_file(),
         "the trusted base bundle must be a regular file"
     );
     let bytes = usize::try_from(metadata.len())?;
-    validate_base_size(bytes)?;
+    validate_base_size(bytes, max_bytes)?;
     let mut data = Vec::with_capacity(bytes + 1);
     file.take(bytes as u64 + 1).read_to_end(&mut data)?;
     ensure!(
@@ -63,10 +69,12 @@ pub(super) fn read_base_file(file: File) -> Result<Vec<u8>> {
     Ok(data)
 }
 
-fn validate_base_size(bytes: usize) -> Result<()> {
+fn validate_base_size(bytes: usize, max_bytes: usize) -> Result<()> {
+    let max_mib = max_bytes / (1024 * 1024);
     ensure!(
-        (1..=MAX_BASE_BUNDLE_BYTES).contains(&bytes),
-        "sandbox base bundle must be between 1 byte and 64 MiB"
+        (1..=max_bytes).contains(&bytes),
+        "sandbox base bundle must be between 1 byte and {max_mib} MiB (got {bytes} bytes); adjust max_base_bundle_mib in sandbox-profiles.toml or HCOM_SANDBOX_MAX_BASE_BUNDLE_MIB (up to {} MiB)",
+        super::protocol::HARD_MAX_BASE_BUNDLE_MIB
     );
     Ok(())
 }
@@ -80,15 +88,24 @@ pub(super) fn validate_commit(id: &str) -> Result<()> {
 }
 
 pub(super) fn check_base(base: &[u8], base_id: &str) -> Result<()> {
-    validate_commit(base_id)?;
-    check_header(base, base_id, None)
+    check_base_with_limit(base, base_id, MAX_BASE_BUNDLE_BYTES)
 }
 
-fn check_header(data: &[u8], head: &str, prerequisite: Option<&str>) -> Result<()> {
+pub(super) fn check_base_with_limit(base: &[u8], base_id: &str, max_bytes: usize) -> Result<()> {
+    validate_commit(base_id)?;
+    check_header(base, base_id, None, max_bytes)
+}
+
+fn check_header(
+    data: &[u8],
+    head: &str,
+    prerequisite: Option<&str>,
+    max_base_bytes: usize,
+) -> Result<()> {
     if prerequisite.is_some() {
         validate_size(data.len())?;
     } else {
-        validate_base_size(data.len())?;
+        validate_base_size(data.len(), max_base_bytes)?;
     }
     let format = if head.len() == 40 { "sha1" } else { "sha256" };
     let end = data[..data.len().min(MAX_HEADER)]
@@ -138,7 +155,21 @@ pub(super) fn git_executable() -> Result<PathBuf> {
         .context("no executable Git found on the host PATH")
 }
 
-pub(super) fn controlled_git(git: &Path, root: &Path, directory: &Path) -> Result<Command> {
+pub(super) fn git_file_limit(max_base_bytes: usize) -> libc::rlim_t {
+    MIN_GIT_FILE.max((max_base_bytes as libc::rlim_t).saturating_mul(2))
+}
+
+#[cfg(target_os = "linux")]
+pub(super) fn git_as_limit(max_base_bytes: usize) -> libc::rlim_t {
+    MIN_GIT_AS.max((max_base_bytes as libc::rlim_t).saturating_mul(4))
+}
+
+pub(super) fn controlled_git_for_base(
+    git: &Path,
+    root: &Path,
+    directory: &Path,
+    max_base_bytes: usize,
+) -> Result<Command> {
     let git_directory = git
         .parent()
         .context("Git executable has no parent directory")?;
@@ -170,12 +201,15 @@ pub(super) fn controlled_git(git: &Path, root: &Path, directory: &Path) -> Resul
             "-c",
             "pack.windowMemory=64m",
         ]);
+    let file_limit = git_file_limit(max_base_bytes);
+    #[cfg(target_os = "linux")]
+    let as_limit = git_as_limit(max_base_bytes);
     // Only the child is limited. Git may expand a thin pack with base objects.
     unsafe {
-        cmd.pre_exec(|| {
+        cmd.pre_exec(move || {
             let limit = libc::rlimit {
-                rlim_cur: MAX_GIT_FILE,
-                rlim_max: MAX_GIT_FILE,
+                rlim_cur: file_limit,
+                rlim_max: file_limit,
             };
             if libc::setrlimit(libc::RLIMIT_FSIZE, &limit) != 0 {
                 return Err(std::io::Error::last_os_error());
@@ -183,8 +217,8 @@ pub(super) fn controlled_git(git: &Path, root: &Path, directory: &Path) -> Resul
             #[cfg(target_os = "linux")]
             {
                 let memory = libc::rlimit {
-                    rlim_cur: 512 * 1024 * 1024,
-                    rlim_max: 512 * 1024 * 1024,
+                    rlim_cur: as_limit,
+                    rlim_max: as_limit,
                 };
                 if libc::setrlimit(libc::RLIMIT_AS, &memory) != 0 {
                     return Err(std::io::Error::last_os_error());
@@ -218,13 +252,13 @@ pub(super) fn verify_in(
         base_id.len() == result_id.len() && base_id != result_id,
         "invalid Git base/result pair"
     );
-    check_header(bundle, result_id, Some(base_id))?;
+    check_header(bundle, result_id, Some(base_id), MAX_BASE_BUNDLE_BYTES)?;
 
     let git = git_executable()?;
     fs::write(root.join("base.bundle"), base)?;
     fs::write(root.join("result.bundle"), bundle)?;
     let run = |args: &[&str]| -> Result<Vec<u8>> {
-        let mut cmd = controlled_git(&git, root, root)?;
+        let mut cmd = controlled_git_for_base(&git, root, root, base.len())?;
         cmd.args(args);
         capture(
             cmd,
@@ -309,7 +343,9 @@ mod tests {
             ),
         ] {
             let data = format!("{prefix}{refs}\n\n");
-            assert!(check_header(data.as_bytes(), &head, Some(&base)).is_err());
+            assert!(
+                check_header(data.as_bytes(), &head, Some(&base), MAX_BASE_BUNDLE_BYTES).is_err()
+            );
         }
     }
 
@@ -421,5 +457,28 @@ mod tests {
         assert!(read_base(&linked_dir.join("base.bundle")).is_err());
         assert!(read_base(&root.path().join("../base.bundle")).is_err());
         assert!(read_base(Path::new("https://example.test/base.bundle")).is_err());
+    }
+
+    #[test]
+    fn git_resource_limits_scale_above_defaults() {
+        assert_eq!(
+            git_file_limit(64 * 1024 * 1024),
+            128 * 1024 * 1024 as libc::rlim_t
+        );
+        assert_eq!(
+            git_file_limit(512 * 1024 * 1024),
+            1024 * 1024 * 1024 as libc::rlim_t
+        );
+        #[cfg(target_os = "linux")]
+        {
+            assert_eq!(
+                git_as_limit(64 * 1024 * 1024),
+                512 * 1024 * 1024 as libc::rlim_t
+            );
+            assert_eq!(
+                git_as_limit(512 * 1024 * 1024),
+                2048 * 1024 * 1024 as libc::rlim_t
+            );
+        }
     }
 }

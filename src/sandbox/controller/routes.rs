@@ -508,8 +508,11 @@ impl Store<'_> {
                  FROM sandbox_verified_bundles",
                 [], |row| row.get(0),
             )?;
-            ensure!(used + (base.len() + bundle.len()) as i64 <= 256 * 1024 * 1024,
-                "host verified bundle storage is full");
+            ensure!(
+                used + (base.len() + bundle.len()) as i64
+                    <= (crate::sandbox::protocol::MAX_BASE_BUNDLE_BYTES as i64) * 2,
+                "host verified bundle storage is full"
+            );
             tx.execute(
                 "INSERT INTO sandbox_verified_bundles
                     (id, request, route, base_commit, result_commit, sha256, base_bundle, result_bundle)

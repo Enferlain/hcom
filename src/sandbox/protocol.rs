@@ -8,8 +8,33 @@ use uuid::Uuid;
 
 pub const VERSION: u32 = 8;
 pub(super) const MAX_ARTIFACT_BYTES: usize = 16 * 1024 * 1024;
-pub(super) const MAX_BASE_BUNDLE_BYTES: usize = 64 * 1024 * 1024;
+pub(super) const DEFAULT_MAX_BASE_BUNDLE_MIB: u32 = 64;
+/// Stays below SQLite's default 1_000_000_000-byte BLOB limit (950 MiB = 996_147_200 bytes).
+pub(super) const HARD_MAX_BASE_BUNDLE_MIB: u32 = 950;
+pub(super) const DEFAULT_MAX_BASE_BUNDLE_BYTES: usize =
+    (DEFAULT_MAX_BASE_BUNDLE_MIB as usize) * 1024 * 1024;
+pub(super) const MAX_BASE_BUNDLE_BYTES: usize = (HARD_MAX_BASE_BUNDLE_MIB as usize) * 1024 * 1024;
 pub(super) const MAX_TRANSFER_BYTES: usize = MAX_BASE_BUNDLE_BYTES + MAX_ARTIFACT_BYTES;
+pub(super) const MAX_BASE_BUNDLE_ENV: &str = "HCOM_SANDBOX_MAX_BASE_BUNDLE_MIB";
+
+/// Resolve the effective base bundle byte limit for a launch or snapshot.
+/// Precedence: explicit profile `max_base_bundle_mib` -> `HCOM_SANDBOX_MAX_BASE_BUNDLE_MIB` -> 64 MiB.
+pub(super) fn resolve_base_bundle_limit_bytes(profile_mib: Option<u32>) -> Result<usize> {
+    let mib = match profile_mib {
+        Some(value) => value,
+        None => match std::env::var(MAX_BASE_BUNDLE_ENV) {
+            Ok(raw) if !raw.trim().is_empty() => raw.trim().parse::<u32>().with_context(|| {
+                format!("{MAX_BASE_BUNDLE_ENV} must be an integer between 1 and {HARD_MAX_BASE_BUNDLE_MIB}")
+            })?,
+            _ => DEFAULT_MAX_BASE_BUNDLE_MIB,
+        },
+    };
+    ensure!(
+        (1..=HARD_MAX_BASE_BUNDLE_MIB).contains(&mib),
+        "sandbox base bundle limit must be between 1 and {HARD_MAX_BASE_BUNDLE_MIB} MiB (got {mib})"
+    );
+    Ok((mib as usize) * 1024 * 1024)
+}
 pub const MAX_ENCODED_FRAME: u32 = 256 * 1024;
 pub(super) const MAX_FINAL_FRAME: usize = 64 * 1024;
 pub(super) const MAX_ARTIFACT_CONTROL_FRAME: usize = 1024;

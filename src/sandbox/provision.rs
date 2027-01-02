@@ -178,7 +178,14 @@ pub(crate) fn launch(profile: LaunchProfile, request: Request<'_>) -> Result<Bat
         .prefix("launch-")
         .tempdir_in(&root)?
         .keep();
-    let source = PreparedSource::prepare(request.source, request.selection, &retained_run)?;
+    let max_base_bytes =
+        super::protocol::resolve_base_bundle_limit_bytes(profile.max_base_bundle_mib)?;
+    let source = PreparedSource::prepare_with_limit(
+        request.source,
+        request.selection,
+        &retained_run,
+        max_base_bytes,
+    )?;
     let policy =
         read_file(&profile.policy, SMALL_FILE).context("read selected OpenShell policy")?;
     let policy_path = retained_run.join("policy.yaml");
@@ -417,6 +424,14 @@ fn provision_worker(
             .upload_for_launch(&route, p.nonce, local, remote, deadline)?;
     }
     exec("guest-manifest", &[guest_launch::COMMAND, "seal"], &[])?;
+    let max_base_arg =
+        p.source
+            .provenance
+            .base_bytes
+            .max(super::protocol::resolve_base_bundle_limit_bytes(
+                p.profile.max_base_bundle_mib,
+            )?);
+    let max_base_arg = max_base_arg.to_string();
     exec(
         "guest-source",
         &[
@@ -425,6 +440,7 @@ fn provision_worker(
             &p.source.provenance.base_commit,
             &p.source.provenance.base_sha256,
             guest_launch::CHECKOUT,
+            &max_base_arg,
         ],
         &[],
     )?;

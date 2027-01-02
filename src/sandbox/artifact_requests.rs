@@ -34,8 +34,8 @@ const SCHEMA: &str = "
         binding TEXT NOT NULL,
         transfer_id TEXT NOT NULL,
         manifest TEXT NOT NULL,
-        received INTEGER NOT NULL CHECK (received > 0 AND received <= 83886080),
-        total INTEGER NOT NULL CHECK (total >= received AND total <= 83886080),
+        received INTEGER NOT NULL CHECK (received > 0 AND received <= 1012924416),
+        total INTEGER NOT NULL CHECK (total >= received AND total <= 1012924416),
         PRIMARY KEY (binding, transfer_id),
         FOREIGN KEY (binding, transfer_id)
             REFERENCES sandbox_guest_artifact_requests(binding, transfer_id) ON DELETE CASCADE
@@ -54,7 +54,8 @@ const SCHEMA: &str = "
 pub(super) fn ensure_schema(tx: &Transaction<'_>) -> Result<()> {
     let old_limit: bool = tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM sqlite_schema
-         WHERE type = 'table' AND name = 'sandbox_guest_artifact_intake' AND instr(sql, '33554432') > 0)",
+         WHERE type = 'table' AND name = 'sandbox_guest_artifact_intake'
+           AND (instr(sql, '33554432') > 0 OR instr(sql, '83886080') > 0))",
         [],
         |row| row.get(0),
     )?;
@@ -419,48 +420,50 @@ mod tests {
 
     #[test]
     fn widens_saved_v7_intake_without_dropping_chunks() {
-        let mut connection = rusqlite::Connection::open_in_memory().unwrap();
-        connection.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
-        connection
-            .execute_batch(&SCHEMA.replace("83886080", "33554432"))
-            .unwrap();
-        connection.execute_batch(
-            "INSERT INTO sandbox_guest_artifact_requests VALUES ('binding', 'transfer', 'authorized');
-             INSERT INTO sandbox_guest_artifact_intake VALUES ('binding', 'transfer', '{}', 2, 3);
-             INSERT INTO sandbox_guest_artifact_chunks VALUES ('binding', 'transfer', 0, x'01ff');",
-        ).unwrap();
+        for legacy in ["33554432", "83886080"] {
+            let mut connection = rusqlite::Connection::open_in_memory().unwrap();
+            connection.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
+            connection
+                .execute_batch(&SCHEMA.replace("1012924416", legacy))
+                .unwrap();
+            connection.execute_batch(
+                "INSERT INTO sandbox_guest_artifact_requests VALUES ('binding', 'transfer', 'authorized');
+                 INSERT INTO sandbox_guest_artifact_intake VALUES ('binding', 'transfer', '{}', 2, 3);
+                 INSERT INTO sandbox_guest_artifact_chunks VALUES ('binding', 'transfer', 0, x'01ff');",
+            ).unwrap();
 
-        let tx = connection.transaction().unwrap();
-        ensure_schema(&tx).unwrap();
-        ensure_schema(&tx).unwrap();
-        let data: Vec<u8> = tx
-            .query_row(
-                "SELECT data FROM sandbox_guest_artifact_chunks",
-                [],
-                |row| row.get(0),
-            )
-            .unwrap();
-        assert_eq!(data, [1, 255]);
-        let cursor: (u32, u32) = tx
-            .query_row(
-                "SELECT received, total FROM sandbox_guest_artifact_intake",
-                [],
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            )
-            .unwrap();
-        assert_eq!(cursor, (2, 3));
-        tx.execute(
-            "UPDATE sandbox_guest_artifact_intake SET total = ?",
-            [super::super::protocol::MAX_TRANSFER_BYTES as i64],
-        )
-        .unwrap();
-        assert!(
+            let tx = connection.transaction().unwrap();
+            ensure_schema(&tx).unwrap();
+            ensure_schema(&tx).unwrap();
+            let data: Vec<u8> = tx
+                .query_row(
+                    "SELECT data FROM sandbox_guest_artifact_chunks",
+                    [],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert_eq!(data, [1, 255]);
+            let cursor: (u32, u32) = tx
+                .query_row(
+                    "SELECT received, total FROM sandbox_guest_artifact_intake",
+                    [],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .unwrap();
+            assert_eq!(cursor, (2, 3));
             tx.execute(
                 "UPDATE sandbox_guest_artifact_intake SET total = ?",
-                [super::super::protocol::MAX_TRANSFER_BYTES as i64 + 1]
+                [super::super::protocol::MAX_TRANSFER_BYTES as i64],
             )
-            .is_err()
-        );
-        tx.commit().unwrap();
+            .unwrap();
+            assert!(
+                tx.execute(
+                    "UPDATE sandbox_guest_artifact_intake SET total = ?",
+                    [super::super::protocol::MAX_TRANSFER_BYTES as i64 + 1]
+                )
+                .is_err()
+            );
+            tx.commit().unwrap();
+        }
     }
 }

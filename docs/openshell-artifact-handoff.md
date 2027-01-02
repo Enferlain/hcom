@@ -26,9 +26,12 @@ hcom sandbox artifact collect "$report_event" "$absolute_input_bundle"
 For a snapshot-bound run, the completed report must include an authenticated
 artifact descriptor matching the launch base commit. The collector checks the
 original input bundle's digest and receives the incremental bundle from the
-fixed request slot. The base bundle limit is 64 MiB and the result bundle
-limit is 16 MiB. Git staging also limits each output file to 128 MiB and, on Linux, each Git process to 512 MiB of address
-space. The JSON receipt contains the transfer ID, base and result commits,
+fixed request slot. The base bundle limit defaults to 64 MiB and can be adjusted per profile via
+`max_base_bundle_mib` (`1..=950`) in `sandbox-profiles.toml` (or via
+`HCOM_SANDBOX_MAX_BASE_BUNDLE_MIB` when unset in the profile); the result bundle
+limit is 16 MiB. Git staging scales per-file (`max(128 MiB, 2×base)`) and, on
+Linux, virtual address space (`max(512 MiB, 4×base)`) limits with the base
+bundle size. The JSON receipt contains the transfer ID, base and result commits,
 result bundle digest, and the host-recorded repository ID for a snapshot-bound
 run. The correlated wait can
 then return the report as ready. A retry with the same inputs returns the
