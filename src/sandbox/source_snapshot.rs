@@ -15,8 +15,8 @@ use nix::{
 use serde::Serialize;
 
 use super::artifact_git::{
-    check_base_with_limit, controlled_git_for_base, git_executable, read_base_file_with_limit,
-    read_base_with_limit, validate_commit,
+    controlled_git_for_base, git_executable, inspect_base_file, inspect_base_with_limit,
+    validate_commit,
 };
 use super::controller::LaunchSnapshot;
 use super::openshell::{hash_bytes, probe::capture};
@@ -30,9 +30,9 @@ const STATUS_LIMIT: usize = 4 * 1024 * 1024;
 const REFERENCE: &str = "refs/heads/hcom-input";
 pub(crate) const GUEST_COMMAND: &str = "sandbox-guest-source";
 
-fn git_timeout_for_base(max_base_bytes: usize) -> Duration {
-    let mib = (max_base_bytes / (1024 * 1024)) as u64;
-    GIT_TIMEOUT.max(Duration::from_secs((mib / 4).min(300)))
+fn git_timeout_for_base(max_base_bytes: u64) -> Duration {
+    let mib = max_base_bytes / (1024 * 1024);
+    GIT_TIMEOUT.max(Duration::from_secs((mib / 4).min(600)))
 }
 
 #[derive(Serialize)]
@@ -40,7 +40,7 @@ pub struct SourceProvenance {
     pub repository_id: String,
     pub base_commit: String,
     pub base_sha256: String,
-    pub base_bytes: usize,
+    pub base_bytes: u64,
     pub explicit_selection: bool,
     pub local_changes_excluded: bool,
 }
@@ -68,7 +68,7 @@ impl PreparedSource {
         source: &Path,
         selection: Option<&str>,
         run_dir: &Path,
-        max_base_bytes: usize,
+        max_base_bytes: u64,
     ) -> Result<Self> {
         let git = git_executable()?;
         let run_dir = run_dir
@@ -155,8 +155,8 @@ impl PreparedSource {
         run_staged(&["bundle", "create", "../input.bundle", REFERENCE])?;
 
         let staged_bundle = temp.join("input.bundle");
-        let bytes = read_base_with_limit(&staged_bundle, max_base_bytes)?;
-        let snapshot = LaunchSnapshot::capture(&repository_id, &base_commit, &bytes)?;
+        let info = inspect_base_with_limit(&staged_bundle, &base_commit, max_base_bytes)?;
+        let snapshot = LaunchSnapshot::from_digest(&repository_id, &base_commit, &info.sha256)?;
         // Verify the self-contained pack with no alternate before publication.
         import(
             &git,
@@ -170,8 +170,8 @@ impl PreparedSource {
         let provenance = SourceProvenance {
             repository_id,
             base_commit,
-            base_sha256: hash_bytes(&bytes),
-            base_bytes: bytes.len(),
+            base_sha256: info.sha256,
+            base_bytes: info.bytes,
             explicit_selection: selection.is_some(),
             local_changes_excluded,
         };
@@ -196,7 +196,7 @@ pub(crate) fn guest_main(args: &[String]) -> Result<()> {
         ),
         [bundle, commit, digest, checkout, limit] => {
             let parsed = limit
-                .parse::<usize>()
+                .parse::<u64>()
                 .context("invalid sandbox guest base bundle limit")?;
             ensure!(
                 (1..=MAX_BASE_BUNDLE_BYTES).contains(&parsed),
@@ -224,7 +224,7 @@ fn install_guest_source(
     commit: &str,
     digest: &str,
     checkout: &Path,
-    max_base_bytes: usize,
+    max_base_bytes: u64,
 ) -> Result<()> {
     for path in [bundle, checkout] {
         ensure!(
@@ -257,23 +257,24 @@ fn install_guest_source(
     validate_commit(commit)?;
     validate_transfer_id(digest)?;
     let flags = OFlag::O_RDONLY | OFlag::O_NOFOLLOW | OFlag::O_NONBLOCK | OFlag::O_CLOEXEC;
-    let input = openat(
+    let mut input = File::from(openat(
         &directory,
         bundle.file_name().context("missing guest bundle name")?,
         flags,
         Mode::empty(),
-    )?;
-    let bytes = read_base_file_with_limit(File::from(input), max_base_bytes)?;
+    )?);
+    let temp = tempfile::tempdir_in(parent)?;
+    let copy = temp.path().join("input.bundle");
+    let mut out = crate::sys::fs::create_private_new(&copy)?;
+    let info = inspect_base_file(&mut input, commit, max_base_bytes, Some(&mut out))?;
+    out.sync_all()?;
+    drop(out);
     ensure!(
-        hash_bytes(&bytes) == digest,
+        info.sha256 == digest,
         "sandbox input bundle digest mismatch"
     );
-    check_base_with_limit(&bytes, commit, max_base_bytes)?;
 
-    let temp = tempfile::tempdir_in(parent)?;
     let git = git_executable()?;
-    let copy = temp.path().join("input.bundle");
-    fs::write(&copy, bytes)?;
     import(
         &git,
         temp.path(),
@@ -405,7 +406,7 @@ fn run_git_with_limit(
     directory: &Path,
     args: &[&str],
     cap: usize,
-    max_base_bytes: usize,
+    max_base_bytes: u64,
 ) -> Result<Vec<u8>> {
     let mut command: Command = controlled_git_for_base(git, root, directory, max_base_bytes)?;
     command.args(args);
@@ -433,7 +434,7 @@ fn import(
     commit: &str,
     destination: &str,
     bare: bool,
-    max_base_bytes: usize,
+    max_base_bytes: u64,
 ) -> Result<()> {
     let mut args = vec!["init", "--template=", object_format(commit)];
     if bare {

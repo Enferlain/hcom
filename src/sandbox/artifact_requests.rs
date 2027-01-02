@@ -18,6 +18,14 @@ const MAX_GUEST_REQUESTS: i64 = 16;
 const MAX_GRANTS_PER_WORKER: i64 = 16;
 const MAX_HOST_GRANTS: i64 = 4096;
 
+pub(super) const GRANTS_SCHEMA: &str = "
+    CREATE TABLE IF NOT EXISTS sandbox_artifact_grants (
+        destination TEXT NOT NULL REFERENCES sandbox_workers(generation),
+        transfer_id TEXT NOT NULL REFERENCES sandbox_verified_bundles(id) ON DELETE CASCADE,
+        PRIMARY KEY (destination, transfer_id)
+    ) STRICT;
+";
+
 const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS sandbox_guest_artifact_requests (
         binding TEXT NOT NULL,
@@ -34,8 +42,8 @@ const SCHEMA: &str = "
         binding TEXT NOT NULL,
         transfer_id TEXT NOT NULL,
         manifest TEXT NOT NULL,
-        received INTEGER NOT NULL CHECK (received > 0 AND received <= 1012924416),
-        total INTEGER NOT NULL CHECK (total >= received AND total <= 1012924416),
+        received INTEGER NOT NULL CHECK (received > 0),
+        total INTEGER NOT NULL CHECK (total >= received),
         PRIMARY KEY (binding, transfer_id),
         FOREIGN KEY (binding, transfer_id)
             REFERENCES sandbox_guest_artifact_requests(binding, transfer_id) ON DELETE CASCADE
@@ -55,7 +63,7 @@ pub(super) fn ensure_schema(tx: &Transaction<'_>) -> Result<()> {
     let old_limit: bool = tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM sqlite_schema
          WHERE type = 'table' AND name = 'sandbox_guest_artifact_intake'
-           AND (instr(sql, '33554432') > 0 OR instr(sql, '83886080') > 0))",
+           AND (instr(sql, '33554432') > 0 OR instr(sql, '83886080') > 0 OR instr(sql, '1012924416') > 0))",
         [],
         |row| row.get(0),
     )?;
@@ -80,7 +88,7 @@ pub(super) fn ensure_schema(tx: &Transaction<'_>) -> Result<()> {
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct ArtifactPull {
     pub transfer_id: String,
-    pub offset: Option<u32>,
+    pub offset: Option<u64>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -202,7 +210,25 @@ impl Store<'_> {
                    (r.state = 'authorized' AND (a.received IS NULL OR a.received < a.total)))
                  ORDER BY r.state = 'pending' DESC, r.rowid LIMIT 1",
                 [serde_json::to_string(binding)?],
-                |row| Ok((ArtifactPull { transfer_id: row.get(0)?, offset: row.get(1)? }, row.get::<_, bool>(2)?)),
+                |row| {
+                    let offset = row
+                        .get::<_, Option<i64>>(1)?
+                        .map(|value| u64::try_from(value).map_err(|e| {
+                            rusqlite::Error::FromSqlConversionFailure(
+                                1,
+                                rusqlite::types::Type::Integer,
+                                Box::new(e),
+                            )
+                        }))
+                        .transpose()?;
+                    Ok((
+                        ArtifactPull {
+                            transfer_id: row.get(0)?,
+                            offset,
+                        },
+                        row.get::<_, bool>(2)?,
+                    ))
+                },
             )
             .optional()?;
         let Some((transfer, enrolled)) = pending else {
@@ -244,20 +270,29 @@ impl Store<'_> {
         &self,
         binding: &Binding,
         transfer: &str,
-        offset: u32,
+        offset: u64,
         chunk: Option<TransferChunk>,
     ) -> Result<()> {
         self.write(|tx| {
             self.check_binding(tx, binding)?;
             let route = serde_json::to_string(binding)?;
-            let (state, saved, received): (String, Option<String>, u32) = tx
+            let (state, saved, received): (String, Option<String>, u64) = tx
                 .query_one(
                     "SELECT r.state, i.manifest, COALESCE(i.received, 0)
                  FROM sandbox_guest_artifact_requests r
                  LEFT JOIN sandbox_guest_artifact_intake i USING (binding, transfer_id)
                  WHERE r.binding = ? AND r.transfer_id = ?",
                     params![route, transfer],
-                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                    |row| {
+                        let received = u64::try_from(row.get::<_, i64>(2)?).map_err(|e| {
+                            rusqlite::Error::FromSqlConversionFailure(
+                                2,
+                                rusqlite::types::Type::Integer,
+                                Box::new(e),
+                            )
+                        })?;
+                        Ok((row.get(0)?, row.get(1)?, received))
+                    },
                 )
                 .context("artifact chunk has no local request")?;
             ensure!(
@@ -294,13 +329,17 @@ impl Store<'_> {
                     route,
                     transfer,
                     manifest,
-                    offset + length,
-                    chunk.manifest.total()
+                    i64::try_from(
+                        offset
+                            .checked_add(u64::from(length))
+                            .context("artifact offset overflow")?
+                    )?,
+                    i64::try_from(chunk.manifest.total())?,
                 ],
             )?;
             tx.execute(
                 "INSERT INTO sandbox_guest_artifact_chunks VALUES (?, ?, ?, ?)",
-                params![route, transfer, offset, data],
+                params![route, transfer, i64::try_from(offset)?, data],
             )?;
             Ok(())
         })
@@ -362,7 +401,7 @@ pub(super) fn fetch(
     tx: &Transaction<'_>,
     binding: &Binding,
     transfer: &str,
-    offset: u32,
+    offset: u64,
 ) -> Result<Option<TransferChunk>> {
     let granted: bool = tx.query_row(
         "SELECT EXISTS (SELECT 1 FROM sandbox_artifact_grants WHERE destination = ? AND transfer_id = ?)",
@@ -371,24 +410,27 @@ pub(super) fn fetch(
     if !granted || !eligible(tx, binding, transfer)? {
         return Ok(None);
     }
-    let manifest = tx.query_one(
-        "SELECT s.repository_id, length(v.base_bundle), s.base_sha256,
-                v.base_commit, v.result_commit, length(v.result_bundle), v.sha256
+    let (manifest, base_bundle_path): (TransferManifest, Option<String>) = tx.query_one(
+        "SELECT s.repository_id, COALESCE(v.base_bytes, length(v.base_bundle)), s.base_sha256,
+                v.base_commit, v.result_commit, length(v.result_bundle), v.sha256, v.base_bundle_path
          FROM sandbox_verified_bundles v JOIN sandbox_workers w ON w.binding = v.route
          JOIN sandbox_launch_snapshots s ON s.generation = w.generation WHERE v.id = ?",
         [transfer],
         |row| {
-            Ok(TransferManifest {
-                repository_id: row.get(0)?,
-                base_bytes: row.get(1)?,
-                base_sha256: row.get(2)?,
-                result: ArtifactDescriptor {
-                    base_commit: row.get(3)?,
-                    result_commit: row.get(4)?,
-                    bytes: row.get(5)?,
-                    sha256: row.get(6)?,
+            Ok((
+                TransferManifest {
+                    repository_id: row.get(0)?,
+                    base_bytes: u64::try_from(row.get::<_, i64>(1)?).unwrap_or(0),
+                    base_sha256: row.get(2)?,
+                    result: ArtifactDescriptor {
+                        base_commit: row.get(3)?,
+                        result_commit: row.get(4)?,
+                        bytes: row.get(5)?,
+                        sha256: row.get(6)?,
+                    },
                 },
-            })
+                row.get(7)?,
+            ))
         },
     )?;
     manifest.validate()?;
@@ -397,13 +439,33 @@ pub(super) fn fetch(
         length > 0,
         "artifact fetch offset exceeds the verified transfer"
     );
-    let data: Vec<u8> = tx.query_one(
-        "SELECT CASE WHEN ?2 < ?3 THEN substr(base_bundle, ?2 + 1, ?4)
-               ELSE substr(result_bundle, ?2 - ?3 + 1, ?4) END
-         FROM sandbox_verified_bundles WHERE id = ?1",
-        params![transfer, offset, manifest.base_bytes, length],
-        |row| row.get(0),
-    )?;
+    let data: Vec<u8> = if offset < manifest.base_bytes
+        && let Some(path) = base_bundle_path.as_deref()
+    {
+        super::artifact_git::read_base_chunk(
+            std::path::Path::new(path),
+            offset,
+            length,
+            manifest.base_bytes,
+        )?
+    } else if offset < manifest.base_bytes {
+        tx.query_one(
+            "SELECT substr(base_bundle, ?2 + 1, ?3) FROM sandbox_verified_bundles WHERE id = ?1",
+            params![transfer, i64::try_from(offset)?, length],
+            |row| row.get(0),
+        )?
+    } else {
+        tx.query_one(
+            "SELECT substr(result_bundle, ?2 - ?3 + 1, ?4) FROM sandbox_verified_bundles WHERE id = ?1",
+            params![
+                transfer,
+                i64::try_from(offset)?,
+                i64::try_from(manifest.base_bytes)?,
+                length,
+            ],
+            |row| row.get(0),
+        )?
+    };
     ensure!(
         data.len() == length as usize,
         "stored artifact chunk length changed"
@@ -420,12 +482,23 @@ mod tests {
 
     #[test]
     fn widens_saved_v7_intake_without_dropping_chunks() {
-        for legacy in ["33554432", "83886080"] {
+        for legacy in ["33554432", "83886080", "1012924416"] {
             let mut connection = rusqlite::Connection::open_in_memory().unwrap();
             connection.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
-            connection
-                .execute_batch(&SCHEMA.replace("1012924416", legacy))
-                .unwrap();
+            let legacy_schema = SCHEMA
+                .replace(
+                    "received INTEGER NOT NULL CHECK (received > 0)",
+                    &format!(
+                        "received INTEGER NOT NULL CHECK (received > 0 AND received <= {legacy})"
+                    ),
+                )
+                .replace(
+                    "total INTEGER NOT NULL CHECK (total >= received)",
+                    &format!(
+                        "total INTEGER NOT NULL CHECK (total >= received AND total <= {legacy})"
+                    ),
+                );
+            connection.execute_batch(&legacy_schema).unwrap();
             connection.execute_batch(
                 "INSERT INTO sandbox_guest_artifact_requests VALUES ('binding', 'transfer', 'authorized');
                  INSERT INTO sandbox_guest_artifact_intake VALUES ('binding', 'transfer', '{}', 2, 3);
@@ -443,7 +516,7 @@ mod tests {
                 )
                 .unwrap();
             assert_eq!(data, [1, 255]);
-            let cursor: (u32, u32) = tx
+            let cursor: (i64, i64) = tx
                 .query_row(
                     "SELECT received, total FROM sandbox_guest_artifact_intake",
                     [],
@@ -451,17 +524,15 @@ mod tests {
                 )
                 .unwrap();
             assert_eq!(cursor, (2, 3));
+            let over_1gib = (2u64 * 1024 * 1024 * 1024) as i64;
             tx.execute(
                 "UPDATE sandbox_guest_artifact_intake SET total = ?",
-                [super::super::protocol::MAX_TRANSFER_BYTES as i64],
+                [over_1gib],
             )
             .unwrap();
             assert!(
-                tx.execute(
-                    "UPDATE sandbox_guest_artifact_intake SET total = ?",
-                    [super::super::protocol::MAX_TRANSFER_BYTES as i64 + 1]
-                )
-                .is_err()
+                tx.execute("UPDATE sandbox_guest_artifact_intake SET total = -1", [])
+                    .is_err()
             );
             tx.commit().unwrap();
         }

@@ -59,8 +59,15 @@ pub(super) const SCHEMA: &str = "
         base_commit TEXT NOT NULL,
         result_commit TEXT NOT NULL,
         sha256 TEXT NOT NULL,
-        base_bundle BLOB NOT NULL,
+        base_bundle BLOB,
+        base_bundle_path TEXT,
+        base_bytes INTEGER CHECK (base_bytes IS NULL OR base_bytes > 0),
+        base_sha256 TEXT,
         result_bundle BLOB NOT NULL,
+        CHECK (
+            base_bundle IS NOT NULL
+            OR (base_bundle_path IS NOT NULL AND base_bytes IS NOT NULL AND base_sha256 IS NOT NULL)
+        ),
         UNIQUE (request, route),
         FOREIGN KEY (request, route) REFERENCES sandbox_result_artifacts (request, route)
     ) STRICT;
@@ -83,6 +90,93 @@ pub(super) const SCHEMA: &str = "
         UNIQUE (transfer_id, observer, observer_created_at, environment, summary)
     ) STRICT;
 ";
+
+pub(super) fn ensure_schema(tx: &Transaction<'_>) -> Result<()> {
+    let table_exists: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_schema
+         WHERE type = 'table' AND name = 'sandbox_verified_bundles')",
+        [],
+        |row| row.get(0),
+    )?;
+    let needs_migration = if table_exists {
+        !tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('sandbox_verified_bundles')
+             WHERE name = 'base_bundle_path')",
+            [],
+            |row| row.get::<_, bool>(0),
+        )?
+    } else {
+        false
+    };
+    if !needs_migration {
+        tx.execute_batch(SCHEMA)?;
+        return Ok(());
+    }
+    let has_validation: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_schema
+         WHERE type = 'table' AND name = 'sandbox_host_validation')",
+        [],
+        |row| row.get(0),
+    )?;
+    let has_grants: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_schema
+         WHERE type = 'table' AND name = 'sandbox_artifact_grants')",
+        [],
+        |row| row.get(0),
+    )?;
+    if has_validation {
+        tx.execute_batch(
+            "ALTER TABLE sandbox_host_validation RENAME TO sandbox_host_validation_legacy;",
+        )?;
+    }
+    if has_grants {
+        tx.execute_batch(
+            "ALTER TABLE sandbox_artifact_grants RENAME TO sandbox_artifact_grants_legacy;",
+        )?;
+    }
+    tx.execute_batch(
+        "ALTER TABLE sandbox_verified_bundles RENAME TO sandbox_verified_bundles_legacy;",
+    )?;
+    tx.execute_batch(SCHEMA)?;
+    tx.execute_batch(
+        "INSERT INTO sandbox_verified_bundles
+            (id, request, route, base_commit, result_commit, sha256,
+             base_bundle, base_bundle_path, base_bytes, base_sha256, result_bundle)
+         SELECT id, request, route, base_commit, result_commit, sha256,
+                base_bundle, NULL,
+                CASE WHEN length(base_bundle) > 0 THEN length(base_bundle) ELSE NULL END,
+                NULL, result_bundle
+         FROM sandbox_verified_bundles_legacy;",
+    )?;
+    if has_validation {
+        tx.execute_batch(
+            "INSERT INTO sandbox_host_validation
+                (id, transfer_id, observer, observer_created_at, observed_at, environment, summary)
+             SELECT id, transfer_id, observer, observer_created_at, observed_at, environment, summary
+             FROM sandbox_host_validation_legacy;
+             DROP TABLE sandbox_host_validation_legacy;",
+        )?;
+    }
+    if has_grants {
+        #[cfg(unix)]
+        tx.execute_batch(super::artifact_requests::GRANTS_SCHEMA)?;
+        #[cfg(not(unix))]
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS sandbox_artifact_grants (
+                destination TEXT NOT NULL REFERENCES sandbox_workers(generation),
+                transfer_id TEXT NOT NULL REFERENCES sandbox_verified_bundles(id) ON DELETE CASCADE,
+                PRIMARY KEY (destination, transfer_id)
+            ) STRICT;",
+        )?;
+        tx.execute_batch(
+            "INSERT INTO sandbox_artifact_grants (destination, transfer_id)
+             SELECT destination, transfer_id FROM sandbox_artifact_grants_legacy;
+             DROP TABLE sandbox_artifact_grants_legacy;",
+        )?;
+    }
+    tx.execute_batch("DROP TABLE sandbox_verified_bundles_legacy;")?;
+    Ok(())
+}
 
 #[derive(Clone, Copy, Debug, clap::ValueEnum)]
 pub(crate) enum ArtifactPolicy {
@@ -473,4 +567,126 @@ pub(super) fn settle(
     )?;
     ensure!(changed == 1, "sandbox final report reservation changed");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn migrates_legacy_verified_bundles_and_preserves_foreign_keys() {
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "PRAGMA foreign_keys=ON;
+             CREATE TABLE sandbox_workers (generation TEXT PRIMARY KEY NOT NULL) STRICT;
+             CREATE TABLE sandbox_result_requests (
+                 request TEXT NOT NULL, route TEXT NOT NULL, requester TEXT NOT NULL,
+                 requester_generation TEXT NOT NULL, thread TEXT NOT NULL,
+                 request_event INTEGER NOT NULL, final_id TEXT, final_event INTEGER, outcome TEXT,
+                 PRIMARY KEY (request, route)
+             ) STRICT;
+             CREATE TABLE sandbox_result_artifacts (
+                 request TEXT NOT NULL, route TEXT NOT NULL, required INTEGER NOT NULL,
+                 transfer_id TEXT, failure TEXT,
+                 PRIMARY KEY (request, route)
+             ) STRICT;
+             CREATE TABLE sandbox_verified_bundles (
+                 id TEXT PRIMARY KEY NOT NULL,
+                 request TEXT NOT NULL,
+                 route TEXT NOT NULL,
+                 base_commit TEXT NOT NULL,
+                 result_commit TEXT NOT NULL,
+                 sha256 TEXT NOT NULL,
+                 base_bundle BLOB NOT NULL,
+                 result_bundle BLOB NOT NULL,
+                 UNIQUE (request, route),
+                 FOREIGN KEY (request, route) REFERENCES sandbox_result_artifacts (request, route)
+             ) STRICT;
+             CREATE TABLE sandbox_host_validation (
+                 id INTEGER PRIMARY KEY,
+                 transfer_id TEXT NOT NULL REFERENCES sandbox_verified_bundles(id) ON DELETE CASCADE,
+                 observer TEXT NOT NULL,
+                 observer_created_at REAL NOT NULL,
+                 observed_at INTEGER NOT NULL,
+                 environment TEXT NOT NULL,
+                 summary TEXT NOT NULL,
+                 UNIQUE (transfer_id, observer, observer_created_at, environment, summary)
+             ) STRICT;
+             CREATE TABLE sandbox_artifact_grants (
+                 destination TEXT NOT NULL REFERENCES sandbox_workers(generation),
+                 transfer_id TEXT NOT NULL REFERENCES sandbox_verified_bundles(id) ON DELETE CASCADE,
+                 PRIMARY KEY (destination, transfer_id)
+             ) STRICT;
+             INSERT INTO sandbox_workers VALUES ('dest-gen');
+             INSERT INTO sandbox_result_artifacts VALUES ('req-1', 'route-1', 1, 'legacy-id', NULL);
+             INSERT INTO sandbox_result_artifacts VALUES ('req-2', 'route-2', 1, 'disk-id', NULL);
+             INSERT INTO sandbox_verified_bundles VALUES
+                 ('legacy-id', 'req-1', 'route-1', 'aaa', 'bbb', 'ccc', x'0102', x'0304');
+             INSERT INTO sandbox_host_validation VALUES
+                 (1, 'legacy-id', 'obs', 1.0, 2, 'env', 'ok');
+             INSERT INTO sandbox_artifact_grants VALUES ('dest-gen', 'legacy-id');",
+        )
+        .unwrap();
+
+        let tx = conn.transaction().unwrap();
+        ensure_schema(&tx).unwrap();
+        // Idempotent second call.
+        ensure_schema(&tx).unwrap();
+        tx.commit().unwrap();
+
+        // Legacy row & both FK children survive intact.
+        let legacy: (Vec<u8>, Option<String>, Option<i64>) = conn
+            .query_row(
+                "SELECT base_bundle, base_bundle_path, base_bytes FROM sandbox_verified_bundles WHERE id = 'legacy-id'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(legacy, (vec![1, 2], None, Some(2)));
+        let grants: i64 = conn
+            .query_row("SELECT count(*) FROM sandbox_artifact_grants", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        let validations: i64 = conn
+            .query_row("SELECT count(*) FROM sandbox_host_validation", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!((grants, validations), (1, 1));
+
+        // Verify foreign_keys still point to sandbox_verified_bundles (not _legacy).
+        let bad_fk: Vec<String> = conn
+            .prepare("SELECT sql FROM sqlite_schema WHERE name IN ('sandbox_host_validation', 'sandbox_artifact_grants')")
+            .unwrap()
+            .query_map([], |r| r.get::<_, String>(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert!(bad_fk.iter().all(|sql| !sql.contains("_legacy")));
+
+        // New disk-backed row with NULL base_bundle succeeds.
+        conn.execute(
+            "INSERT INTO sandbox_verified_bundles
+                (id, request, route, base_commit, result_commit, sha256,
+                 base_bundle, base_bundle_path, base_bytes, base_sha256, result_bundle)
+             VALUES ('disk-id', 'req-2', 'route-2', 'aaa', 'bbb', 'ddd',
+                     NULL, '/tmp/base.bundle', 2000000000, 'eee', x'05')",
+            [],
+        )
+        .unwrap();
+
+        // Row with neither base_bundle nor base_bundle_path fails CHECK.
+        assert!(
+            conn.execute(
+                "INSERT INTO sandbox_verified_bundles
+                    (id, request, route, base_commit, result_commit, sha256,
+                     base_bundle, base_bundle_path, base_bytes, base_sha256, result_bundle)
+                 VALUES ('bad-id', 'req-2', 'route-2', 'aaa', 'bbb', 'ddd',
+                         NULL, NULL, NULL, NULL, x'05')",
+                [],
+            )
+            .is_err()
+        );
+    }
 }

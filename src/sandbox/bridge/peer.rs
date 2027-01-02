@@ -71,7 +71,7 @@ struct Observation {
 
 struct ArtifactRequest {
     transfer_id: String,
-    offset: Option<u32>,
+    offset: Option<u64>,
     sent: bool,
     deadline: Instant,
 }
@@ -497,7 +497,7 @@ impl<'store, 'db> Peer<'store, 'db> {
         }
     }
 
-    fn match_artifact_response(&mut self, transfer_id: &str, offset: Option<u32>) -> Result<()> {
+    fn match_artifact_response(&mut self, transfer_id: &str, offset: Option<u64>) -> Result<()> {
         ensure!(
             self.artifact_request
                 .take()

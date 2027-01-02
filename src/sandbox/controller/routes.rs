@@ -190,6 +190,56 @@ fn receive_artifact(
     Ok(content)
 }
 
+fn retain_base_bundle(
+    source: &std::path::Path,
+    base_id: &str,
+    expected_sha256: &str,
+) -> Result<(
+    std::path::PathBuf,
+    crate::sandbox::artifact_git::BaseBundleInfo,
+)> {
+    let dir = crate::paths::hcom_dir()
+        .join("sandbox-runs")
+        .join("base-bundles");
+    crate::paths::ensure_private_directory(&dir)?;
+    let target = dir.join(format!("{expected_sha256}.bundle"));
+    let max_bytes = crate::sandbox::protocol::MAX_BASE_BUNDLE_BYTES;
+    if target.exists() {
+        let info =
+            crate::sandbox::artifact_git::inspect_base_with_limit(&target, base_id, max_bytes)?;
+        ensure!(
+            info.sha256 == expected_sha256,
+            "retained base bundle digest mismatch"
+        );
+        return Ok((target, info));
+    }
+    let temp = tempfile::Builder::new()
+        .prefix(".stage-")
+        .tempfile_in(&dir)?
+        .into_temp_path();
+    let staged = temp.to_path_buf();
+    let _ = std::fs::remove_file(&staged);
+    let info =
+        crate::sandbox::artifact_git::link_or_stream_copy(source, &staged, base_id, max_bytes)?;
+    ensure!(
+        info.sha256 == expected_sha256,
+        "trusted base bundle changed while staging"
+    );
+    match std::fs::hard_link(&staged, &target) {
+        Ok(()) => {}
+        Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {
+            let existing =
+                crate::sandbox::artifact_git::inspect_base_with_limit(&target, base_id, max_bytes)?;
+            ensure!(
+                existing.sha256 == expected_sha256,
+                "retained base bundle digest mismatch"
+            );
+        }
+        Err(err) => return Err(err).context("publish retained base bundle"),
+    }
+    Ok((target, info))
+}
+
 pub(super) fn collect_artifact(
     event: i64,
     base: &std::path::Path,
@@ -200,10 +250,6 @@ pub(super) fn collect_artifact(
     let (descriptor, snapshot) = store.collection_descriptor(event, supplied)?;
     if let Some(snapshot) = &snapshot {
         snapshot.check_base_commit(&descriptor.base_commit)?;
-    }
-    let base = crate::sandbox::artifact_git::read_base(base)?;
-    if let Some(snapshot) = &snapshot {
-        snapshot.check_base_digest(&hash_bytes(&base))?;
     }
     let ArtifactDescriptor {
         base_commit,
@@ -217,8 +263,16 @@ pub(super) fn collect_artifact(
         *bytes as usize,
         sha256.as_str(),
     );
+    let base_info = crate::sandbox::artifact_git::inspect_base_with_limit(
+        base,
+        base_id,
+        crate::sandbox::protocol::MAX_BASE_BUNDLE_BYTES,
+    )?;
+    if let Some(snapshot) = &snapshot {
+        snapshot.check_base_digest(&base_info.sha256)?;
+    }
     if let Some(id) =
-        store.find_verified_bundle(event, (base_id, result_id), &base, (size, digest))?
+        store.find_verified_bundle(event, (base_id, result_id), &base_info, (size, digest))?
     {
         print_collected_artifact(event, &id, &descriptor, snapshot.as_ref());
         return Ok(());
@@ -228,9 +282,27 @@ pub(super) fn collect_artifact(
     let outcome = (|| {
         let bundle = receive_artifact(&store, event, &pinned, (size, digest))?;
         failure = "artifact Git verification failed";
-        crate::sandbox::artifact_git::verify(&base, &bundle, base_id, result_id)?;
+        let (retained_base, retained_info) = retain_base_bundle(base, base_id, &base_info.sha256)?;
+        let verified_info = crate::sandbox::artifact_git::verify_base_path(
+            &retained_base,
+            &bundle,
+            base_id,
+            result_id,
+            crate::sandbox::protocol::MAX_BASE_BUNDLE_BYTES,
+        )?;
+        ensure!(
+            verified_info == retained_info,
+            "trusted base bundle changed during verification"
+        );
         failure = "verified artifact publication failed";
-        store.commit_bundle(event, &pinned, (base_id, result_id), &base, &bundle)
+        store.commit_bundle(
+            event,
+            &pinned,
+            (base_id, result_id),
+            &retained_base,
+            &verified_info,
+            &bundle,
+        )
     })();
     match outcome {
         Ok(id) => {
@@ -274,6 +346,18 @@ pub struct LaunchSnapshot {
 }
 
 impl LaunchSnapshot {
+    pub fn from_digest(repository_id: &str, base_commit: &str, base_sha256: &str) -> Result<Self> {
+        crate::sandbox::protocol::validate_identifier(repository_id)?;
+        crate::sandbox::artifact_git::validate_commit(base_commit)?;
+        crate::sandbox::protocol::validate_transfer_id(base_sha256)?;
+        Ok(Self {
+            repository_id: repository_id.into(),
+            base_commit: base_commit.into(),
+            base_sha256: base_sha256.into(),
+        })
+    }
+
+    #[cfg(test)]
     pub fn capture(repository_id: &str, base_commit: &str, base: &[u8]) -> Result<Self> {
         crate::sandbox::protocol::validate_identifier(repository_id)?;
         crate::sandbox::artifact_git::check_base(base, base_commit)?;
@@ -415,14 +499,19 @@ impl Store<'_> {
         &self,
         event: i64,
         commits: (&str, &str),
-        base: &[u8],
+        base: &crate::sandbox::artifact_git::BaseBundleInfo,
         expected: (usize, &str),
     ) -> Result<Option<String>> {
         let row = self
             .connection()?
             .query_one(
-                "SELECT v.id, v.base_commit = ?2 AND v.result_commit = ?3 AND v.base_bundle = ?4
-                          AND length(v.result_bundle) = ?5 AND v.sha256 = ?6
+                "SELECT v.id,
+                        v.base_commit = ?2 AND v.result_commit = ?3
+                          AND (v.base_sha256 = ?4
+                               OR (v.base_sha256 IS NULL AND length(v.base_bundle) = ?5))
+                          AND length(v.result_bundle) = ?6 AND v.sha256 = ?7,
+                        v.base_sha256,
+                        CASE WHEN v.base_sha256 IS NULL THEN v.base_bundle ELSE NULL END
              FROM sandbox_verified_bundles v
              JOIN sandbox_result_requests r ON r.request = v.request AND r.route = v.route
              JOIN sandbox_result_artifacts a ON a.request = v.request AND a.route = v.route
@@ -431,16 +520,31 @@ impl Store<'_> {
                     event,
                     commits.0,
                     commits.1,
-                    base,
+                    &base.sha256,
+                    i64::try_from(base.bytes)?,
                     i64::try_from(expected.0)?,
                     expected.1
                 ],
-                |row| Ok((row.get::<_, String>(0)?, row.get::<_, bool>(1)?)),
+                |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, bool>(1)?,
+                        row.get::<_, Option<String>>(2)?,
+                        row.get::<_, Option<Vec<u8>>>(3)?,
+                    ))
+                },
             )
             .optional()?;
-        if let Some((id, exact)) = row {
+        if let Some((id, exact, saved_base_sha, legacy_base)) = row {
+            let base_matches = if saved_base_sha.is_some() {
+                true
+            } else {
+                legacy_base
+                    .as_deref()
+                    .is_some_and(|blob| hash_bytes(blob) == base.sha256)
+            };
             ensure!(
-                exact,
+                exact && base_matches,
                 "this report already has a different verified artifact"
             );
             return Ok(Some(id));
@@ -473,51 +577,83 @@ impl Store<'_> {
         event: i64,
         pinned: &ArtifactPin,
         commits: (&str, &str),
-        base: &[u8],
+        base_path: &std::path::Path,
+        base_info: &crate::sandbox::artifact_git::BaseBundleInfo,
         bundle: &[u8],
     ) -> Result<String> {
         let (request, (worker, _)) = pinned;
         let route = serde_json::to_string(&worker.binding)?;
         let digest = hash_bytes(bundle);
-        let base_digest = hash_bytes(base);
+        let base_digest = &base_info.sha256;
+        let base_path_str = base_path
+            .to_str()
+            .context("retained base bundle path must be UTF-8")?;
         let id = hash_bytes(&serde_json::to_vec(&(
             request,
             &route,
             commits,
-            &base_digest,
+            base_digest,
             &digest,
         ))?);
         self.write(|tx| {
-            ensure!(&self.resolve_artifact_on(tx, event)? == pinned, "artifact report route changed");
-            if let Some(snapshot) = LaunchSnapshot::for_generation(tx, &worker.binding.worker.generation)? {
+            ensure!(
+                &self.resolve_artifact_on(tx, event)? == pinned,
+                "artifact report route changed"
+            );
+            if let Some(snapshot) =
+                LaunchSnapshot::for_generation(tx, &worker.binding.worker.generation)?
+            {
                 snapshot.check_base_commit(commits.0)?;
-                snapshot.check_base_digest(&base_digest)?;
+                snapshot.check_base_digest(base_digest)?;
             }
-            if let Some((existing, published)) = tx.query_row(
-                "SELECT v.id, a.transfer_id FROM sandbox_verified_bundles v
+            if let Some((existing, published)) = tx
+                .query_row(
+                    "SELECT v.id, a.transfer_id FROM sandbox_verified_bundles v
                  JOIN sandbox_result_artifacts a ON a.request = v.request AND a.route = v.route
                  WHERE v.request = ? AND v.route = ?",
-                params![request, route], |row| Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?)),
-            ).optional()? {
-                ensure!(existing == id, "this report already has a different verified artifact");
-                ensure!(published.as_deref() == Some(id.as_str()), "verified artifact was not published");
+                    params![request, route],
+                    |row| Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?)),
+                )
+                .optional()?
+            {
+                ensure!(
+                    existing == id,
+                    "this report already has a different verified artifact"
+                );
+                ensure!(
+                    published.as_deref() == Some(id.as_str()),
+                    "verified artifact was not published"
+                );
                 return Ok(existing);
             }
             let used: i64 = tx.query_row(
-                "SELECT COALESCE(sum(length(base_bundle) + length(result_bundle)), 0)
+                "SELECT COALESCE(sum(COALESCE(length(base_bundle), 0) + length(result_bundle)), 0)
                  FROM sandbox_verified_bundles",
-                [], |row| row.get(0),
+                [],
+                |row| row.get(0),
             )?;
+            const SQLITE_BLOB_BUDGET: i64 = 2 * 1024 * 1024 * 1024;
             ensure!(
-                used + (base.len() + bundle.len()) as i64
-                    <= (crate::sandbox::protocol::MAX_BASE_BUNDLE_BYTES as i64) * 2,
+                used + bundle.len() as i64 <= SQLITE_BLOB_BUDGET,
                 "host verified bundle storage is full"
             );
             tx.execute(
                 "INSERT INTO sandbox_verified_bundles
-                    (id, request, route, base_commit, result_commit, sha256, base_bundle, result_bundle)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                params![id, request, route, commits.0, commits.1, digest, base, bundle],
+                    (id, request, route, base_commit, result_commit, sha256,
+                     base_bundle, base_bundle_path, base_bytes, base_sha256, result_bundle)
+                 VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)",
+                params![
+                    id,
+                    request,
+                    route,
+                    commits.0,
+                    commits.1,
+                    digest,
+                    base_path_str,
+                    i64::try_from(base_info.bytes)?,
+                    base_digest,
+                    bundle
+                ],
             )?;
             let changed = tx.execute(
                 "UPDATE sandbox_result_artifacts SET transfer_id = ?, failure = NULL
@@ -1215,31 +1351,58 @@ mod tests {
         assert!(store.resolve_artifact_probe(2).unwrap() == pin);
         store.fail_bundle(2, &pin, "fixture failure").unwrap();
         let commits = (base_id.as_str(), "result");
-        let base = base.as_bytes();
+        let base_bytes = base.as_bytes();
+        let base_path = root.path().join("base.bundle");
+        let base_info = crate::sandbox::artifact_git::BaseBundleInfo {
+            bytes: base_bytes.len() as u64,
+            sha256: hash_bytes(base_bytes),
+        };
+        let other_base_info = crate::sandbox::artifact_git::BaseBundleInfo {
+            bytes: b"other-base-bundle".len() as u64,
+            sha256: hash_bytes(b"other-base-bundle"),
+        };
+        let diff_base_info = crate::sandbox::artifact_git::BaseBundleInfo {
+            bytes: b"different".len() as u64,
+            sha256: hash_bytes(b"different"),
+        };
         assert!(
             store
-                .commit_bundle(2, &pin, ("wrong-base", "result"), base, b"result bundle")
+                .commit_bundle(
+                    2,
+                    &pin,
+                    ("wrong-base", "result"),
+                    &base_path,
+                    &base_info,
+                    b"result bundle"
+                )
                 .is_err()
         );
         assert!(
             store
-                .commit_bundle(2, &pin, commits, b"other-base-bundle", b"result bundle")
+                .commit_bundle(
+                    2,
+                    &pin,
+                    commits,
+                    &base_path,
+                    &other_base_info,
+                    b"result bundle"
+                )
                 .is_err()
         );
         let digest = crate::sandbox::openshell::hash_bytes(b"result bundle");
         let expected = (b"result bundle".len(), digest.as_str());
         let transfer_id = store
-            .commit_bundle(2, &pin, commits, base, b"result bundle")
+            .commit_bundle(2, &pin, commits, &base_path, &base_info, b"result bundle")
             .unwrap();
         assert_eq!(
             store
-                .commit_bundle(2, &pin, commits, base, b"result bundle")
+                .commit_bundle(2, &pin, commits, &base_path, &base_info, b"result bundle")
                 .unwrap(),
             transfer_id
         );
         assert!(
             store
-                .commit_bundle(2, &pin, commits, base, b"different")
+                .commit_bundle(2, &pin, commits, &base_path, &base_info, b"different")
                 .is_err()
         );
         store.fail_bundle(2, &pin, "fixture failure").unwrap();
@@ -1261,13 +1424,13 @@ mod tests {
         );
         assert_eq!(
             store
-                .find_verified_bundle(2, commits, base, expected)
+                .find_verified_bundle(2, commits, &base_info, expected)
                 .unwrap(),
             Some(transfer_id)
         );
         assert!(
             store
-                .find_verified_bundle(2, commits, b"different", expected)
+                .find_verified_bundle(2, commits, &diff_base_info, expected)
                 .is_err()
         );
         assert!(

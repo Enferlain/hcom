@@ -9,17 +9,17 @@ use uuid::Uuid;
 pub const VERSION: u32 = 8;
 pub(super) const MAX_ARTIFACT_BYTES: usize = 16 * 1024 * 1024;
 pub(super) const DEFAULT_MAX_BASE_BUNDLE_MIB: u32 = 64;
-/// Stays below SQLite's default 1_000_000_000-byte BLOB limit (950 MiB = 996_147_200 bytes).
-pub(super) const HARD_MAX_BASE_BUNDLE_MIB: u32 = 950;
-pub(super) const DEFAULT_MAX_BASE_BUNDLE_BYTES: usize =
-    (DEFAULT_MAX_BASE_BUNDLE_MIB as usize) * 1024 * 1024;
-pub(super) const MAX_BASE_BUNDLE_BYTES: usize = (HARD_MAX_BASE_BUNDLE_MIB as usize) * 1024 * 1024;
-pub(super) const MAX_TRANSFER_BYTES: usize = MAX_BASE_BUNDLE_BYTES + MAX_ARTIFACT_BYTES;
+/// Safety ceiling for streamed disk-backed base bundles (64 GiB).
+pub(super) const HARD_MAX_BASE_BUNDLE_MIB: u32 = 65_536;
+pub(super) const DEFAULT_MAX_BASE_BUNDLE_BYTES: u64 =
+    (DEFAULT_MAX_BASE_BUNDLE_MIB as u64) * 1024 * 1024;
+pub(super) const MAX_BASE_BUNDLE_BYTES: u64 = (HARD_MAX_BASE_BUNDLE_MIB as u64) * 1024 * 1024;
+pub(super) const MAX_TRANSFER_BYTES: u64 = MAX_BASE_BUNDLE_BYTES + (MAX_ARTIFACT_BYTES as u64);
 pub(super) const MAX_BASE_BUNDLE_ENV: &str = "HCOM_SANDBOX_MAX_BASE_BUNDLE_MIB";
 
 /// Resolve the effective base bundle byte limit for a launch or snapshot.
 /// Precedence: explicit profile `max_base_bundle_mib` -> `HCOM_SANDBOX_MAX_BASE_BUNDLE_MIB` -> 64 MiB.
-pub(super) fn resolve_base_bundle_limit_bytes(profile_mib: Option<u32>) -> Result<usize> {
+pub(super) fn resolve_base_bundle_limit_bytes(profile_mib: Option<u32>) -> Result<u64> {
     let mib = match profile_mib {
         Some(value) => value,
         None => match std::env::var(MAX_BASE_BUNDLE_ENV) {
@@ -33,7 +33,7 @@ pub(super) fn resolve_base_bundle_limit_bytes(profile_mib: Option<u32>) -> Resul
         (1..=HARD_MAX_BASE_BUNDLE_MIB).contains(&mib),
         "sandbox base bundle limit must be between 1 and {HARD_MAX_BASE_BUNDLE_MIB} MiB (got {mib})"
     );
-    Ok((mib as usize) * 1024 * 1024)
+    Ok((mib as u64) * 1024 * 1024)
 }
 pub const MAX_ENCODED_FRAME: u32 = 256 * 1024;
 pub(super) const MAX_FINAL_FRAME: usize = 64 * 1024;
@@ -224,7 +224,7 @@ impl ArtifactDescriptor {
 #[serde(deny_unknown_fields)]
 pub struct TransferManifest {
     pub repository_id: String,
-    pub base_bytes: u32,
+    pub base_bytes: u64,
     pub base_sha256: String,
     pub result: ArtifactDescriptor,
 }
@@ -233,24 +233,25 @@ impl TransferManifest {
     pub(super) fn validate(&self) -> Result<()> {
         validate_identifier(&self.repository_id)?;
         ensure!(
-            (1..=MAX_BASE_BUNDLE_BYTES).contains(&(self.base_bytes as usize)),
+            (1..=MAX_BASE_BUNDLE_BYTES).contains(&self.base_bytes),
             "invalid transfer base size"
         );
         validate_transfer_id(&self.base_sha256).context("invalid transfer base digest")?;
         self.result.validate()
     }
 
-    pub(super) fn total(&self) -> u32 {
-        self.base_bytes + self.result.bytes
+    pub(super) fn total(&self) -> u64 {
+        self.base_bytes.saturating_add(u64::from(self.result.bytes))
     }
 
-    pub(super) fn chunk_len(&self, offset: u32) -> u32 {
+    pub(super) fn chunk_len(&self, offset: u64) -> u32 {
         let end = if offset < self.base_bytes {
             self.base_bytes
         } else {
             self.total()
         };
-        end.saturating_sub(offset).min(ARTIFACT_CHUNK_BYTES)
+        end.saturating_sub(offset)
+            .min(u64::from(ARTIFACT_CHUNK_BYTES)) as u32
     }
 }
 
@@ -612,11 +613,11 @@ pub enum FrameBody {
     },
     ArtifactFetch {
         transfer_id: String,
-        offset: u32,
+        offset: u64,
     },
     ArtifactChunk {
         transfer_id: String,
-        offset: u32,
+        offset: u64,
         chunk: Option<TransferChunk>,
     },
     Close,
@@ -746,10 +747,7 @@ impl Frame {
                 chunk: None,
             } => {
                 validate_transfer_id(transfer_id)?;
-                ensure!(
-                    (*offset as usize) < MAX_TRANSFER_BYTES,
-                    "invalid artifact offset"
-                );
+                ensure!(*offset < MAX_TRANSFER_BYTES, "invalid artifact offset");
                 Ok(())
             }
             FrameBody::ArtifactChunk {

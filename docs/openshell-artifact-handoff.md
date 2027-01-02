@@ -27,9 +27,13 @@ For a snapshot-bound run, the completed report must include an authenticated
 artifact descriptor matching the launch base commit. The collector checks the
 original input bundle's digest and receives the incremental bundle from the
 fixed request slot. The base bundle limit defaults to 64 MiB and can be adjusted per profile via
-`max_base_bundle_mib` (`1..=950`) in `sandbox-profiles.toml` (or via
+`max_base_bundle_mib` (`1..=65536`) in `sandbox-profiles.toml` (or via
 `HCOM_SANDBOX_MAX_BASE_BUNDLE_MIB` when unset in the profile); the result bundle
-limit is 16 MiB. Git staging scales per-file (`max(128 MiB, 2×base)`) and, on
+limit is 16 MiB. Base bundles are streamed directly from disk (and deduplicated
+under `<hcom_dir>/sandbox-runs/base-bundles/<sha256>.bundle` via hard link on
+the same filesystem) rather than buffered in memory or stored as SQLite BLOBs.
+Legacy `base_bundle` BLOB rows remain readable after automatic schema migration.
+Git staging scales per-file (`max(128 MiB, 2×base)`) and, on
 Linux, virtual address space (`max(512 MiB, 4×base)`) limits with the base
 bundle size. The JSON receipt contains the transfer ID, base and result commits,
 result bundle digest, and the host-recorded repository ID for a snapshot-bound

@@ -148,7 +148,7 @@ impl<'db> Store<'db> {
             tx.execute_batch(super::controller::SCHEMA)?;
             tx.execute_batch(super::directory::SCHEMA)?;
             tx.execute_batch(super::conversation::SCHEMA)?;
-            tx.execute_batch(results::SCHEMA)?;
+            results::ensure_schema(tx)?;
             #[cfg(unix)]
             super::artifact_requests::ensure_schema(tx)?;
             ensure_forwarding_schema(tx)?;
@@ -271,7 +271,7 @@ impl<'db> Store<'db> {
         &self,
         binding: &Binding,
         transfer: &str,
-        offset: u32,
+        offset: u64,
     ) -> Result<Option<super::protocol::TransferChunk>> {
         self.artifact_control(binding, transfer, |tx| {
             self.limits

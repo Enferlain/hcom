@@ -1129,4 +1129,22 @@ fn resolve_base_bundle_limit_validates_precedence_and_bounds() {
     );
     assert!(resolve_base_bundle_limit_bytes(Some(0)).is_err());
     assert!(resolve_base_bundle_limit_bytes(Some(HARD_MAX_BASE_BUNDLE_MIB + 1)).is_err());
+    // Ensure > 4 GiB manifest and frame offsets validate cleanly under u64.
+    let over_4gib = 5u64 * 1024 * 1024 * 1024;
+    let manifest = TransferManifest {
+        repository_id: "big-repo".into(),
+        base_bytes: over_4gib,
+        base_sha256: "a".repeat(64),
+        result: ArtifactDescriptor {
+            base_commit: "b".repeat(40),
+            result_commit: "c".repeat(40),
+            bytes: 128,
+            sha256: "d".repeat(64),
+        },
+    };
+    assert!(manifest.validate().is_ok());
+    assert_eq!(manifest.total(), over_4gib + 128);
+    assert_eq!(manifest.chunk_len(over_4gib - 10), 10);
+    assert_eq!(manifest.chunk_len(over_4gib), 128);
+    assert_eq!(manifest.chunk_len(over_4gib + 128), 0);
 }
